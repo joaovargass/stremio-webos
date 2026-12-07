@@ -311,6 +311,12 @@
         "convertTimeoutMs": 20000,
         "convertMaxBytes": 4194304
     },
+    "profiles": {
+        "max": 5,
+        "nameMax": 14,
+        "syncMs": 5000,
+        "colours": ["#e50914", "#0071eb", "#2e9e5b", "#e0a100", "#8e44ad"]
+    },
     "netflix": {
         "enabled": true,
         "trailers": true,

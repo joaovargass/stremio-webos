@@ -32,7 +32,7 @@
 
     function myListRows() {
         // The Stremio library as rows of a grid, newest first
-        var library = readJson('library_recent') || {};
+        var library = window.__twkProfiles.library();
         var items = Object.keys(library.items || {}).map(function (key) { return library.items[key]; }).filter(function (item) {
             return item && !item.removed && !item.temp && /^tt\d+/.test(item._id);
         }).sort(function (a, b) { return (Date.parse(b._mtime) || 0) - (Date.parse(a._mtime) || 0); });

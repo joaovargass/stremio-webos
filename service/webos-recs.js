@@ -70,7 +70,7 @@
 
     function historyItems() {
         // Watched titles from the library Stremio keeps on the TV, removed ones included since their history stays
-        var library = readJson('library_recent', {});
+        var library = window.__twkProfiles.library();
         return Object.keys(library.items || {}).map(function (key) { return library.items[key]; }).filter(function (item) {
             return item && /^tt\d+/.test(item._id) && item.state && (item.state.overallTimeWatched > 0 || item.state.flaggedWatched);
         });
@@ -215,7 +215,7 @@
 
     function loadProfile() {
         // The profile is rebuilt only when the history changed or after a while, since every screen asks for it
-        var signature = (localStorage.getItem('library_recent') || '').length;
+        var signature = (localStorage.getItem('library_recent') || '').length + ':' + window.__twkProfiles.signature();
         if (profileCache && profileCache.signature === signature && Date.now() - profileCache.at < (config.profileTtlMs || 600000)) return profileCache.promise;
         profileCache = { signature: signature, at: Date.now(), promise: buildFromHistory() };
         return profileCache.promise;

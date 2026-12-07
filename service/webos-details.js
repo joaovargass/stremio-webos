@@ -20,12 +20,7 @@
 
     function libraryItem(id) {
         // The library entry of the title with its watch state, when the viewer has one
-        try {
-            var library = JSON.parse(localStorage.getItem('library_recent') || '{}');
-            return (library.items || {})[id] || null;
-        } catch (_e) {
-            return null;
-        }
+        return window.__twkProfiles.item(id);
     }
 
     function navigate(route) {

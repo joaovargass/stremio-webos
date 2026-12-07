@@ -115,7 +115,7 @@
     --twk-nf-bg: #141414;
     --twk-nf-menu: 5vw;
     --twk-nf-menu-open: 20vw;
-    --twk-nf-icon: 2.4vw;
+    --twk-nf-icon: 48px;
     --twk-nf-pad: 4vw;
     --twk-nf-info-top: 16vh;
     --twk-nf-info-top-browsing: 7vh;
@@ -843,6 +843,8 @@ html[data-twk-netflix="on"] #root {
     visibility: hidden;
 }
 
+/* Icons are drawn on a 24 unit grid with a 2 unit stroke, so their sizes are whole multiples of 12 px (24, 36, 48):
+   the stroke then lands on whole pixels and stays sharp on the TV */
 /* Left menu: icons only, expanded with labels while it has the focus */
 .twk-nf-menu {
     position: absolute;
@@ -887,6 +889,7 @@ html[data-twk-netflix="on"] #root {
 }
 
 .twk-nf-icon {
+    --twk-icon-stroke: 4px;
     flex: none;
     width: var(--twk-nf-icon);
     height: var(--twk-nf-icon);
@@ -1055,14 +1058,14 @@ html[data-twk-netflix="on"] #root {
 }
 
 .twk-nf-key-icon {
-    width: 1.2em;
-    height: 1.2em;
+    width: 36px;
+    height: 36px;
 }
 
 .twk-nf-button-icon {
     flex: none;
-    width: 1.3em;
-    height: 1.3em;
+    width: 36px;
+    height: 36px;
 }
 
 .twk-nf-button.twk-focus {
@@ -1291,4 +1294,144 @@ html[data-twk-netflix="on"] #root {
         animation: none !important;
         transition-duration: 1ms !important;
     }
+}
+
+/* Profile picker (webos-profiles.js): one centred row of tiles, Netflix style; layout from research U11 */
+.twk-profiles {
+    position: fixed;
+    inset: 0;
+    z-index: var(--twk-z-panel);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--twk-space-xl);
+    background: var(--twk-nf-bg);
+    animation: twk-screen-in var(--twk-screen-in) ease-out both;
+}
+
+.twk-profiles-title {
+    margin-bottom: var(--twk-space-xl);
+    font-size: 5vh;
+    font-weight: var(--twk-weight-bold);
+    color: var(--twk-text);
+}
+
+.twk-profiles-row {
+    display: flex;
+    gap: var(--twk-inset-l);
+}
+
+.twk-profile {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--twk-space-l);
+    color: var(--twk-muted);
+    transition: transform var(--twk-fast) var(--twk-ease);
+}
+
+.twk-profile-avatar {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 11vw;
+    height: 11vw;
+    border-radius: var(--twk-radius-s);
+    border: var(--twk-nf-focus-ring) solid transparent;
+    background-clip: padding-box;
+}
+
+.twk-profile-add .twk-profile-avatar {
+    background: var(--twk-neutral-soft);
+}
+
+.twk-profile-letter {
+    font-size: 8vh;
+    font-weight: var(--twk-weight-bold);
+    color: var(--twk-text);
+}
+
+.twk-profile-icon {
+    width: 84px;
+    height: 84px;
+    color: var(--twk-text);
+}
+
+.twk-profile-badge {
+    position: absolute;
+    right: 0.6vw;
+    bottom: 0.6vw;
+    width: 36px;
+    height: 36px;
+    color: var(--twk-text);
+}
+
+.twk-profile-name {
+    font-size: var(--twk-text-xl);
+}
+
+.twk-profile.twk-focus {
+    color: var(--twk-text);
+    transform: scale(var(--twk-nf-focus-scale));
+}
+
+.twk-profile.twk-focus .twk-profile-avatar {
+    border-color: var(--twk-text);
+}
+
+svg.twk-icon,
+.twk-nf-icon,
+.twk-nf-button-icon,
+.twk-nf-key-icon,
+.twk-profile-icon,
+.twk-profile-badge {
+    shape-rendering: geometricPrecision;
+}
+
+.twk-profiles-manage {
+    margin-top: var(--twk-space-xl);
+}
+
+.twk-profiles-manage,
+.twk-profiles-action {
+    padding: var(--twk-space-m) var(--twk-inset-l);
+    border: var(--twk-hairline) solid var(--twk-faint);
+    color: var(--twk-muted);
+    font-size: var(--twk-text-xl);
+    letter-spacing: var(--twk-tracking-tag);
+    transition: transform var(--twk-fast) var(--twk-ease);
+}
+
+.twk-profiles-manage.twk-focus,
+.twk-profiles-action.twk-focus {
+    border-color: var(--twk-text);
+    background: var(--twk-text);
+    color: #000000;
+    transform: scale(var(--twk-nf-focus-scale));
+}
+
+.twk-profiles-action.twk-disabled {
+    opacity: 0.4;
+}
+
+.twk-profiles-edit {
+    display: flex;
+    align-items: center;
+    gap: var(--twk-inset-m);
+}
+
+.twk-profiles-input {
+    width: 22vw;
+    padding: var(--twk-space-m) var(--twk-inset-s);
+    border: var(--twk-hairline) solid var(--twk-faint);
+    background: var(--twk-neutral-soft);
+    color: var(--twk-text);
+    font: inherit;
+    font-size: var(--twk-text-xl);
+}
+
+.twk-profiles-input.twk-focus {
+    border-color: var(--twk-text);
 }

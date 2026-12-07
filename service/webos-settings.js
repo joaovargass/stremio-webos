@@ -17,6 +17,7 @@
     var POSITIONS = ['bottomLeft', 'topLeft', 'topRight', 'bottomRight'];
     var GROUPS = [
         { title: 'settings.netflix', column: 0, items: [
+            ['profiles.open', null, null, 'action'],
             ['netflix.enabled'],
             ['netflix.trailers'],
             ['netflix.trailerSound'],
@@ -211,6 +212,7 @@
     function toggleFocused() {
         // Flip the focused switch, or move a choice row to its next value, and save it on the TV
         var entry = rows[focus];
+        if (entry.key === 'profiles.open') return window.__twkProfiles.show();
         if (entry.key === 'servers.pair') return pairRequest(pairState && pairState.pairing ? 'stop' : 'start');
         if (entry.action) {
             if (!window.__twkLogView) return;

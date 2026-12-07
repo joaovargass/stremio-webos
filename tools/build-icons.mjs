@@ -34,11 +34,12 @@ const MAP = {
     reset: 'rotate-ccw', rotate: 'rotate-cw', audio: 'audio-lines', speed: 'gauge', episodes: 'list-video', cast: 'cast', 'cast-connected': 'cast',
     add: 'plus', remove: 'minus', eye: 'eye', 'eye-off': 'eye-off', 'local-import': 'hard-drive-upload', 'drag-handle': 'grip-vertical', bin: 'trash-2', 'dot-arrow': 'arrow-right',
     // Names the app's own screens use that the upstream table does not have
-    backspace: 'delete', sources: 'layers', diagnostics: 'activity'
+    backspace: 'delete', edit: 'pencil', sources: 'layers', diagnostics: 'activity'
 };
 // Solid shapes read better filled; the rest keep the outline and only gain weight
 const FILLED = new Set(['play', 'pause', 'next', 'skip-back', 'skip-forward', 'star-rating-full', 'star', 'heart', 'thumbs-up', 'home', 'notifications', 'person', 'volume-high', 'volume-medium', 'volume-low']);
-const STROKE = { fill: 'none', stroke: 'currentcolor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' };
+// The stroke is a fixed number of screen pixels (non-scaling), so it stays on whole pixels at every icon size; --twk-icon-stroke sets it per place
+const STROKE = { fill: 'none', stroke: 'currentcolor', 'stroke-width': 'var(--twk-icon-stroke, 3px)', 'vector-effect': 'non-scaling-stroke', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' };
 
 // svgo leaves rounded rectangles alone, so they are drawn as a path with arcs first
 function roundedRects(svg) {
