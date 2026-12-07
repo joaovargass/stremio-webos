@@ -141,16 +141,23 @@
     Screen.prototype.renderButtons = function () {
         // The buttons of the billboard: Play and More info on browsing screens, the page's own on title details
         var self = this;
-        this.actions = this.page.buttons || [
+        this.actions = (this.page.buttons || [
             { icon: 'play', label: t('netflix.play'), run: function () { self.open(true); } },
             { icon: 'details', label: t('netflix.moreInfo'), run: function () { self.open(false); } }
-        ];
+        ]).concat(config.trailers !== false ? [{
+            // The trailer has one control: mute or unmute, never play or pause
+            icon: trailerMuted() ? 'volume-mute' : 'volume-high',
+            label: '',
+            aria: t(trailerMuted() ? 'netflix.unmute' : 'netflix.mute'),
+            run: function () { setTrailerMuted(!trailerMuted()); self.sendTrailer(trailerMuted() ? 'mute' : 'unMute'); self.renderButtons(); self.paint(); }
+        }] : []);
         this.buttonBox.textContent = '';
         this.buttonNodes = this.actions.map(function (action, i) {
             var node = self.buttonBox.appendChild(element('div', 'twk-nf-button'));
             var glyph = action.icon && shared.icon(action.icon, 'twk-nf-button-icon');
             if (glyph) node.appendChild(glyph);
-            node.appendChild(element('span', 'twk-nf-button-label', action.label));
+            if (action.label) node.appendChild(element('span', 'twk-nf-button-label', action.label));
+            if (action.aria) { node.setAttribute('aria-label', action.aria); node.setAttribute('role', 'button'); }
             node.addEventListener('mouseenter', function () { self.mode = 'billboard'; self.setButton(i); });
             node.addEventListener('click', function (e) { e.stopPropagation(); action.run(); });
             return node;
@@ -203,10 +210,35 @@
         if (this.page.billboard.length > 1) this.timers.next = setTimeout(function () { self.showSlide(self.slide + 1); }, withTrailer ? config.trailerMaxMs || 60000 : config.slideMs || 15000);
     };
 
+    window.addEventListener('twk-profiles-open', function () {
+        Array.prototype.forEach.call(document.querySelectorAll('.twk-nf-trailer'), function (node) { node.classList.remove('twk-visible'); node.textContent = ''; });
+    });
+
+    function trailerMuted() {
+        // The choice survives restarts; without one the setting decides
+        var saved = null;
+        try { saved = localStorage.getItem('twk.trailer.muted'); } catch (_e) {}
+        return saved === null ? config.trailerSound === false : saved === '1';
+    }
+
+    function setTrailerMuted(muted) {
+        try { localStorage.setItem('twk.trailer.muted', muted ? '1' : '0'); } catch (_e) {}
+    }
+
+    Screen.prototype.sendTrailer = function (command) {
+        // The embedded player takes commands as messages; only the sound is ever sent
+        var frame = this.trailer.firstChild;
+        if (frame && frame.contentWindow) frame.contentWindow.postMessage(JSON.stringify({ event: 'command', func: command, args: [] }), '*');
+    };
+
     Screen.prototype.playTrailer = function (id) {
-        // The trailer plays with sound over the art, fading in once it has had time to start
+        // Nothing plays behind the profile picker
+        if (window.__twkProfiles.open()) return;
+        // The trailer starts muted, which browsers allow, stays hidden until the player reports it is playing (so no player
+        // button or poster ever shows), then takes the viewer's sound choice
+        var self = this;
         var frame = document.createElement('iframe');
-        frame.src = YOUTUBE + encodeURIComponent(id) + '?autoplay=1&controls=0&disablekb=1&fs=0&iv_load_policy=3&modestbranding=1&playsinline=1&rel=0&loop=1&playlist=' + encodeURIComponent(id) + (config.trailerSound === false ? '&mute=1' : '');
+        frame.src = YOUTUBE + encodeURIComponent(id) + '?autoplay=1&mute=1&enablejsapi=1&origin=' + encodeURIComponent(location.origin) + '&controls=0&disablekb=1&fs=0&iv_load_policy=3&modestbranding=1&playsinline=1&rel=0&loop=1&playlist=' + encodeURIComponent(id);
         frame.setAttribute('allow', 'autoplay; encrypted-media');
         frame.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
         frame.setAttribute('frameborder', '0');
@@ -214,12 +246,25 @@
         this.trailer.textContent = '';
         this.trailer.appendChild(frame);
         var trailer = this.trailer;
-        this.timers.fade = setTimeout(function () { trailer.classList.add('twk-visible'); }, config.trailerFadeMs || 1500);
+        frame.addEventListener('load', function () { frame.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }), '*'); });
+        var onMessage = function (e) {
+            if (e.source !== frame.contentWindow) return;
+            var data = null;
+            try { data = JSON.parse(e.data); } catch (_e) { return; }
+            var state = data && (data.event === 'onStateChange' ? data.info : data.info && data.info.playerState);
+            if (state !== 1) return;
+            window.removeEventListener('message', onMessage);
+            if (!trailerMuted()) self.sendTrailer('unMute');
+            self.timers.fade = setTimeout(function () { trailer.classList.add('twk-visible'); }, config.trailerFadeMs || 1500);
+        };
+        window.addEventListener('message', onMessage);
+        this.trailerListener = onMessage;
     };
 
     Screen.prototype.stopTrailer = function () {
         // Remove the trailer at once, so its sound never outlives the billboard
         clearTimeout(this.timers.fade);
+        if (this.trailerListener) window.removeEventListener('message', this.trailerListener);
         this.trailer.classList.remove('twk-visible');
         this.trailer.textContent = '';
     };

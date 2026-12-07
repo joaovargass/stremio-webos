@@ -215,6 +215,8 @@
         managing = false;
         editing = null;
         gate = document.body.appendChild(element('div', 'twk-profiles'));
+        // Whatever plays behind the picker stops (the billboard trailer)
+        window.dispatchEvent(new CustomEvent('twk-profiles-open'));
         gate.setAttribute('role', 'dialog');
         gate.setAttribute('aria-label', t('profiles.who'));
         focus = Math.max(0, state.list.map(function (p) { return p.id; }).indexOf(state.active));
@@ -240,6 +242,7 @@
         library: library,
         active: active,
         show: show,
+        open: function () { return !!gate; },
         signature: function () { return state.active || ''; },
         // The viewer's own copy of a library item, for the screens that read one title
         item: function (id) { return (library().items || {})[id] || null; }

@@ -39,3 +39,12 @@ html .select-MDSgl .selected-ID7cq {
     min-height: 76px;
     box-sizing: border-box;
 }
+
+/* The side menu is see-through: a dark gradient over the picture that fades to nothing, never a solid slab (S1b, Netflix side menu) */
+html .navbar-NNb1c .background-xaXYe {
+    background: linear-gradient(90deg, rgba(20, 20, 20, 0.96) 0%, rgba(20, 20, 20, 0.82) 60%, rgba(20, 20, 20, 0) 100%);
+}
+
+html .navbar-NNb1c .background-xaXYe::after {
+    display: none;
+}

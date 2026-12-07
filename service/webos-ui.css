@@ -142,7 +142,8 @@
     --twk-nf-button-dim: rgba(109, 109, 110, 0.7);
     --twk-nf-shade-side: linear-gradient(90deg, rgba(0, 0, 0, 0.92) 0%, rgba(0, 0, 0, 0.55) 38%, rgba(0, 0, 0, 0) 70%);
     --twk-nf-shade-bottom: linear-gradient(0deg, #000000 0%, rgba(0, 0, 0, 0.6) 22%, rgba(0, 0, 0, 0) 45%);
-    --twk-nf-menu-shade: linear-gradient(90deg, rgba(0, 0, 0, 0.95) 0%, rgba(0, 0, 0, 0.8) 70%, rgba(0, 0, 0, 0) 100%);
+    --twk-nf-menu-shade: linear-gradient(90deg, rgba(20, 20, 20, 0.96) 0%, rgba(20, 20, 20, 0.82) 60%, rgba(20, 20, 20, 0) 100%);
+    --twk-nf-menu-rest: 0.55;
     --twk-nf-move: 300ms;
     --twk-crossfade: 500ms;
     --twk-screen-in: 250ms;
@@ -871,7 +872,7 @@ html[data-twk-netflix="on"] #root {
     width: var(--twk-nf-menu-open);
     z-index: -1;
     background: var(--twk-nf-menu-shade);
-    opacity: 0;
+    opacity: var(--twk-nf-menu-rest);
     pointer-events: none;
     transition: opacity var(--twk-fade) ease;
 }
