@@ -32,7 +32,9 @@ const MAP = {
     'volume-off': 'volume-x', 'volume-low': 'volume', 'volume-medium': 'volume-1', 'volume-high': 'volume-2', 'volume-mute': 'volume-x',
     subtitles: 'captions', 'audio-tracks': 'audio-lines', chapters: 'list-ordered', 'skip-15-forward': 'redo-2', 'skip-15-back': 'undo-2',
     reset: 'rotate-ccw', rotate: 'rotate-cw', audio: 'audio-lines', speed: 'gauge', episodes: 'list-video', cast: 'cast', 'cast-connected': 'cast',
-    add: 'plus', remove: 'minus', eye: 'eye', 'eye-off': 'eye-off', 'local-import': 'hard-drive-upload', 'drag-handle': 'grip-vertical', bin: 'trash-2', 'dot-arrow': 'arrow-right'
+    add: 'plus', remove: 'minus', eye: 'eye', 'eye-off': 'eye-off', 'local-import': 'hard-drive-upload', 'drag-handle': 'grip-vertical', bin: 'trash-2', 'dot-arrow': 'arrow-right',
+    // Names the app's own screens use that the upstream table does not have
+    backspace: 'delete', sources: 'layers', diagnostics: 'activity'
 };
 // Solid shapes read better filled; the rest keep the outline and only gain weight
 const FILLED = new Set(['play', 'pause', 'next', 'skip-back', 'skip-forward', 'star-rating-full', 'star', 'heart', 'thumbs-up', 'home', 'notifications', 'person', 'volume-high', 'volume-medium', 'volume-low']);

@@ -37,8 +37,9 @@
         this.queryLine = left.appendChild(element('div', 'twk-nf-query'));
         var keys = left.appendChild(element('div', 'twk-nf-keys'));
         this.keyNodes = LETTERS.concat(['space', 'delete']).map(function (letter, i) {
-            var label = letter === 'space' ? t('netflix.space') : letter === 'delete' ? '⌫' : letter.toUpperCase();
+            var label = letter === 'space' ? t('netflix.space') : letter === 'delete' ? '' : letter.toUpperCase();
             var node = keys.appendChild(element('div', 'twk-nf-key' + (letter.length > 1 ? ' twk-nf-key-wide' : ''), label));
+            if (letter === 'delete') node.appendChild(shared.icon('backspace', 'twk-nf-key-icon'));
             node.addEventListener('mouseenter', function () { self.zone = 'keys'; self.key = i; self.paint(); });
             node.addEventListener('click', function (e) { e.stopPropagation(); self.key = i; self.press(); });
             return node;

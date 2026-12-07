@@ -112,7 +112,7 @@
     --twk-z-layer: 2147483640;
 
     /* Netflix-like layer */
-    --twk-nf-bg: #000000;
+    --twk-nf-bg: #141414;
     --twk-nf-menu: 5vw;
     --twk-nf-menu-open: 20vw;
     --twk-nf-icon: 2.4vw;
@@ -1038,6 +1038,11 @@ html[data-twk-netflix="on"] #root {
     font-size: var(--twk-text-xl);
     font-weight: var(--twk-weight-bold);
     transition: transform var(--twk-fast) var(--twk-ease);
+}
+
+.twk-nf-key-icon {
+    width: 1.2em;
+    height: 1.2em;
 }
 
 .twk-nf-button-icon {
