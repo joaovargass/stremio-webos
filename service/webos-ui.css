@@ -83,6 +83,7 @@
     --twk-height-list: 74vh;
     --twk-subtitles-lift: 6vh;
     --twk-subtitle-pad: 0.3em;
+    --twk-subtitle-box: rgba(0, 0, 0, 0.6);
     --twk-hint-lift: 8vh;
     --twk-debug-lift: 12vh;
 
@@ -797,6 +798,26 @@ html[data-twk-top]:not([data-twk-top=""]) .twk-debug {
     color: var(--twk-text) !important;
     background-color: transparent !important;
     text-shadow: var(--twk-subtitle-shadow) !important;
+}
+
+/* Embedded subtitles drawn by the page over the video; the Netflix-like rules above restyle the cue lines */
+
+.twk-embedded-subs {
+    position: absolute;
+    right: 0;
+    left: 0;
+    z-index: 1;
+    text-align: center;
+    pointer-events: none;
+}
+
+.twk-embedded-cue {
+    display: inline-block;
+    padding: 0 var(--twk-subtitle-pad);
+    max-width: 90%;
+    color: var(--twk-text);
+    background-color: var(--twk-subtitle-box);
+    text-shadow: var(--twk-subtitle-shadow);
 }
 
 /* Netflix-like layer over the Home, Series, Movies and My List routes; the Stremio screen under it is hidden */

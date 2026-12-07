@@ -37,6 +37,8 @@ function ReadAhead(config) {
     this.buffer = null;
     // Set by the proxy: other torrents verified to hold the same file, as { key, hostname, port, path }
     this.mirrorsFor = function() { return []; };
+    // Set by the proxy: called with every chunk the window receives, in file order
+    this.onChunk = null;
 }
 
 ReadAhead.prototype.budget = function() {
@@ -76,6 +78,12 @@ ReadAhead.prototype.status = function() {
         limitMb: Math.round(this.limitFor(b) / MB),
         budgetMb: Math.round(this.budget() / MB)
     };
+};
+
+ReadAhead.prototype.held = function(path) {
+    // The chunks of the open window of a file, as { offset, data }
+    var b = this.buffer;
+    return b && b.path.split('?')[0] === path ? b.chunks.slice() : [];
 };
 
 ReadAhead.prototype.resetFor = function(hash) {
@@ -267,6 +275,7 @@ Window.prototype.mergeSegments = function() {
         if (skip >= seg.data.length) continue;
         var data = skip ? seg.data.slice(skip) : seg.data;
         this.chunks.push({ offset: this.end, data: data });
+        if (this.owner.onChunk) this.owner.onChunk(this.path, this.end, data);
         this.end += data.length;
         jumped = true;
     }
@@ -295,6 +304,7 @@ Window.prototype.fail = function() {
 Window.prototype.push = function(chunk) {
     // Append downloaded bytes and pause the upstream once the budget is reached
     this.chunks.push({ offset: this.end, data: chunk });
+    if (this.owner.onChunk) this.owner.onChunk(this.path, this.end, chunk);
     this.end += chunk.length;
     this.trim();
     // The main read may just have reached a part a mirror already delivered

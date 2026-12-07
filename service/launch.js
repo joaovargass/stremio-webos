@@ -16,6 +16,7 @@ var ReadAhead = require('./readahead');
 var AnswerCache = require('./answercache');
 var subsync = require('./subsync');
 var subtitles = require('./subtitles');
+var embedSubs = require('./embedsubs');
 var serviceLog = require('./servicelog');
 
 serviceLog.capture();
@@ -48,6 +49,7 @@ var lastNetwork = null;
 var discovered = {};
 var serverInfo = {};
 var readAhead = new ReadAhead(tweaks.readAhead || { enabled: false });
+readAhead.onChunk = function(path, offset, data) { embedSubs.tap(path, offset, data); };
 var answerSettings = tweaks.answerCache || {};
 var metaAnswers = new AnswerCache(answerSettings.meta || {});
 var hlsStartAnswers = new AnswerCache(answerSettings.hlsStart || {});
@@ -1101,6 +1103,26 @@ function serveSubsync(req, res) {
     });
 }
 
+function serveEmbeddedSubs(req, res) {
+    // Cues of one embedded text track from the bytes the read-ahead window holds for the player (the page draws them)
+    var query = url.parse(req.url, true).query;
+    var track = parseInt(query.track, 10);
+    var fromMs = parseFloat(query.from);
+    var toMs = parseFloat(query.to);
+    if (!/^https?:\/\//i.test(String(query.media || '')) || !(track >= 0) || !isFinite(fromMs) || !isFinite(toMs) || toMs <= fromMs) return answerJson(res, 400, { error: 'media, track, from and to are required' });
+    // The first part of the file, which names the tracks, is read from the server holding the torrent, not through this proxy and its window
+    var source = sourceFor(req.url);
+    var reader = url.parse(candidates.filter(function(c) { return isLocal(url.parse(c)); })[0] || 'http://127.0.0.1:11470/');
+    var media = rewriteLoopback(String(query.media), reader, source);
+    var path = url.parse(String(query.media)).pathname;
+    embedSubs.read({ media: media, track: track, fromMs: fromMs, toMs: toMs, timeoutMs: (tweaks.subtitles.embedded || {}).timeoutMs, held: function() { return readAhead.held(path); } }).then(function(result) {
+        answerJson(res, 200, result);
+    }, function(err) {
+        if (err.permanent) console.warn('[subtitles] Embedded track ' + (track + 1) + ' cannot be read by the TV: ' + err.message);
+        answerJson(res, err.permanent ? 422 : 503, { error: err.message, permanent: !!err.permanent });
+    });
+}
+
 function serveDeviceInfo(res) {
     // The bundled server answers this by test-encoding with every desktop GPU profile, failing each time on a TV; a TV has none
     res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -1152,6 +1174,7 @@ http.createServer(function(req, res) {
     if (urlPath === '/device-info' && isLocal(sourceFor(req.url))) return serveDeviceInfo(res);
     if (urlPath === '/subtitles.vtt' && (tweaks.subtitles || {}).convert !== false) return serveSubtitles(req, res);
     if (urlPath === '/__tweaks/subsync') return serveSubsync(req, res);
+    if (urlPath === '/__tweaks/embedsubs') return serveEmbeddedSubs(req, res);
     if (urlPath === '/__tweaks/ai') return serveAi(req, res);
     if (urlPath === '/__tweaks/overrides' && req.method === 'POST') return serveOverrides(req, res);
     serveStatic(urlPath, res, function() { proxyToStreaming(req, res); });
