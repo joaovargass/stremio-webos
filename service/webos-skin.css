@@ -33,3 +33,9 @@ html .navbar-NNb1c .heading-QbiVt .icon-jD4Zd,
 html .navbar-NNb1c .heading-QbiVt .logo-lCpuw {
     filter: hue-rotate(100deg) saturate(1.4);
 }
+
+/* Every focusable control is at least 76 px on its short side (webOS and Google TV guidance, research R3) */
+html .select-MDSgl .selected-ID7cq {
+    min-height: 76px;
+    box-sizing: border-box;
+}

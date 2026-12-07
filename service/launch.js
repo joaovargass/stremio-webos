@@ -963,6 +963,13 @@ function alternateTranscoder(current, source) {
     return other && other.host !== current.host ? other : null;
 }
 
+function cappedHlsUrl(requestUrl, transcoder) {
+    // A picture re-encode on the TV's software encoder keeps real time only at a smaller size, so the TV converter gets a width cap
+    var maxWidth = (tweaks.hlsFallback || {}).tvMaxWidth;
+    if (!maxWidth || !isLocal(transcoder) || !/\/master\.m3u8\?/.test(requestUrl) || !/[?&]forceTranscoding=/.test(requestUrl) || /[?&]maxWidth=/.test(requestUrl)) return requestUrl;
+    return requestUrl + '&maxWidth=' + maxWidth;
+}
+
 function proxyHls(req, res, transcoder, source, onResponse) {
     // Forward an HLS request; a converter that fails before answering hands the request, and the rest of the session, to the other converter
     var id = (/^\/hlsv2\/([^/?]+)/.exec(req.url) || [])[1];
@@ -973,10 +980,11 @@ function proxyHls(req, res, transcoder, source, onResponse) {
         moved = true;
         console.warn('[conversion] Conversion ' + String(id).slice(0, 8) + ' failed on ' + transcoder.host + ' (' + reason + '), continuing on ' + other.host);
         if (id && id !== 'probe') hlsSessions[id] = other;
+        req.url = cappedHlsUrl(req.url, other);
         proxyRequest(req, res, other, source, null, onResponse);
         return true;
     };
-    var opts = { hostname: transcoder.hostname, port: transcoder.port, path: rewriteLoopback(req.url, transcoder, source), method: req.method, headers: req.headers };
+    var opts = { hostname: transcoder.hostname, port: transcoder.port, path: rewriteLoopback(cappedHlsUrl(req.url, transcoder), transcoder, source), method: req.method, headers: req.headers };
     var proxy = http.request(opts, function(proxyRes) {
         if (proxyRes.statusCode >= 500 && moveOn('HTTP ' + proxyRes.statusCode)) return proxyRes.resume();
         if (onResponse) return onResponse(proxyRes);
