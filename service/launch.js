@@ -17,11 +17,17 @@ var AnswerCache = require('./answercache');
 var subsync = require('./subsync');
 var subtitles = require('./subtitles');
 var embedSubs = require('./embedsubs');
+var secureLink = require('./securelink');
 var serviceLog = require('./servicelog');
 
 serviceLog.capture();
 var tweaks = loadTweaks();
 serviceLog.setLimits((tweaks.debug || {}).ring);
+// Requests to a computer on the network go through its quantum-safe gateway; with servers.secure on, an unpaired computer gets none
+var secureSettings = tweaks.servers.secureLink || {};
+secureLink.init({ gatewayPort: secureSettings.gatewayPort, ports: secureSettings.ports, required: function() { return tweaks.servers.secure !== false; } });
+var gatewayHosts = [];
+var lastGatewayAsk = 0;
 var candidates = tweaks.servers.candidates;
 var transcoders = tweaks.servers.transcoders || [];
 var upstream = url.parse(candidates[0]);
@@ -610,6 +616,7 @@ function maybeDiscover() {
     if (!discover.enabled || !lanAllowed() || lanUp || Date.now() - lastScan < discover.everyMs) return;
     lastScan = Date.now();
     askLan(discover, function(answers) {
+        rememberGateways(answers);
         if (answers.length) return adoptAnswers(answers, discover);
         // A server without the discovery responder can still be found on an IPv4 network by its port, less often since it probes every address
         var own = tvAddress('IPv4');
@@ -655,6 +662,45 @@ function askLan(discover, done) {
         sockets.forEach(function(socket) { try { socket.close(); } catch (_) {} });
         done(Object.keys(answers).map(function(key) { return answers[key]; }));
     }, discover.answerWaitMs);
+}
+
+function rememberGateways(answers) {
+    // The addresses of every computer that offers a secure gateway, kept for pairing
+    var found = [];
+    answers.forEach(function(answer) {
+        if (!answer.body.gatewayPort) return;
+        answerUrls(answer).forEach(function(candidate) { found.push(url.parse(candidate).hostname); });
+    });
+    gatewayHosts = found.filter(function(host, i) { return found.indexOf(host) === i; });
+}
+
+function gatewaysForPairing() {
+    // Known gateways now, and a fresh look for the next try
+    var discover = tweaks.servers.discover || {};
+    if (Date.now() - lastGatewayAsk > 5000 && lanAllowed()) {
+        lastGatewayAsk = Date.now();
+        askLan(discover, rememberGateways);
+    }
+    return gatewayHosts;
+}
+
+function servePair(req, res) {
+    // The pairing state for the settings panel; POST starts a window with a new code, stops it or forgets the paired computers
+    var reply = function() { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(secureLink.status())); };
+    if (req.method !== 'POST') return reply();
+    readBody(req, function(body) {
+        if (body.action === 'start') secureLink.startPairing(gatewaysForPairing, secureSettings.pairWindowMs || 300000, secureSettings.pairPollMs || 4000);
+        else if (body.action === 'stop') secureLink.stopPairing();
+        else if (body.action === 'forget') secureLink.forget();
+        reply();
+    });
+}
+
+function servePairKeys(req, res) {
+    // The page keeps a copy of the pairing keys (the service loopback is the only way here) so an app update does not make the TV pair again
+    var reply = function() { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(secureLink.exportKeys())); };
+    if (req.method !== 'POST') return reply();
+    readBody(req, function(body) { secureLink.restore(body); reply(); });
 }
 
 function answerUrls(answer) {
@@ -1175,6 +1221,8 @@ http.createServer(function(req, res) {
     if (urlPath === '/subtitles.vtt' && (tweaks.subtitles || {}).convert !== false) return serveSubtitles(req, res);
     if (urlPath === '/__tweaks/subsync') return serveSubsync(req, res);
     if (urlPath === '/__tweaks/embedsubs') return serveEmbeddedSubs(req, res);
+    if (urlPath === '/__tweaks/pair') return servePair(req, res);
+    if (urlPath === '/__tweaks/pair/keys') return servePairKeys(req, res);
     if (urlPath === '/__tweaks/ai') return serveAi(req, res);
     if (urlPath === '/__tweaks/overrides' && req.method === 'POST') return serveOverrides(req, res);
     serveStatic(urlPath, res, function() { proxyToStreaming(req, res); });

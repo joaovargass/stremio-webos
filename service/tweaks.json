@@ -26,7 +26,14 @@
             "everyMs": 60000,
             "scanEveryMs": 300000
         },
-        "subsyncPort": 11481
+        "subsyncPort": 11481,
+        "secure": true,
+        "secureLink": {
+            "gatewayPort": 11483,
+            "ports": [11480, 11481, 11482],
+            "pairWindowMs": 300000,
+            "pairPollMs": 4000
+        }
     },
     "trackers": [
         "udp://tracker.opentrackr.org:1337/announce",

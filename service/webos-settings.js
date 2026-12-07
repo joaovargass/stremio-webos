@@ -9,6 +9,7 @@
     var element = shared.element;
     var t = window.__twkI18n.t;
     var STORAGE_KEY = 'twk.overrides';
+    var PAIRING_KEY = 'twk.pairings';
     var KEYS = { up: 38, down: 40, left: 37, right: 39, enter: 13, back: 461, escape: 27 };
     var QUALITY = ['best', '2160p', '1080p', '720p'];
     var DETAIL = ['essential', 'detailed', 'everything'];
@@ -60,6 +61,7 @@
             ['readAhead.enabled'],
             ['answerCache.enabled'],
             ['servers.useLan'],
+            ['servers.pair', null, null, 'action'],
             ['doctor.startOnLanWhenHeavy'],
             ['devMode.keepAlive']
         ] },
@@ -82,6 +84,8 @@
     var focus = 0;
     var open = false;
     var holdTimer = null;
+    var pairState = null;
+    var pairTimer = null;
 
     function readOverrides() {
         // Saved choices, empty when storage is unavailable
@@ -144,7 +148,7 @@
         rows.forEach(function (entry, i) {
             entry.label.textContent = t('settings.' + entry.key);
             if (entry.action || entry.options) {
-                entry.value.textContent = entry.action ? t('settings.open') : t('choice.' + entry.choices + '.' + entry.on);
+                entry.value.textContent = entry.key === 'servers.pair' ? pairLabel() : entry.action ? t('settings.open') : t('choice.' + entry.choices + '.' + entry.on);
                 entry.value.className = 'twk-item-value twk-good';
             } else {
                 entry.value.textContent = t(entry.on ? 'choice.on' : 'choice.off');
@@ -152,6 +156,39 @@
             }
             entry.row.classList.toggle('twk-focus', i === focus);
         });
+    }
+
+    function pairLabel() {
+        // The state of the secure link: waiting for the code to be typed on the computer, paired, or not paired
+        if (!pairState) return t('settings.open');
+        if (pairState.pairing) return t('settings.pair.code', { code: pairState.pairing.code });
+        return pairState.paired.length ? t('settings.pair.paired', { name: pairState.paired[0].name || '-' }) : t('settings.pair.none');
+    }
+
+    function syncPairKeys() {
+        // The service keeps the pairing keys in memory, so the page holds the copy and hands it back when the service has none
+        var saved = null;
+        try { saved = JSON.parse(localStorage.getItem(PAIRING_KEY) || 'null'); } catch (_e) {}
+        var options = saved && saved.pairings && saved.pairings.length ? { method: 'POST', body: JSON.stringify(saved) } : {};
+        return fetch('/__tweaks/pair/keys', options).then(function (r) { return r.json(); }).then(function (keys) {
+            if (keys.pairings && keys.pairings.length) { try { localStorage.setItem(PAIRING_KEY, JSON.stringify(keys)); } catch (_e) {} }
+        }, function () {});
+    }
+
+    function pairRequest(action) {
+        // Read the pairing state from the service, or send it a change, then repaint the row
+        var wasPairing = !!(pairState && pairState.pairing);
+        return fetch('/__tweaks/pair', action ? { method: 'POST', body: JSON.stringify({ action: action }) } : {}).then(function (r) { return r.json(); }).then(function (state) {
+            pairState = state;
+            if (wasPairing && !state.pairing && state.paired.length) {
+                syncPairKeys();
+                shared.notify(t('settings.pair.done', { name: state.paired[0].name || '-' }), 4000);
+            }
+            if (view) paint();
+            // While a code is shown the state is read again until the computer has taken it
+            clearTimeout(pairTimer);
+            if (open && state.pairing) pairTimer = setTimeout(function () { pairRequest(); }, 2000);
+        }, function () {});
     }
 
     function otherColumn(column) {
@@ -174,6 +211,7 @@
     function toggleFocused() {
         // Flip the focused switch, or move a choice row to its next value, and save it on the TV
         var entry = rows[focus];
+        if (entry.key === 'servers.pair') return pairRequest(pairState && pairState.pairing ? 'stop' : 'start');
         if (entry.action) {
             if (!window.__twkLogView) return;
             if (window.__twkDebug && window.__twkDebug.action) window.__twkDebug.action('settings', 'action', 'Opened debug log viewer');
@@ -224,6 +262,7 @@
         return window.__twkI18n.refresh().then(function () {
             if (!view) createPanel();
             open = true;
+            pairRequest();
             paint();
             view.show();
             // The panel has its size only once it is on screen
@@ -235,6 +274,7 @@
         // Close the panel; the choices already apply
         if (!open) return;
         open = false;
+        clearTimeout(pairTimer);
         view.hide();
     }
 
@@ -272,6 +312,9 @@
         rows[focus].row.scrollIntoView({ block: 'nearest' });
     }
 
+    // The service starts empty and may restart while the app stays open, so the copy is offered again every half minute
+    setTimeout(syncPairKeys, 2000);
+    setInterval(syncPairKeys, 30000);
     window.addEventListener('keydown', onKey, true);
     window.addEventListener('keyup', onKey, true);
 

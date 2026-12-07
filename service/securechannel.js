@@ -271,7 +271,7 @@ function connect(options, callback) {
 }
 
 // Server side: take a TCP connection. options: lookupPsk(keyId Buffer) -> Buffer|null, pairingCode() -> string|null,
-// onPair(channel) -> { psk, name }|null, allowedPorts [..]. onReady(channel, targetPort) runs for an authenticated normal connection.
+// onPair(channel) -> { psk, name }|null, onPairFailed() after a pairing hello with a wrong code, allowedPorts [..]. onReady(channel, targetPort) runs for an authenticated normal connection.
 function accept(raw, options, onReady) {
     raw.setNoDelay(true);
     raw.on('error', function() {});
@@ -303,7 +303,10 @@ function accept(raw, options, onReady) {
         if (rest.length) channel.receive(rest);
         waitForRecord(channel, mode === MODE_PAIR ? [TYPE.PAIR] : [TYPE.CONNECT], HANDSHAKE_TIMEOUT_MS, function(waitErr, type, body) {
             // A wrong key makes the first record fail its authentication: the connection just ends
-            if (waitErr) return channel.destroy();
+            if (waitErr) {
+                if (mode === MODE_PAIR && options.onPairFailed) options.onPairFailed();
+                return channel.destroy();
+            }
             if (type === TYPE.PAIR) {
                 var made = options.onPair(channel);
                 if (!made) return channel.destroy();
