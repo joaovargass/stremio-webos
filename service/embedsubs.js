@@ -284,7 +284,7 @@ Scanner.prototype.feed = function(offset, data) {
         var size = el.end === Infinity ? Infinity : el.end - el.start;
         if (el.id === ID.CLUSTER || el.end === Infinity) {
             pos = el.start;
-        } else if (el.id === ID.TIMECODE || ((el.id === ID.SIMPLE_BLOCK || el.id === ID.GROUP) && size <= MAX_BLOCK_BYTES)) {
+        } else if ((el.id === ID.TIMECODE && size <= 8) || ((el.id === ID.SIMPLE_BLOCK || el.id === ID.GROUP) && size <= MAX_BLOCK_BYTES)) {
             if (el.end > buf.length) break;
             if (el.id === ID.TIMECODE) {
                 this.clusterMs = uint(buf, el.start, el.end) * layout.scaleMs;
@@ -307,7 +307,14 @@ Scanner.prototype.feed = function(offset, data) {
 function tap(path, offset, data) {
     // Every chunk the read-ahead window receives: only files someone asked cues of are scanned
     var entry = taps[path.split('?')[0]];
-    if (entry && entry.scanner) entry.scanner.feed(offset, data);
+    if (!entry || !entry.scanner) return;
+    // The window also feeds the player: a damaged file must never stop the stream, only the subtitles
+    try {
+        entry.scanner.feed(offset, data);
+    } catch (err) {
+        console.warn('[subtitles] Reading the embedded subtitles failed, they are off for this video: ' + err.message);
+        entry.scanner = null;
+    }
 }
 
 function openTap(path, media, held, timeoutMs) {
