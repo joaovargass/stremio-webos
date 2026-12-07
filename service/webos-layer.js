@@ -42,19 +42,8 @@
     }
 
     function icon(name) {
-        // One menu icon from the shared table, drawn in the text colour
-        var def = window.__twkIcons[name];
-        var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-        svg.setAttribute('viewBox', def.viewBox);
-        svg.setAttribute('class', 'twk-nf-icon');
-        svg.setAttribute('aria-hidden', 'true');
-        def.paths.forEach(function (part) {
-            var shape = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-            shape.setAttribute('d', part.d);
-            Object.keys(part.style).forEach(function (key) { shape.style.setProperty(key, part.style[key]); });
-            svg.appendChild(shape);
-        });
-        return svg;
+        // One menu icon from the shared table
+        return shared.icon(ICONS[name], 'twk-nf-icon');
     }
 
     function build() {
@@ -63,7 +52,7 @@
         menu = root.appendChild(element('nav', 'twk-nf-menu'));
         MENU.forEach(function (item, i) {
             var entry = menu.appendChild(element('div', 'twk-nf-menu-item'));
-            entry.appendChild(icon(ICONS[item.id]));
+            entry.appendChild(icon(item.id));
             item.label = entry.appendChild(element('span', 'twk-nf-menu-label'));
             item.node = entry;
             entry.addEventListener('mouseenter', function () { setMenuFocus(i, true); });

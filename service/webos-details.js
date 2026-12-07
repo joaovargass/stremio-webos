@@ -51,13 +51,14 @@
         var firstEpisode = (meta.videos || []).filter(function (v) { return v.season > 0; }).sort(function (a, b) { return a.season - b.season || (a.episode || a.number) - (b.episode || b.number); })[0];
         var videoId = meta.type === 'series' ? (state && state.video_id) || (firstEpisode && firstEpisode.id) : meta.id;
         var label = started || (meta.type === 'series' && state && state.video_id) ? t('netflix.resume', { episode: episodeLabel(videoId) }).trim() : t('netflix.play');
-        return { label: label, videoId: videoId, run: function () { navigate(streamsRoute(meta.type, meta.id, videoId)); } };
+        return { icon: 'play', label: label, videoId: videoId, run: function () { navigate(streamsRoute(meta.type, meta.id, videoId)); } };
     }
 
     function myListButton(meta, item, refresh) {
         // Add to or remove from the Stremio library, which is My List
         var listed = !!(item && !item.removed && !item.temp);
         return {
+            icon: listed ? 'checkmark' : 'add',
             label: t(listed ? 'netflix.myListRemove' : 'netflix.myListAdd'),
             run: function () {
                 var action = listed ? { action: 'RemoveFromLibrary', args: meta.id } : { action: 'AddToLibrary', args: { id: meta.id, type: meta.type, name: meta.name, poster: meta.poster, posterShape: 'poster' } };
@@ -76,11 +77,11 @@
         var play = playButton(meta, item);
         var list = [play, myListButton(meta, item, refresh)];
         if (item && item.state && item.state.timeOffset > 0) {
-            list.push({ label: t('netflix.startOver'), run: function () {
+            list.push({ icon: 'reset', label: t('netflix.startOver'), run: function () {
                 window.core.dispatch({ action: 'Ctx', args: { action: 'RewindLibraryItem', args: meta.id } }, 'ctx').then(play.run);
             } });
         }
-        list.push({ label: t('netflix.allSources'), run: function () {
+        list.push({ icon: 'list', label: t('netflix.allSources'), run: function () {
             // The viewer wants to choose the source, so the automatic play stays out of the way once
             window.__twkNoAutoPlay = true;
             navigate(streamsRoute(meta.type, meta.id, play.videoId));

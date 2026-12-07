@@ -258,8 +258,26 @@
     }, true);
 
     window.__twkPanels = panels;
+    function icon(name, className) {
+        // An icon of the shared table (webos-icons.js), drawn in the text colour; null when the name is unknown
+        var def = window.__twkIcons && window.__twkIcons[name];
+        if (!def) return null;
+        var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('viewBox', def.viewBox);
+        svg.setAttribute('class', className || 'twk-icon');
+        svg.setAttribute('aria-hidden', 'true');
+        def.paths.forEach(function (part) {
+            var shape = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+            shape.setAttribute('d', part.d);
+            Object.keys(part.style).forEach(function (key) { shape.style.setProperty(key, part.style[key]); });
+            svg.appendChild(shape);
+        });
+        return svg;
+    }
+
     window.__twkShared = {
         element: element,
+        icon: icon,
         button: button,
         frame: frame,
         notify: notify,

@@ -1027,6 +1027,10 @@ html[data-twk-netflix="on"] #root {
 }
 
 .twk-nf-button {
+    display: flex;
+    align-items: center;
+    gap: var(--twk-inset-xs);
+    white-space: nowrap;
     padding: var(--twk-space-m) var(--twk-inset-m);
     border-radius: var(--twk-radius-s);
     background: var(--twk-nf-button-dim);
@@ -1034,6 +1038,12 @@ html[data-twk-netflix="on"] #root {
     font-size: var(--twk-text-xl);
     font-weight: var(--twk-weight-bold);
     transition: transform var(--twk-fast) var(--twk-ease);
+}
+
+.twk-nf-button-icon {
+    flex: none;
+    width: 1.3em;
+    height: 1.3em;
 }
 
 .twk-nf-button.twk-focus {

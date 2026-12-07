@@ -142,12 +142,15 @@
         // The buttons of the billboard: Play and More info on browsing screens, the page's own on title details
         var self = this;
         this.actions = this.page.buttons || [
-            { label: t('netflix.play'), run: function () { self.open(true); } },
-            { label: t('netflix.moreInfo'), run: function () { self.open(false); } }
+            { icon: 'play', label: t('netflix.play'), run: function () { self.open(true); } },
+            { icon: 'details', label: t('netflix.moreInfo'), run: function () { self.open(false); } }
         ];
         this.buttonBox.textContent = '';
         this.buttonNodes = this.actions.map(function (action, i) {
-            var node = self.buttonBox.appendChild(element('div', 'twk-nf-button', action.label));
+            var node = self.buttonBox.appendChild(element('div', 'twk-nf-button'));
+            var glyph = action.icon && shared.icon(action.icon, 'twk-nf-button-icon');
+            if (glyph) node.appendChild(glyph);
+            node.appendChild(element('span', 'twk-nf-button-label', action.label));
             node.addEventListener('mouseenter', function () { self.mode = 'billboard'; self.setButton(i); });
             node.addEventListener('click', function (e) { e.stopPropagation(); action.run(); });
             return node;
