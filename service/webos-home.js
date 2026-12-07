@@ -260,7 +260,7 @@
         var self = this;
         this.root.classList.toggle('twk-nf-browsing', this.mode === 'rows');
         this.buttonNodes.forEach(function (node, i) { node.classList.toggle('twk-focus', self.mode === 'billboard' && self.button === i && self.active !== false); });
-        this.rowsBox.style.transform = 'translateY(calc(-' + (this.mode === 'rows' ? this.row : 0) + ' * var(--twk-nf-row-step)))';
+        this.rowsBox.style.setProperty('--twk-nf-row-n', this.mode === 'rows' ? this.row : 0);
         (this.rowNodes || []).forEach(function (node, r) {
             var col = self.cols[r] || 0;
             node.track.style.transform = 'translateX(calc(-' + col + ' * var(--twk-nf-tile-step)))';
