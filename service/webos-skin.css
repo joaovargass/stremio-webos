@@ -1,0 +1,35 @@
+/* Restyles the original Stremio screens to match the Netflix-like layer (webos-ui.css tokens).
+   The upstream class names are fixed by the pinned frontend commit (Makefile VIDAA_REF), so they are used as they are.
+   Only opacity and transform are animated. Sources: tmp research S1a (side menu), S1b (colour, motion), R3 (TV rules). */
+
+/* Side menu: same look as the layer menu (webos-ui.css .twk-nf-menu): red marker on the current screen, soft focus */
+html .tab-jVZYR {
+    position: relative;
+}
+
+html .tab-jVZYR[focused],
+html .tab-jVZYR:hover {
+    background-color: var(--twk-neutral-soft);
+}
+
+html .tab-jVZYR[focused] .label-l7NFN,
+html .tab-jVZYR:hover .label-l7NFN {
+    background-color: transparent;
+}
+
+html .tab-jVZYR.selected-L5m7b::before {
+    content: '';
+    position: absolute;
+    left: -2rem;
+    top: 15%;
+    bottom: 15%;
+    width: var(--twk-marker);
+    border-radius: 0 var(--twk-radius-xs) var(--twk-radius-xs) 0;
+    background: var(--twk-accent);
+}
+
+/* The brand mark follows the accent: the upstream purple turns red */
+html .navbar-NNb1c .heading-QbiVt .icon-jD4Zd,
+html .navbar-NNb1c .heading-QbiVt .logo-lCpuw {
+    filter: hue-rotate(100deg) saturate(1.4);
+}
