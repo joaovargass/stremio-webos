@@ -11,6 +11,7 @@ COLOURS = {
     '#0c0c10': '#141414',  # canvas
     '#141418': '#1f1f1f',  # raised surface
     '#2a2a2d': '#2e2e2e',  # borders and wells
+    'rgba(12, 12, 16, 0.8)': 'rgba(20, 20, 20, 0.8)',  # dim layer behind the open side menu
     'hsl(147.7, 68%, 51.7%)': '#e50914',  # the green play and progress colour follows the accent
 }
 FILES = ['main.js', 'player.chunk.js']
