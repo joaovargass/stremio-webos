@@ -35,6 +35,7 @@ build: service/server.js
 		echo "    Applying $$(basename $$p)..."; \
 		patch -p0 --no-backup-if-mismatch -d service/www < "$p"; \
 	done
+	@python3 tools/apply-palette.py service/www
 	@echo "==> Build complete"
 
 # Only the files the TV runs go into the package: no dotfiles, patch backups or files of the upstream repo tooling

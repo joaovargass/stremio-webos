@@ -9,15 +9,8 @@
     var element = shared.element;
     var t = window.__twkI18n.t;
     var KEYS = { left: 37, up: 38, right: 39, down: 40, enter: 13, back: 461, escape: 27 };
-    var ICONS = {
-        search: 'M10.5 3a7.5 7.5 0 0 1 5.9 12.1l4.7 4.7-1.4 1.4-4.7-4.7A7.5 7.5 0 1 1 10.5 3zm0 2a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11z',
-        home: 'M12 3l9 8h-3v9h-5v-6h-2v6H6v-9H3z',
-        series: 'M3 6h18v11H3zm2 2v7h14V8zm3 11h8v2H8z',
-        movie: 'M4 4h2l2 3h3L9 4h2l2 3h3l-2-3h2l2 3h2V4h2v16H2V4zm0 5v9h16V9z',
-        mylist: 'M11 4h2v7h7v2h-7v7h-2v-7H4v-2h7z',
-        settings: 'M12 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8zm8.6 3l1.4-1-2-3.5-1.7.6a7 7 0 0 0-1.6-.9L16.5 4h-4l-.3 1.8a7 7 0 0 0-1.6.9l-1.7-.6-2 3.5 1.4 1a7 7 0 0 0 0 1.8l-1.4 1 2 3.5 1.7-.6a7 7 0 0 0 1.6.9l.3 1.8h4l.3-1.8a7 7 0 0 0 1.6-.9l1.7.6 2-3.5-1.4-1a7 7 0 0 0 0-1.8z',
-        tweaks: 'M4 6h10v2H4zm12-1h2v4h-2zm-12 6h4v2H4zm6-1h2v4h-2zm4 1h6v2h-6zM4 16h10v2H4zm12-1h2v4h-2z'
-    };
+    // Menu entry -> name in the shared icon table (webos-icons.js, Lucide)
+    var ICONS = { search: 'search', home: 'home-outline', series: 'series-outline', movie: 'movies', mylist: 'add', settings: 'settings', tweaks: 'filters' };
     var MENU = [
         { id: 'search', route: '/search' },
         { id: 'home', route: '/home' },
@@ -48,14 +41,19 @@
         return config.enabled !== false;
     }
 
-    function icon(path) {
-        // One menu icon drawn from its path, in the text colour
+    function icon(name) {
+        // One menu icon from the shared table, drawn in the text colour
+        var def = window.__twkIcons[name];
         var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-        svg.setAttribute('viewBox', '0 0 24 24');
+        svg.setAttribute('viewBox', def.viewBox);
         svg.setAttribute('class', 'twk-nf-icon');
-        var shape = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-        shape.setAttribute('d', path);
-        svg.appendChild(shape);
+        svg.setAttribute('aria-hidden', 'true');
+        def.paths.forEach(function (part) {
+            var shape = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+            shape.setAttribute('d', part.d);
+            Object.keys(part.style).forEach(function (key) { shape.style.setProperty(key, part.style[key]); });
+            svg.appendChild(shape);
+        });
         return svg;
     }
 

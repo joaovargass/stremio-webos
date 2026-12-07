@@ -26,10 +26,10 @@
     --twk-text-soft: rgba(255, 255, 255, 0.88);
     --twk-muted: rgba(255, 255, 255, 0.6);
     --twk-faint: rgba(255, 255, 255, 0.52);
-    --twk-accent: #7b5bf5;
-    --twk-accent-text: #b9a6ff;
-    --twk-accent-soft: rgba(123, 91, 245, 0.18);
-    --twk-accent-focus: rgba(123, 91, 245, 0.22);
+    --twk-accent: #e50914;
+    --twk-accent-text: #ff6b6b;
+    --twk-accent-soft: rgba(229, 9, 20, 0.2);
+    --twk-accent-focus: rgba(229, 9, 20, 0.26);
     --twk-neutral-soft: rgba(255, 255, 255, 0.08);
     --twk-good: #4fd18b;
     --twk-good-soft: rgba(79, 209, 139, 0.16);
@@ -37,11 +37,11 @@
     --twk-warn-soft: rgba(245, 197, 24, 0.16);
     --twk-bad: #ff6b6b;
     --twk-bad-soft: rgba(255, 107, 107, 0.18);
-    --twk-surface: rgba(12, 12, 16, 0.95);
-    --twk-surface-raised: rgba(20, 20, 24, 0.94);
-    --twk-surface-solid: #0c0c10;
+    --twk-surface: rgba(20, 20, 20, 0.95);
+    --twk-surface-raised: rgba(31, 31, 31, 0.94);
+    --twk-surface-solid: #141414;
     --twk-well: rgba(0, 0, 0, 0.2);
-    --twk-line: #2a2a2d;
+    --twk-line: #2e2e2e;
     --twk-divider: rgba(255, 255, 255, 0.05);
     --twk-subtitle-shadow: 0 0 0.06em #000000, 0 0 0.12em rgba(0, 0, 0, 0.9), 0 0.08em 0.24em rgba(0, 0, 0, 0.85);
 
@@ -887,8 +887,24 @@ html[data-twk-netflix="on"] #root {
     opacity: 1;
 }
 
+.twk-nf-menu-item {
+    position: relative;
+}
+
+/* The current screen: white icon with a red marker on the menu edge, as on Netflix's side menu */
 .twk-nf-menu-item.twk-nf-current {
-    color: var(--twk-text-soft);
+    color: var(--twk-text);
+}
+
+.twk-nf-menu-item.twk-nf-current::before {
+    content: '';
+    position: absolute;
+    left: calc(-1 * var(--twk-inset-m));
+    top: 15%;
+    bottom: 15%;
+    width: var(--twk-marker);
+    border-radius: 0 var(--twk-radius-xs) var(--twk-radius-xs) 0;
+    background: var(--twk-accent);
 }
 
 .twk-nf-menu-item.twk-focus {

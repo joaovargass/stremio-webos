@@ -1,0 +1,24 @@
+#!/usr/bin/env python3
+"""Recolours the compiled app styles (main.js, player.chunk.js) to the app palette.
+Usage: apply-palette.py <www folder>
+The upstream styles hard-code a handful of colours inside JS strings, so they are replaced one for one here.
+Values and reasons: tmp research S1b (Netflix colour language) and R1 (contrast), tokens in service/webos-ui.css."""
+import sys
+from pathlib import Path
+
+COLOURS = {
+    '#7b5bf5': '#e50914',  # accent fill (white text on it is 4.79:1)
+    '#0c0c10': '#141414',  # canvas
+    '#141418': '#1f1f1f',  # raised surface
+    '#2a2a2d': '#2e2e2e',  # borders and wells
+}
+FILES = ['main.js', 'player.chunk.js']
+
+www = Path(sys.argv[1])
+for name in FILES:
+    path = www / name
+    text = path.read_text()
+    for old, new in COLOURS.items():
+        text = text.replace(old, new)
+    path.write_text(text)
+    print(f'palette applied: {name}')
