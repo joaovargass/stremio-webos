@@ -1,0 +1,11 @@
+--- main.js
++++ main.js
+@@ -15162,7 +15162,7 @@
+                 s = function(e) {
+                     var t = function() {
+                         var t;
+-                        return null !== (t = l[e.name]) && void 0 !== t ? t : null
++                        return (t = window.__twkIcons && window.__twkIcons[e.name] || l[e.name]) ? t : null
+                     };
+                     return (0, o.a0)(o.wv, {
+                         get when() {
