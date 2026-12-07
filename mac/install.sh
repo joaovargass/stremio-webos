@@ -19,6 +19,7 @@ SERVER_VERSION="${SERVER_VERSION:-4.20.17}"
 STREMIO_PORT="${STREMIO_PORT:-11480}"
 SUBSYNC_PORT="${SUBSYNC_PORT:-11481}"
 AI_PORT="${AI_PORT:-11482}"
+GATEWAY_PORT="${GATEWAY_PORT:-11483}"
 OLLAMA_MODEL="${OLLAMA_MODEL:-gemma4:12b}"
 DISCOVERY_PORT="${DISCOVERY_PORT:-11479}"
 CACHE_BYTES="${CACHE_BYTES:-10737418240}"
@@ -32,6 +33,7 @@ KEEPALIVE_LABEL="com.joaovargass.webos-devmode-keepalive"
 SUBSYNC_LABEL="com.joaovargass.stremio-subsync"
 DISCOVERY_LABEL="com.joaovargass.stremio-discovery"
 AI_LABEL="com.joaovargass.stremio-ai"
+GATEWAY_LABEL="com.joaovargass.stremio-gateway"
 VENV="$HOME/.local/share/stremio-subsync/venv"
 
 for bin in "$NODE_BIN" "$FFMPEG_DIR/ffmpeg" "$FFMPEG_DIR/ffprobe"; do
@@ -59,6 +61,12 @@ SERVER_CHANGED=$(install_file "$STAGE/server.js" "$DEST/server.js")
 SUBSYNC_CHANGED=$(install_file "$HERE/subsync.js" "$DEST/subsync.js")
 DISCOVERY_CHANGED=$(install_file "$HERE/discovery.js" "$DEST/discovery.js")
 AI_CHANGED=$(install_file "$HERE/airecs.js" "$DEST/airecs.js")
+# The quantum-safe gateway runs the same channel code as the TV; the pairing keys stay in $DEST (paired.json, mode 600)
+install_file "$HERE/../service/securechannel.js" "$DEST/securechannel.js" >/dev/null
+install_file "$HERE/../service/mlkem.cjs" "$DEST/mlkem.cjs" >/dev/null
+install_file "$HERE/pair.sh" "$DEST/pair.sh" >/dev/null
+chmod +x "$DEST/pair.sh"
+GATEWAY_CHANGED=$(install_file "$HERE/gateway.js" "$DEST/gateway.js")
 install_file "$HERE/devmode-keepalive.sh" "$DEST/devmode-keepalive.sh" >/dev/null
 
 echo "==> Installing ffsubsync into $VENV"
@@ -135,12 +143,36 @@ cat > "$STAGE/$DISCOVERY_LABEL.plist" <<EOF
         <key>STREMIO_PORT</key><string>$STREMIO_PORT</string>
         <key>SUBSYNC_PORT</key><string>$SUBSYNC_PORT</string>
         <key>AI_PORT</key><string>$AI_PORT</string>
+        <key>GATEWAY_PORT</key><string>$GATEWAY_PORT</string>
     </dict>
     <key>RunAtLoad</key><true/>
     <key>KeepAlive</key><true/>
     <key>ProcessType</key><string>Background</string>
     <key>StandardOutPath</key><string>$DEST/discovery.log</string>
     <key>StandardErrorPath</key><string>$DEST/discovery.log</string>
+</dict>
+</plist>
+EOF
+cat > "$STAGE/$GATEWAY_LABEL.plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key><string>$GATEWAY_LABEL</string>
+    <key>ProgramArguments</key>
+    <array><string>$NODE_BIN</string><string>$DEST/gateway.js</string></array>
+    <key>WorkingDirectory</key><string>$DEST</string>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>GATEWAY_PORT</key><string>$GATEWAY_PORT</string>
+        <key>GATEWAY_PORTS</key><string>$STREMIO_PORT,$SUBSYNC_PORT,$AI_PORT</string>
+        <key>GATEWAY_DIR</key><string>$DEST</string>
+    </dict>
+    <key>RunAtLoad</key><true/>
+    <key>KeepAlive</key><true/>
+    <key>ProcessType</key><string>Background</string>
+    <key>StandardOutPath</key><string>$DEST/gateway.log</string>
+    <key>StandardErrorPath</key><string>$DEST/gateway.log</string>
 </dict>
 </plist>
 EOF
@@ -183,12 +215,13 @@ EOF
 
 echo "==> (Re)loading agents whose files changed"
 SERVER_RESTARTED=0
-for label in "$SERVER_LABEL" "$SUBSYNC_LABEL" "$AI_LABEL" "$DISCOVERY_LABEL" "$KEEPALIVE_LABEL"; do
+for label in "$SERVER_LABEL" "$SUBSYNC_LABEL" "$AI_LABEL" "$DISCOVERY_LABEL" "$GATEWAY_LABEL" "$KEEPALIVE_LABEL"; do
     changed=$(install_file "$STAGE/$label.plist" "$AGENTS/$label.plist")
     [ "$label" = "$SERVER_LABEL" ] && [ "$SERVER_CHANGED" = 1 ] && changed=1
     [ "$label" = "$SUBSYNC_LABEL" ] && [ "$SUBSYNC_CHANGED" = 1 ] && changed=1
     [ "$label" = "$DISCOVERY_LABEL" ] && [ "$DISCOVERY_CHANGED" = 1 ] && changed=1
     [ "$label" = "$AI_LABEL" ] && [ "$AI_CHANGED" = 1 ] && changed=1
+    [ "$label" = "$GATEWAY_LABEL" ] && [ "$GATEWAY_CHANGED" = 1 ] && changed=1
     if [ "$changed" = 0 ] && launchctl print "gui/$(id -u)/$label" >/dev/null 2>&1; then
         echo "    $label unchanged, kept running"
         continue

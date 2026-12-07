@@ -12,6 +12,7 @@
 //      GATEWAY_NAME (name sent to the TV at pairing), GATEWAY_PAIR_ATTEMPTS (3)
 'use strict';
 
+const { execFileSync } = require('child_process');
 const crypto = require('crypto');
 const fs = require('fs');
 const net = require('net');
@@ -22,10 +23,22 @@ const secure = require('./securechannel');
 const PORT = parseInt(process.env.GATEWAY_PORT || '11483', 10);
 const ALLOWED = (process.env.GATEWAY_PORTS || '11480,11481,11482').split(',').map((p) => parseInt(p, 10));
 const DIR = process.env.GATEWAY_DIR || __dirname;
-const NAME = process.env.GATEWAY_NAME || os.hostname().replace(/\.local$/, '');
 const MAX_PAIR_ATTEMPTS = parseInt(process.env.GATEWAY_PAIR_ATTEMPTS || '3', 10);
 const PAIRED_FILE = path.join(DIR, 'paired.json');
 const PAIRING_FILE = path.join(DIR, 'pairing.json');
+
+function computerName() {
+    // The name people gave the computer, as the discovery service reports it; a bare address says nothing, so it is dropped
+    let name = os.hostname();
+    if (process.platform === 'darwin') {
+        try {
+            name = execFileSync('scutil', ['--get', 'ComputerName'], { encoding: 'utf8', timeout: 2000 }).trim() || name;
+        } catch (_) {}
+    }
+    return net.isIP(name) ? '' : name.replace(/\.local$/, '');
+}
+
+const NAME = process.env.GATEWAY_NAME || computerName();
 
 function log(...args) {
     // Timestamped lines for the service log
@@ -54,17 +67,23 @@ function lookupPsk(keyId) {
 }
 
 function pairingCode() {
-    // The window is open while pairing.json holds an unexpired code with attempts left; every pairing hello is an attempt
+    // The window is open while pairing.json holds an unexpired code; a TV waiting to pair offers its code every few seconds
     const window = readJson(PAIRING_FILE, null);
     if (!window || !/^\d{6}$/.test(String(window.code)) || Date.now() > window.expiresAt) return null;
+    return window.code;
+}
+
+function onPairFailed() {
+    // Only a wrong code counts as an attempt, so the window closes after a few mistyped codes instead of staying open to guesses
+    const window = readJson(PAIRING_FILE, null);
+    if (!window) return;
     window.attempts = (window.attempts || 0) + 1;
-    if (window.attempts > MAX_PAIR_ATTEMPTS) {
+    if (window.attempts >= MAX_PAIR_ATTEMPTS) {
         fs.rmSync(PAIRING_FILE, { force: true });
-        log('pairing window closed after too many attempts');
-        return null;
+        log('pairing window closed after too many wrong codes');
+        return;
     }
     writePrivate(PAIRING_FILE, window);
-    return window.code;
 }
 
 function onPair() {
@@ -91,5 +110,5 @@ function forward(channel, port) {
 }
 
 net.createServer((raw) => {
-    secure.accept(raw, { lookupPsk, pairingCode, onPair, allowedPorts: ALLOWED }, forward);
+    secure.accept(raw, { lookupPsk, pairingCode, onPair, onPairFailed, allowedPorts: ALLOWED }, forward);
 }).listen(PORT, () => log(`secure gateway on :${PORT} for ports ${ALLOWED.join(', ')}`));

@@ -6,7 +6,7 @@
 // the ports of the streaming server, of the subtitle sync service and of the AI recommendation service, and with
 // the addresses of this computer the TV can reach. The answer carries no secret. Only Node built-ins are used.
 //
-// Env: DISCOVERY_PORT (11479), DISCOVERY_GROUP6 (ff02::114), STREMIO_PORT (11480), SUBSYNC_PORT (11481), AI_PORT (11482)
+// Env: DISCOVERY_PORT (11479), DISCOVERY_GROUP6 (ff02::114), STREMIO_PORT (11480), SUBSYNC_PORT (11481), AI_PORT (11482), GATEWAY_PORT (11483)
 'use strict';
 
 const { execFileSync } = require('child_process');
@@ -19,6 +19,7 @@ const GROUP6 = process.env.DISCOVERY_GROUP6 || 'ff02::114';
 const SERVER_PORT = parseInt(process.env.STREMIO_PORT || '11480', 10);
 const SUBSYNC_PORT = parseInt(process.env.SUBSYNC_PORT || '11481', 10);
 const AI_PORT = parseInt(process.env.AI_PORT || '11482', 10);
+const GATEWAY_PORT = parseInt(process.env.GATEWAY_PORT || '11483', 10);
 const QUERY = 'stremio-lan?';
 const NAME = computerName();
 
@@ -57,7 +58,7 @@ function reachableAddresses() {
 function answer(socket, message, rinfo) {
     // Reply to a query only, straight to the asking TV
     if (message.toString('utf8') !== QUERY) return;
-    const body = JSON.stringify({ service: 'stremio-lan', version: 1, name: NAME, port: SERVER_PORT, subsyncPort: SUBSYNC_PORT, aiPort: AI_PORT, addresses: reachableAddresses() });
+    const body = JSON.stringify({ service: 'stremio-lan', version: 1, name: NAME, port: SERVER_PORT, subsyncPort: SUBSYNC_PORT, aiPort: AI_PORT, gatewayPort: GATEWAY_PORT, addresses: reachableAddresses() });
     socket.send(body, rinfo.port, rinfo.address, (err) => {
         if (err) log('answer failed', rinfo.address, err.message);
     });
