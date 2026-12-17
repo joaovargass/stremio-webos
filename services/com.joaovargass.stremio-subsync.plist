@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key><string>com.joaovargass.stremio-subsync</string>
+    <key>ProgramArguments</key>
+    <array><string>/opt/homebrew/opt/node/bin/node</string><string>/Users/indicium.tech/Library/Application Support/stremio-lan-server/subsync.js</string></array>
+    <key>WorkingDirectory</key><string>/Users/indicium.tech/Library/Application Support/stremio-lan-server</string>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>SUBSYNC_PORT</key><string>11481</string>
+        <key>FFMPEG_BIN</key><string>/opt/homebrew/bin/ffmpeg</string>
+        <key>FFS_BIN</key><string>/Users/indicium.tech/.local/share/stremio-subsync/venv/bin/ffs</string>
+        <key>PATH</key><string>/opt/homebrew/bin:/usr/bin:/bin</string>
+    </dict>
+    <key>RunAtLoad</key><true/>
+    <key>KeepAlive</key><true/>
+    <key>ProcessType</key><string>Background</string>
+    <key>StandardOutPath</key><string>/Users/indicium.tech/Library/Application Support/stremio-lan-server/subsync.log</string>
+    <key>StandardErrorPath</key><string>/Users/indicium.tech/Library/Application Support/stremio-lan-server/subsync.log</string>
+</dict>
+</plist>

@@ -1,0 +1,1444 @@
+/* Styles for the webOS tweak overlays, matching the Stremio Theater theme.
+   Every value comes from the tokens below; components never carry their own colours, sizes or timings.
+   Only opacity and transform are animated so the TV GPU composites them cheaply. */
+
+:root {
+    /* Type */
+    --twk-font: 'PlusJakartaSans', -apple-system, BlinkMacSystemFont, sans-serif;
+    --twk-font-subtitles: 'PlusJakartaSans', 'Helvetica Neue', Arial, sans-serif;
+    --twk-font-mono: 'DejaVu Sans Mono', monospace;
+    /* TV text never goes under 20 px (1.85vh on a 1080 high screen): webOS and Google TV minimums, research R3 */
+    --twk-text-xs: 1.85vh;
+    --twk-text-s: 1.9vh;
+    --twk-text-m: 2vh;
+    --twk-text-l: 2.2vh;
+    --twk-text-xl: 2.6vh;
+    --twk-weight-medium: 600;
+    --twk-weight-bold: 700;
+    --twk-line-tight: 1.3;
+    --twk-line-subtitles: 1.28;
+    --twk-tracking-title: 0.02em;
+    --twk-tracking-tag: 0.06em;
+    --twk-tracking-label: 0.1em;
+    --twk-tracking-subtitles: 0.01em;
+
+    /* Colours */
+    --twk-text: #ffffff;
+    --twk-text-soft: rgba(255, 255, 255, 0.88);
+    --twk-muted: rgba(255, 255, 255, 0.6);
+    --twk-faint: rgba(255, 255, 255, 0.52);
+    --twk-accent: #e50914;
+    --twk-accent-text: #ff6b6b;
+    --twk-accent-soft: rgba(229, 9, 20, 0.2);
+    --twk-accent-focus: rgba(229, 9, 20, 0.26);
+    --twk-neutral-soft: rgba(255, 255, 255, 0.08);
+    --twk-good: #4fd18b;
+    --twk-good-soft: rgba(79, 209, 139, 0.16);
+    --twk-warn: #f5c518;
+    --twk-warn-soft: rgba(245, 197, 24, 0.16);
+    --twk-bad: #ff6b6b;
+    --twk-bad-soft: rgba(255, 107, 107, 0.18);
+    --twk-surface: rgba(20, 20, 20, 0.95);
+    --twk-surface-raised: rgba(31, 31, 31, 0.94);
+    --twk-surface-solid: #141414;
+    --twk-well: rgba(0, 0, 0, 0.2);
+    --twk-line: #2e2e2e;
+    --twk-divider: rgba(255, 255, 255, 0.05);
+    --twk-subtitle-shadow: 0 0 0.06em #000000, 0 0 0.12em rgba(0, 0, 0, 0.9), 0 0.08em 0.24em rgba(0, 0, 0, 0.85);
+
+    /* Spacing: vertical in vh, horizontal in vw, so the layout keeps its proportions on every TV resolution */
+    --twk-space-xs: 0.3vh;
+    --twk-space-s: 0.6vh;
+    --twk-space-m: 1vh;
+    --twk-space-l: 1.6vh;
+    --twk-space-xl: 2.2vh;
+    --twk-inset-xs: 0.6vw;
+    --twk-inset-s: 1vw;
+    --twk-inset-m: 1.6vw;
+    --twk-inset-l: 2vw;
+    --twk-edge-y: 5vh;
+    --twk-edge-x: 3vw;
+
+    /* Sizes */
+    --twk-hairline: 1px;
+    --twk-focus-ring: 0.25vh;
+    --twk-control: 4.4vh;
+    --twk-bar: 0.8vh;
+    --twk-pieces: 6vh;
+    --twk-pieces-names: 7vw;
+    --twk-marker: 0.25vw;
+    --twk-dot: 1.4vh;
+    --twk-toast-edge: 0.35vw;
+    --twk-toast-width: 50vw;
+    --twk-log-time: 4.6vw;
+    --twk-log-level: 4.2vw;
+    --twk-log-area: 6.5vw;
+    --twk-width-s: 34vw;
+    --twk-width-m: 42vw;
+    --twk-width-l: 60vw;
+    --twk-width-xl: 70vw;
+    --twk-width-log-narrow: 40vw;
+    --twk-width-log-wide: 70vw;
+    --twk-width-log-full: 96vw;
+    --twk-height-panel: 90vh;
+    --twk-height-list: 74vh;
+    --twk-subtitles-lift: 6vh;
+    --twk-subtitle-pad: 0.3em;
+    --twk-subtitle-box: rgba(0, 0, 0, 0.6);
+    --twk-hint-lift: 8vh;
+    --twk-debug-lift: 12vh;
+
+    /* Shape */
+    --twk-radius-xs: 0.4vh;
+    --twk-radius-s: 1vh;
+    --twk-radius-m: 1.4vh;
+    --twk-radius-l: 2vh;
+    --twk-radius-pill: 999px;
+    --twk-shadow: 0 2.5vh 6vh rgba(0, 0, 0, 0.6);
+    --twk-shadow-s: 0 1.5vh 4vh rgba(0, 0, 0, 0.55);
+
+    /* Motion */
+    --twk-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+    --twk-fast: 150ms;
+    --twk-fade: 220ms;
+    --twk-slide: 280ms;
+    --twk-fill: 600ms;
+    --twk-pulse-cycle: 1.2s;
+    --twk-slide-x: 3vw;
+    --twk-slide-y: 2vh;
+
+    /* Layers */
+    --twk-z-panel: 2147483647;
+    --twk-z-debug: 2147483646;
+    --twk-z-layer: 2147483640;
+
+    /* Netflix-like layer */
+    --twk-nf-bg: #141414;
+    --twk-nf-menu: 5vw;
+    --twk-nf-menu-open: 20vw;
+    --twk-nf-icon: 48px;
+    --twk-nf-pad: 4vw;
+    --twk-nf-info-top: 16vh;
+    --twk-nf-info-top-browsing: 7vh;
+    --twk-nf-info-width: 42vw;
+    --twk-nf-logo-h: 18vh;
+    --twk-nf-logo-h-browsing: 11vh;
+    --twk-nf-logo-w: 34vw;
+    --twk-nf-title: 6vh;
+    --twk-nf-rows-top: 76vh;
+    --twk-nf-rows-top-browsing: 48vh;
+    --twk-nf-tile-w: 16vw;
+    --twk-nf-tile-h: 9vw;
+    --twk-nf-tile-gap: 1vw;
+    --twk-nf-tile-step: calc(var(--twk-nf-tile-w) + var(--twk-nf-tile-gap));
+    --twk-nf-row-step: calc(var(--twk-nf-tile-h) + 7vh);
+    --twk-nf-focus-scale: 1.1;
+    --twk-nf-focus-ring: 0.3vw;
+    --twk-nf-rank: 13vh;
+    --twk-nf-progress: 0.5vh;
+    --twk-nf-progress-color: #e50914;
+    --twk-nf-button-light: #ffffff;
+    --twk-nf-button-light-text: #000000;
+    --twk-nf-button-dim: rgba(109, 109, 110, 0.7);
+    --twk-nf-shade-side: linear-gradient(90deg, rgba(0, 0, 0, 0.92) 0%, rgba(0, 0, 0, 0.55) 38%, rgba(0, 0, 0, 0) 70%);
+    --twk-nf-shade-bottom: linear-gradient(0deg, #000000 0%, rgba(0, 0, 0, 0.6) 22%, rgba(0, 0, 0, 0) 45%);
+    --twk-nf-menu-shade: linear-gradient(90deg, rgba(20, 20, 20, 0.96) 0%, rgba(20, 20, 20, 0.82) 60%, rgba(20, 20, 20, 0) 100%);
+    --twk-nf-menu-rest: 0.55;
+    --twk-nf-move: 300ms;
+    --twk-crossfade: 500ms;
+    --twk-screen-in: 250ms;
+    --twk-nf-dot-w: 1vw;
+    --twk-nf-synopsis-line: 1.4;
+    --twk-nf-name-shadow: 0 0.2vh 0.6vh rgba(0, 0, 0, 0.9);
+    --twk-nf-rank-drop: -2vh;
+    --twk-nf-rank-stroke: 0.25vh;
+    --twk-nf-rank-art: 45%;
+    --twk-nf-trailer-top: -12%;
+    --twk-nf-trailer-height: 124%;
+    --twk-nf-status-bottom: 6vh;
+    --twk-nf-keyboard-w: 30vw;
+    --twk-nf-key: 4vw;
+    --twk-nf-key-gap: 0.4vw;
+    --twk-nf-search-tile-w: 13vw;
+    --twk-nf-search-tile-h: 7.3vw;
+    --twk-nf-search-row: calc(var(--twk-nf-search-tile-h) + 3vh);
+    --twk-nf-key-bg: rgba(255, 255, 255, 0.08);
+}
+
+/* Tones: text colour everywhere; tags and bars add their tone background */
+
+.twk-good { color: var(--twk-good); }
+.twk-warn { color: var(--twk-warn); }
+.twk-bad { color: var(--twk-bad); }
+.twk-faint { color: var(--twk-faint); }
+
+/* Panel frame: diagnostics, source picker, settings and log viewer share it */
+
+.twk-panel {
+    position: fixed;
+    top: var(--twk-edge-y);
+    right: var(--twk-edge-x);
+    width: var(--twk-width-s);
+    max-height: var(--twk-height-panel);
+    overflow: hidden;
+    padding: var(--twk-space-xl) var(--twk-inset-m) var(--twk-space-l);
+    background: var(--twk-surface);
+    border: var(--twk-hairline) solid var(--twk-line);
+    border-radius: var(--twk-radius-l);
+    box-shadow: var(--twk-shadow);
+    color: var(--twk-text);
+    font-family: var(--twk-font);
+    font-size: var(--twk-text-m);
+    z-index: var(--twk-z-panel);
+    pointer-events: none;
+    visibility: hidden;
+    opacity: 0;
+    transform: translateX(var(--twk-slide-x));
+    will-change: transform, opacity;
+    /* A closed panel turns invisible only after sliding out, and invisible controls can never hold the focus */
+    transition: opacity var(--twk-fade) ease, transform var(--twk-slide) var(--twk-ease), visibility 0s linear var(--twk-slide);
+}
+
+.twk-panel.twk-visible {
+    visibility: visible;
+    opacity: 1;
+    transform: translateX(0);
+    pointer-events: auto;
+    transition-delay: 0s;
+}
+
+/* A panel stacked above another is opaque, and the panel below is not drawn while it is open: screens never overlap */
+html[data-twk-top="logview"] .twk-panel.twk-visible:not(.twk-logview) {
+    visibility: hidden;
+}
+
+.twk-panel-header {
+    display: flex;
+    align-items: center;
+    gap: var(--twk-inset-s);
+    margin-bottom: var(--twk-space-l);
+}
+
+.twk-panel-title {
+    margin-right: auto;
+    font-size: var(--twk-text-xl);
+    font-weight: var(--twk-weight-bold);
+    letter-spacing: var(--twk-tracking-title);
+}
+
+.twk-panel-grid {
+    display: grid;
+    /* minmax(0, 1fr): long unbreakable values shrink with an ellipsis instead of widening the column past the panel */
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: var(--twk-inset-l);
+    align-content: start;
+    width: var(--twk-width-l);
+}
+
+.twk-panel-grid .twk-panel-header {
+    grid-column: 1 / -1;
+}
+
+/* Tag: the key hint or state in a panel header, and the level of a log line in its small size */
+
+.twk-tag {
+    flex: none;
+    padding: var(--twk-space-s) var(--twk-inset-s);
+    border-radius: var(--twk-radius-pill);
+    background: var(--twk-accent-soft);
+    color: var(--twk-accent-text);
+    font-size: var(--twk-text-s);
+    font-weight: var(--twk-weight-bold);
+    letter-spacing: var(--twk-tracking-tag);
+    text-align: center;
+    text-transform: uppercase;
+}
+
+.twk-tag[hidden] {
+    display: none;
+}
+
+.twk-tag-s {
+    padding: var(--twk-space-xs) 0;
+    font-size: var(--twk-text-xs);
+}
+
+/* A tone sets the text and the background of a tag together, so the text always matches its tag */
+.twk-tag.twk-good { color: var(--twk-good); background: var(--twk-good-soft); }
+.twk-tag.twk-warn { color: var(--twk-warn); background: var(--twk-warn-soft); }
+.twk-tag.twk-bad { color: var(--twk-bad); background: var(--twk-bad-soft); }
+.twk-tag.twk-faint { color: var(--twk-faint); background: var(--twk-neutral-soft); }
+
+/* Interactive elements: buttons and list items share one hover and focus look, so the pointer and the remote read the same */
+
+.twk-button,
+.twk-item {
+    border: var(--twk-focus-ring) solid transparent;
+    color: var(--twk-text);
+    font: inherit;
+    cursor: pointer;
+    outline: none;
+    transition: background-color var(--twk-fast) ease, border-color var(--twk-fast) ease;
+}
+
+.twk-button:hover,
+.twk-button:focus,
+.twk-item:hover,
+.twk-item.twk-focus {
+    background: var(--twk-accent-focus);
+    border-color: var(--twk-accent);
+}
+
+.twk-button {
+    flex: none;
+    height: var(--twk-control);
+    padding: 0 var(--twk-inset-s);
+    border-radius: var(--twk-radius-pill);
+    background: var(--twk-neutral-soft);
+    font-weight: var(--twk-weight-medium);
+}
+
+.twk-button-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--twk-control);
+    padding: 0;
+    color: var(--twk-text-soft);
+    font-size: var(--twk-text-l);
+    font-weight: var(--twk-weight-bold);
+}
+
+.twk-item {
+    display: block;
+    padding: var(--twk-space-m) var(--twk-inset-s);
+    border-radius: var(--twk-radius-s);
+    background: transparent;
+}
+
+.twk-item-row {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--twk-inset-s);
+}
+
+.twk-item-title {
+    overflow: hidden;
+    font-size: var(--twk-text-l);
+    font-weight: var(--twk-weight-bold);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.twk-item-details {
+    margin-top: var(--twk-space-xs);
+    color: var(--twk-muted);
+    line-height: var(--twk-line-tight);
+}
+
+.twk-item-value {
+    flex: none;
+    font-weight: var(--twk-weight-bold);
+}
+
+.twk-empty {
+    padding: var(--twk-space-xl) 0;
+    color: var(--twk-muted);
+}
+
+/* Sections and value rows of the diagnostics panel */
+
+.twk-section {
+    min-width: 0;
+    padding: var(--twk-space-m) 0;
+    border-top: var(--twk-hairline) solid var(--twk-line);
+}
+
+.twk-section-title {
+    margin-bottom: var(--twk-space-m);
+    color: var(--twk-faint);
+    font-size: var(--twk-text-s);
+    font-weight: var(--twk-weight-bold);
+    letter-spacing: var(--twk-tracking-label);
+    text-transform: uppercase;
+}
+
+.twk-row {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--twk-inset-s);
+    padding: var(--twk-space-xs) 0;
+}
+
+.twk-label {
+    flex: none;
+    color: var(--twk-muted);
+}
+
+.twk-value {
+    min-width: 0;
+    overflow: hidden;
+    font-weight: var(--twk-weight-medium);
+    text-align: right;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.twk-value.twk-wrap {
+    white-space: normal;
+}
+
+.twk-bar {
+    position: relative;
+    height: var(--twk-bar);
+    margin: var(--twk-space-s) 0 var(--twk-space-m);
+    overflow: hidden;
+    border-radius: var(--twk-radius-xs);
+    background: var(--twk-line);
+}
+
+.twk-bar-fill {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    border-radius: var(--twk-radius-xs);
+    background: var(--twk-accent);
+    transform-origin: left center;
+    transform: scaleX(0);
+    transition: transform var(--twk-fill) var(--twk-ease), background-color var(--twk-slide) ease;
+}
+
+.twk-bar-fill.twk-good { background: var(--twk-good); }
+.twk-bar-fill.twk-warn { background: var(--twk-warn); }
+.twk-bar-fill.twk-bad { background: var(--twk-bad); }
+
+/* File map: a wide section with lane names, the painted lanes (webos-diag.js) under a playhead marker, a time axis and a legend */
+.twk-section-wide {
+    grid-column: 1 / -1;
+}
+
+.twk-pieces {
+    display: grid;
+    grid-template-columns: var(--twk-pieces-names) minmax(0, 1fr);
+    column-gap: var(--twk-inset-s);
+    align-items: stretch;
+    margin-top: var(--twk-space-l);
+}
+
+.twk-pieces-names {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-around;
+    color: var(--twk-muted);
+    font-size: var(--twk-text-s);
+}
+
+.twk-pieces-track {
+    position: relative;
+    height: var(--twk-pieces);
+    border-radius: var(--twk-radius-xs);
+    background: var(--twk-line);
+}
+
+.twk-pieces-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: var(--twk-radius-xs);
+}
+
+.twk-pieces-marker {
+    position: absolute;
+    top: calc(-1 * var(--twk-space-s));
+    bottom: calc(-1 * var(--twk-space-s));
+    left: 0;
+    width: var(--twk-marker);
+    border-radius: var(--twk-radius-pill);
+    background: var(--twk-text);
+    box-shadow: var(--twk-shadow-s);
+    transform: translateX(-50%);
+    transition: left var(--twk-fill) var(--twk-ease);
+}
+
+.twk-pieces-time {
+    position: absolute;
+    bottom: calc(100% + var(--twk-space-xs));
+    left: 50%;
+    padding: 0 var(--twk-inset-xs);
+    border-radius: var(--twk-radius-pill);
+    background: var(--twk-surface-raised);
+    color: var(--twk-text);
+    font-size: var(--twk-text-s);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    transform: translateX(-50%);
+}
+
+.twk-pieces-axis {
+    display: flex;
+    justify-content: space-between;
+    margin: var(--twk-space-s) 0 var(--twk-space-m) calc(var(--twk-pieces-names) + var(--twk-inset-s));
+    color: var(--twk-faint);
+    font-size: var(--twk-text-s);
+    font-variant-numeric: tabular-nums;
+}
+
+.twk-pieces-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--twk-space-s) var(--twk-inset-m);
+    margin-left: calc(var(--twk-pieces-names) + var(--twk-inset-s));
+    color: var(--twk-muted);
+    font-size: var(--twk-text-s);
+}
+
+.twk-legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--twk-inset-xs);
+}
+
+.twk-swatch {
+    width: var(--twk-dot);
+    height: var(--twk-dot);
+    border-radius: var(--twk-radius-xs);
+}
+
+.twk-swatch-done { background: var(--twk-accent); }
+.twk-swatch-many { background: var(--twk-good); }
+.twk-swatch-few { background: var(--twk-warn); }
+.twk-swatch-none { background: var(--twk-bad); }
+.twk-swatch-fetching { background: var(--twk-text-soft); height: calc(var(--twk-dot) / 3); }
+.twk-swatch-mark { width: var(--twk-marker); background: var(--twk-text); }
+
+/* Source picker and settings sizes */
+
+.twk-sources {
+    width: var(--twk-width-m);
+}
+
+.twk-sources-list {
+    max-height: var(--twk-height-list);
+    overflow: hidden;
+}
+
+.twk-settings {
+    right: calc((100vw - var(--twk-width-xl)) / 2);
+    width: var(--twk-width-xl);
+    background: var(--twk-surface-solid);
+    /* Rows past the screen scroll: arrows keep the focused row in view, the Magic Remote wheel scrolls freely */
+    overflow-y: auto;
+}
+
+.twk-settings::-webkit-scrollbar {
+    width: 0;
+}
+
+/* While rows wait below the screen edge, a fade with an arrow stays pinned at the bottom of the panel; it shares the columns' grid row, since a sticky item cannot leave its own row */
+.twk-settings::after {
+    content: '';
+    grid-row: 2;
+    grid-column: 1 / -1;
+    align-self: end;
+    z-index: 1;
+    position: sticky;
+    bottom: 0;
+    height: var(--twk-space-xl);
+    pointer-events: none;
+}
+
+.twk-settings > div:nth-child(2) {
+    grid-area: 2 / 1;
+}
+
+.twk-settings > div:nth-child(3) {
+    grid-area: 2 / 2;
+}
+
+.twk-settings.twk-more-below::after {
+    content: '▾';
+    text-align: center;
+    color: var(--twk-text-soft);
+    background: linear-gradient(transparent, var(--twk-surface-solid) 70%);
+}
+
+.twk-settings .twk-item {
+    padding: var(--twk-space-s) var(--twk-inset-xs);
+}
+
+/* The settings title, keys and close button stay at the top while the rows scroll under them */
+.twk-settings .twk-panel-header {
+    position: sticky;
+    top: calc(-1 * var(--twk-space-xl));
+    z-index: 1;
+    margin-top: calc(-1 * var(--twk-space-xl));
+    padding: var(--twk-space-xl) 0 var(--twk-space-m);
+    background: var(--twk-surface-solid);
+}
+
+/* Notice toast, centred at the top so it never covers the title or the app logo */
+
+.twk-toast {
+    position: fixed;
+    top: var(--twk-edge-y);
+    left: 50%;
+    display: flex;
+    align-items: center;
+    gap: var(--twk-inset-s);
+    max-width: var(--twk-toast-width);
+    padding: var(--twk-space-l) var(--twk-inset-l) var(--twk-space-l) var(--twk-inset-m);
+    background: var(--twk-surface-raised);
+    border-left: var(--twk-toast-edge) solid var(--twk-accent);
+    border-radius: var(--twk-radius-m);
+    box-shadow: var(--twk-shadow-s);
+    color: var(--twk-text);
+    font-family: var(--twk-font);
+    font-size: var(--twk-text-l);
+    font-weight: var(--twk-weight-medium);
+    z-index: var(--twk-z-panel);
+    pointer-events: none;
+    opacity: 0;
+    transform: translate(-50%, calc(-1 * var(--twk-slide-y)));
+    will-change: transform, opacity;
+    transition: opacity var(--twk-fade) ease, transform var(--twk-slide) var(--twk-ease);
+}
+
+.twk-toast.twk-visible {
+    opacity: 1;
+    transform: translate(-50%, 0);
+}
+
+/* While a panel is open it is what the viewer reads: a notice waits and shows when the panel closes */
+html[data-twk-top]:not([data-twk-top=""]) .twk-toast.twk-visible {
+    opacity: 0;
+}
+
+.twk-pulse {
+    flex: none;
+    width: var(--twk-dot);
+    height: var(--twk-dot);
+    border-radius: 50%;
+    background: var(--twk-accent);
+    animation: twk-pulse var(--twk-pulse-cycle) ease-in-out infinite;
+}
+
+@keyframes twk-pulse {
+    0%, 100% { transform: scale(0.7); opacity: 0.5; }
+    50% { transform: scale(1.15); opacity: 1; }
+}
+
+/* Loading hint */
+
+.twk-hint {
+    position: fixed;
+    bottom: var(--twk-hint-lift);
+    left: 50%;
+    padding: var(--twk-space-m) var(--twk-inset-l);
+    border-radius: var(--twk-radius-pill);
+    background: var(--twk-surface-raised);
+    border: var(--twk-hairline) solid var(--twk-accent);
+    color: var(--twk-text);
+    font-family: var(--twk-font);
+    font-size: var(--twk-text-l);
+    font-weight: var(--twk-weight-medium);
+    z-index: var(--twk-z-panel);
+    pointer-events: none;
+    opacity: 0;
+    transform: translate(-50%, var(--twk-slide-y));
+    transition: opacity var(--twk-fade) ease, transform var(--twk-slide) var(--twk-ease);
+}
+
+.twk-hint.twk-visible {
+    opacity: 1;
+    transform: translate(-50%, 0);
+}
+
+/* Log line: time, level tag, area and sentence in fixed columns, shared by the corner log and the log viewer */
+
+.twk-log-row {
+    display: flex;
+    align-items: baseline;
+    gap: var(--twk-inset-xs);
+    padding: var(--twk-space-xs) 0;
+}
+
+.twk-log-row + .twk-log-row {
+    border-top: var(--twk-hairline) solid var(--twk-divider);
+}
+
+.twk-log-row > .twk-tag {
+    width: var(--twk-log-level);
+}
+
+.twk-log-time,
+.twk-log-area {
+    flex: none;
+    color: var(--twk-faint);
+    font-variant-numeric: tabular-nums;
+}
+
+.twk-log-time {
+    width: var(--twk-log-time);
+}
+
+.twk-log-area {
+    width: var(--twk-log-area);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* In the corner a long message wraps to two lines at most */
+.twk-log-text {
+    min-width: 0;
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    word-break: break-word;
+}
+
+/* On-screen debug log: a corner card above the video, below every panel, never focusable; it fades out while a panel is open */
+
+.twk-debug {
+    position: fixed;
+    width: var(--twk-width-log-wide);
+    padding: var(--twk-space-m) var(--twk-inset-s);
+    border-radius: var(--twk-radius-m);
+    background: var(--twk-surface-raised);
+    border: var(--twk-hairline) solid var(--twk-line);
+    box-shadow: var(--twk-shadow);
+    color: var(--twk-text);
+    font-family: var(--twk-font);
+    font-size: var(--twk-text-s);
+    line-height: var(--twk-line-tight);
+    z-index: var(--twk-z-debug);
+    pointer-events: none;
+    transition: opacity var(--twk-fade) ease;
+}
+
+/* Width and corner chosen in the settings (debug.width, debug.position) */
+.twk-debug-narrow { width: var(--twk-width-log-narrow); }
+.twk-debug-wide { width: var(--twk-width-log-wide); }
+.twk-debug-full { width: var(--twk-width-log-full); }
+.twk-debug-bottomLeft { left: var(--twk-inset-l); bottom: var(--twk-debug-lift); }
+.twk-debug-topLeft { left: var(--twk-inset-l); top: var(--twk-edge-y); }
+.twk-debug-bottomRight { right: var(--twk-inset-l); bottom: var(--twk-debug-lift); }
+.twk-debug-topRight { right: var(--twk-inset-l); top: var(--twk-edge-y); }
+
+html[data-twk-top]:not([data-twk-top=""]) .twk-debug {
+    opacity: 0;
+}
+
+/* Full-screen log viewer */
+
+.twk-logview {
+    top: var(--twk-edge-y);
+    right: var(--twk-edge-x);
+    left: var(--twk-edge-x);
+    display: flex;
+    flex-direction: column;
+    width: auto;
+    height: var(--twk-height-panel);
+    background: var(--twk-surface-solid);
+}
+
+.twk-logview .twk-panel-header {
+    flex: none;
+}
+
+.twk-logview-counter {
+    flex: none;
+    margin-bottom: var(--twk-space-m);
+    color: var(--twk-muted);
+    font-size: var(--twk-text-s);
+}
+
+.twk-logview-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    padding: 0 var(--twk-inset-s);
+    border: var(--twk-hairline) solid var(--twk-line);
+    border-radius: var(--twk-radius-s);
+    background: var(--twk-well);
+}
+
+.twk-logview .twk-log-row {
+    align-items: flex-start;
+    padding: var(--twk-space-s) 0;
+}
+
+.twk-logview .twk-log-text {
+    display: block;
+    overflow: visible;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    -webkit-line-clamp: unset;
+}
+
+/* The original server trace under its sentence, dim and in a fixed-width face */
+.twk-log-raw {
+    display: block;
+    color: var(--twk-faint);
+    font-family: var(--twk-font-mono);
+    font-size: var(--twk-text-xs);
+}
+
+/* Netflix-like external subtitles: clean white sans text, no box, soft shadow with a thin outline */
+
+.twk-netflix-subs .twk-subs {
+    padding-bottom: var(--twk-subtitles-lift);
+}
+
+.twk-netflix-subs .twk-subs > :not(br) {
+    padding: 0 var(--twk-subtitle-pad) !important;
+    font-family: var(--twk-font-subtitles) !important;
+    font-weight: var(--twk-weight-medium) !important;
+    line-height: var(--twk-line-subtitles) !important;
+    letter-spacing: var(--twk-tracking-subtitles);
+    color: var(--twk-text) !important;
+    background-color: transparent !important;
+    text-shadow: var(--twk-subtitle-shadow) !important;
+}
+
+/* Embedded subtitles drawn by the page over the video; the Netflix-like rules above restyle the cue lines */
+
+.twk-embedded-subs {
+    position: absolute;
+    right: 0;
+    left: 0;
+    z-index: 1;
+    text-align: center;
+    pointer-events: none;
+}
+
+.twk-embedded-cue {
+    display: inline-block;
+    padding: 0 var(--twk-subtitle-pad);
+    max-width: 90%;
+    color: var(--twk-text);
+    background-color: var(--twk-subtitle-box);
+    text-shadow: var(--twk-subtitle-shadow);
+}
+
+/* Netflix-like layer over the Home, Series, Movies and My List routes; the Stremio screen under it is hidden */
+
+.twk-nf {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: var(--twk-nf-bg);
+    color: var(--twk-text);
+    font-family: var(--twk-font);
+    z-index: var(--twk-z-layer);
+    overflow: hidden;
+}
+
+html[data-twk-netflix="on"] .twk-nf {
+    display: block;
+}
+
+html[data-twk-netflix="on"] #root {
+    visibility: hidden;
+}
+
+/* Icons are drawn on a 24 unit grid with a 2 unit stroke, so their sizes are whole multiples of 12 px (24, 36, 48):
+   the stroke then lands on whole pixels and stays sharp on the TV */
+/* Left menu: icons only, expanded with labels while it has the focus */
+.twk-nf-menu {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: var(--twk-nf-menu);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: var(--twk-space-l);
+    padding-left: var(--twk-inset-m);
+    z-index: 2;
+}
+
+/* The expanded menu is a shade that fades in behind the labels, so nothing but opacity animates */
+.twk-nf-menu::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: var(--twk-nf-menu-open);
+    z-index: -1;
+    background: var(--twk-nf-menu-shade);
+    opacity: var(--twk-nf-menu-rest);
+    pointer-events: none;
+    transition: opacity var(--twk-fade) ease;
+}
+
+.twk-nf-menu-open .twk-nf-menu::before {
+    opacity: 1;
+}
+
+.twk-nf-menu-item {
+    display: flex;
+    align-items: center;
+    gap: var(--twk-inset-m);
+    color: var(--twk-faint);
+    font-size: var(--twk-text-xl);
+    white-space: nowrap;
+}
+
+.twk-nf-icon {
+    --twk-icon-stroke: 4px;
+    flex: none;
+    width: var(--twk-nf-icon);
+    height: var(--twk-nf-icon);
+    fill: currentColor;
+}
+
+.twk-nf-menu-label {
+    opacity: 0;
+    transition: opacity var(--twk-fade) ease;
+}
+
+.twk-nf-menu-open .twk-nf-menu-label {
+    opacity: 1;
+}
+
+.twk-nf-menu-item {
+    position: relative;
+    box-sizing: border-box;
+    min-width: 76px;
+    min-height: 76px;
+}
+
+/* The current screen: white icon with a red marker on the menu edge, as on Netflix's side menu */
+.twk-nf-menu-item.twk-nf-current {
+    color: var(--twk-text);
+}
+
+.twk-nf-menu-item.twk-nf-current::before {
+    content: '';
+    position: absolute;
+    left: calc(-1 * var(--twk-inset-m));
+    top: 15%;
+    bottom: 15%;
+    width: var(--twk-marker);
+    border-radius: 0 var(--twk-radius-xs) var(--twk-radius-xs) 0;
+    background: var(--twk-accent);
+}
+
+.twk-nf-menu-item.twk-focus {
+    color: var(--twk-text);
+    font-weight: var(--twk-weight-bold);
+}
+
+.twk-nf-content {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: var(--twk-nf-menu);
+}
+
+.twk-nf-screen {
+    position: absolute;
+    inset: 0;
+}
+
+/* Hero: the billboard title, or the focused title while browsing the rows */
+.twk-nf-hero {
+    position: absolute;
+    inset: 0;
+}
+
+.twk-nf-art,
+.twk-nf-trailer {
+    position: absolute;
+    inset: 0;
+    background-size: cover;
+    background-position: center top;
+    transition: opacity var(--twk-crossfade) ease;
+}
+
+.twk-nf-trailer {
+    opacity: 0;
+    overflow: hidden;
+}
+
+.twk-nf-trailer.twk-visible {
+    opacity: 1;
+}
+
+.twk-nf-trailer iframe {
+    position: absolute;
+    top: var(--twk-nf-trailer-top);
+    left: 0;
+    width: 100%;
+    height: var(--twk-nf-trailer-height);
+    border: 0;
+    pointer-events: none;
+}
+
+.twk-nf-shade {
+    position: absolute;
+    inset: 0;
+    background: var(--twk-nf-shade-side), var(--twk-nf-shade-bottom);
+}
+
+.twk-nf-info {
+    position: absolute;
+    top: var(--twk-nf-info-top);
+    left: var(--twk-nf-pad);
+    width: var(--twk-nf-info-width);
+    transition: transform var(--twk-nf-move) var(--twk-ease);
+}
+
+.twk-nf-browsing .twk-nf-info {
+    transform: translateY(calc(var(--twk-nf-info-top-browsing) - var(--twk-nf-info-top)));
+}
+
+.twk-nf-logo {
+    display: block;
+    max-width: var(--twk-nf-logo-w);
+    max-height: var(--twk-nf-logo-h);
+    margin-bottom: var(--twk-space-l);
+    object-fit: contain;
+    object-position: left bottom;
+}
+
+.twk-nf-browsing .twk-nf-logo {
+    max-height: var(--twk-nf-logo-h-browsing);
+}
+
+.twk-nf-title {
+    font-size: var(--twk-nf-title);
+    font-weight: var(--twk-weight-bold);
+    line-height: var(--twk-line-tight);
+}
+
+.twk-nf-line {
+    margin: var(--twk-space-m) 0;
+    color: var(--twk-text-soft);
+    font-size: var(--twk-text-l);
+    font-weight: var(--twk-weight-medium);
+    white-space: pre;
+}
+
+.twk-nf-synopsis {
+    color: var(--twk-text-soft);
+    font-size: var(--twk-text-l);
+    line-height: var(--twk-nf-synopsis-line);
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.twk-nf-buttons {
+    display: flex;
+    gap: var(--twk-inset-s);
+    margin-top: var(--twk-space-xl);
+}
+
+.twk-nf-browsing .twk-nf-buttons,
+.twk-nf-browsing .twk-nf-dots {
+    display: none;
+}
+
+.twk-nf-button {
+    box-sizing: border-box;
+    min-height: 76px;
+    display: flex;
+    align-items: center;
+    gap: var(--twk-inset-xs);
+    white-space: nowrap;
+    padding: var(--twk-space-m) var(--twk-inset-m);
+    border-radius: var(--twk-radius-s);
+    background: var(--twk-nf-button-dim);
+    color: var(--twk-text);
+    font-size: var(--twk-text-xl);
+    font-weight: var(--twk-weight-bold);
+    transition: transform var(--twk-fast) var(--twk-ease);
+}
+
+.twk-nf-key-icon {
+    width: 36px;
+    height: 36px;
+}
+
+.twk-nf-button-icon {
+    flex: none;
+    width: 36px;
+    height: 36px;
+}
+
+.twk-nf-button.twk-focus {
+    background: var(--twk-nf-button-light);
+    color: var(--twk-nf-button-light-text);
+    transform: scale(var(--twk-nf-focus-scale));
+}
+
+.twk-nf-dots {
+    display: flex;
+    gap: var(--twk-inset-xs);
+    margin-top: var(--twk-space-l);
+}
+
+.twk-nf-dot {
+    width: var(--twk-nf-dot-w);
+    height: var(--twk-nf-progress);
+    border-radius: var(--twk-radius-pill);
+    background: var(--twk-faint);
+}
+
+.twk-nf-dot-on {
+    background: var(--twk-text);
+}
+
+.twk-nf-status {
+    position: absolute;
+    left: var(--twk-nf-pad);
+    bottom: var(--twk-nf-status-bottom);
+    color: var(--twk-muted);
+    font-size: var(--twk-text-xl);
+}
+
+/* Rows: the first one peeks under the billboard; while browsing, the focused row sits under the title area */
+.twk-nf-rows {
+    position: absolute;
+    top: var(--twk-nf-rows-top);
+    left: var(--twk-nf-pad);
+    right: 0;
+    transform: translateY(calc(var(--twk-nf-row-n, 0) * -1 * var(--twk-nf-row-step)));
+    transition: transform var(--twk-nf-move) var(--twk-ease);
+}
+
+.twk-nf-browsing .twk-nf-rows {
+    transform: translateY(calc(var(--twk-nf-rows-top-browsing) - var(--twk-nf-rows-top) - var(--twk-nf-row-n, 0) * var(--twk-nf-row-step)));
+}
+
+.twk-nf-row {
+    height: var(--twk-nf-row-step);
+}
+
+.twk-nf-row-title {
+    margin-bottom: var(--twk-space-m);
+    font-size: var(--twk-text-xl);
+    font-weight: var(--twk-weight-bold);
+}
+
+.twk-nf-track {
+    display: flex;
+    gap: var(--twk-nf-tile-gap);
+    transition: transform var(--twk-nf-move) var(--twk-ease);
+}
+
+.twk-nf-tile {
+    position: relative;
+    flex: none;
+    width: var(--twk-nf-tile-w);
+    height: var(--twk-nf-tile-h);
+    border-radius: var(--twk-radius-s);
+    transform-origin: left center;
+    transition: transform var(--twk-fast) var(--twk-ease);
+}
+
+.twk-nf-tile-art {
+    position: absolute;
+    inset: 0;
+    border-radius: var(--twk-radius-s);
+    background-color: var(--twk-surface-solid);
+    background-size: cover;
+    background-position: center;
+}
+
+.twk-nf-tile-name {
+    position: absolute;
+    left: var(--twk-inset-xs);
+    right: var(--twk-inset-xs);
+    bottom: var(--twk-space-m);
+    font-size: var(--twk-text-m);
+    font-weight: var(--twk-weight-bold);
+    text-shadow: var(--twk-nf-name-shadow);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.twk-nf-tile.twk-focus {
+    transform: scale(var(--twk-nf-focus-scale));
+    z-index: 1;
+}
+
+.twk-nf-tile.twk-focus .twk-nf-tile-art {
+    box-shadow: 0 0 0 var(--twk-nf-focus-ring) var(--twk-text), var(--twk-shadow-s);
+}
+
+/* Top 10: a large rank number beside a portrait poster */
+.twk-nf-row-rank .twk-nf-tile-art {
+    left: var(--twk-nf-rank-art);
+}
+
+.twk-nf-row-rank .twk-nf-tile-name {
+    display: none;
+}
+
+.twk-nf-rank {
+    position: absolute;
+    left: 0;
+    bottom: var(--twk-nf-rank-drop);
+    font-size: var(--twk-nf-rank);
+    font-weight: var(--twk-weight-bold);
+    line-height: 1;
+    color: var(--twk-nf-bg);
+    -webkit-text-stroke: var(--twk-nf-rank-stroke) var(--twk-muted);
+}
+
+/* Continue Watching progress */
+.twk-nf-progress {
+    position: absolute;
+    left: var(--twk-inset-xs);
+    right: var(--twk-inset-xs);
+    bottom: var(--twk-space-s);
+    height: var(--twk-nf-progress);
+    background: var(--twk-faint);
+}
+
+.twk-nf-progress-fill {
+    height: 100%;
+    background: var(--twk-nf-progress-color);
+}
+
+/* Netflix-like search: keyboard on the left, a grid of titles on the right */
+.twk-nf-search {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    gap: var(--twk-nf-pad);
+    padding: var(--twk-nf-info-top-browsing) var(--twk-nf-pad) 0;
+}
+
+.twk-nf-keyboard {
+    flex: none;
+    width: var(--twk-nf-keyboard-w);
+}
+
+.twk-nf-query {
+    min-height: var(--twk-nf-key);
+    margin-bottom: var(--twk-space-l);
+    border-bottom: var(--twk-hairline) solid var(--twk-muted);
+    font-size: var(--twk-nf-title);
+    font-weight: var(--twk-weight-bold);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.twk-nf-keys {
+    display: grid;
+    grid-template-columns: repeat(6, var(--twk-nf-key));
+    gap: var(--twk-nf-key-gap);
+}
+
+.twk-nf-key {
+    height: var(--twk-nf-key);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--twk-radius-s);
+    background: var(--twk-nf-key-bg);
+    color: var(--twk-text-soft);
+    font-size: var(--twk-text-xl);
+    font-weight: var(--twk-weight-bold);
+}
+
+.twk-nf-key-wide {
+    grid-column: span 3;
+}
+
+.twk-nf-key.twk-focus {
+    background: var(--twk-nf-button-light);
+    color: var(--twk-nf-button-light-text);
+}
+
+.twk-nf-results {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+}
+
+.twk-nf-grid {
+    display: grid;
+    grid-template-columns: repeat(4, var(--twk-nf-search-tile-w));
+    grid-auto-rows: var(--twk-nf-search-tile-h);
+    row-gap: calc(var(--twk-nf-search-row) - var(--twk-nf-search-tile-h));
+    column-gap: var(--twk-nf-tile-gap);
+    transition: transform var(--twk-nf-move) var(--twk-ease);
+}
+
+.twk-nf-grid .twk-nf-tile {
+    width: var(--twk-nf-search-tile-w);
+    height: var(--twk-nf-search-tile-h);
+}
+
+/* Screens fade in when the layer shows a new one (S1b: 250 ms) */
+.twk-nf-screen {
+    animation: twk-screen-in var(--twk-screen-in) ease-out both;
+}
+
+@keyframes twk-screen-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+/* Reduced motion: no movement or scale, only instant state changes (S1b, MDN prefers-reduced-motion) */
+@media (prefers-reduced-motion: reduce) {
+    .twk-nf *,
+    .twk-nf *::before {
+        animation: none !important;
+        transition-duration: 1ms !important;
+    }
+}
+
+/* Profile picker (webos-profiles.js): one centred row of tiles, Netflix style; layout from research U11 */
+.twk-profiles {
+    position: fixed;
+    inset: 0;
+    z-index: var(--twk-z-panel);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--twk-space-xl);
+    background: var(--twk-nf-bg);
+    animation: twk-screen-in var(--twk-screen-in) ease-out both;
+}
+
+.twk-profiles-title {
+    margin-bottom: var(--twk-space-xl);
+    font-size: 5vh;
+    font-weight: var(--twk-weight-bold);
+    color: var(--twk-text);
+}
+
+.twk-profiles-row {
+    display: flex;
+    gap: var(--twk-inset-l);
+}
+
+.twk-profile {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--twk-space-l);
+    color: var(--twk-muted);
+    transition: transform var(--twk-fast) var(--twk-ease);
+}
+
+.twk-profile-avatar {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 11vw;
+    height: 11vw;
+    border-radius: var(--twk-radius-s);
+    border: var(--twk-nf-focus-ring) solid transparent;
+    background-clip: padding-box;
+}
+
+.twk-profile-add .twk-profile-avatar {
+    background: var(--twk-neutral-soft);
+}
+
+.twk-profile-letter {
+    font-size: 8vh;
+    font-weight: var(--twk-weight-bold);
+    color: var(--twk-text);
+}
+
+.twk-profile-icon {
+    width: 84px;
+    height: 84px;
+    color: var(--twk-text);
+}
+
+.twk-profile-badge {
+    position: absolute;
+    right: 0.6vw;
+    bottom: 0.6vw;
+    width: 36px;
+    height: 36px;
+    color: var(--twk-text);
+}
+
+.twk-profile-name {
+    font-size: var(--twk-text-xl);
+}
+
+.twk-profile.twk-focus {
+    color: var(--twk-text);
+    transform: scale(var(--twk-nf-focus-scale));
+}
+
+.twk-profile.twk-focus .twk-profile-avatar {
+    border-color: var(--twk-text);
+}
+
+svg.twk-icon,
+.twk-nf-icon,
+.twk-nf-button-icon,
+.twk-nf-key-icon,
+.twk-profile-icon,
+.twk-profile-badge {
+    shape-rendering: geometricPrecision;
+}
+
+.twk-profiles-manage {
+    margin-top: var(--twk-space-xl);
+}
+
+.twk-profiles-manage,
+.twk-profiles-action {
+    padding: var(--twk-space-m) var(--twk-inset-l);
+    border: var(--twk-hairline) solid var(--twk-faint);
+    color: var(--twk-muted);
+    font-size: var(--twk-text-xl);
+    letter-spacing: var(--twk-tracking-tag);
+    transition: transform var(--twk-fast) var(--twk-ease);
+}
+
+.twk-profiles-manage.twk-focus,
+.twk-profiles-action.twk-focus {
+    border-color: var(--twk-text);
+    background: var(--twk-text);
+    color: #000000;
+    transform: scale(var(--twk-nf-focus-scale));
+}
+
+.twk-profiles-action.twk-disabled {
+    opacity: 0.4;
+}
+
+.twk-profiles-edit {
+    display: flex;
+    align-items: center;
+    gap: var(--twk-inset-m);
+}
+
+.twk-profiles-input {
+    width: 22vw;
+    padding: var(--twk-space-m) var(--twk-inset-s);
+    border: var(--twk-hairline) solid var(--twk-faint);
+    background: var(--twk-neutral-soft);
+    color: var(--twk-text);
+    font: inherit;
+    font-size: var(--twk-text-xl);
+}
+
+.twk-profiles-input.twk-focus {
+    border-color: var(--twk-text);
+}

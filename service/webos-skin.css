@@ -1,0 +1,44 @@
+/* Restyles the original Stremio screens to match the Netflix-like layer (webos-ui.css tokens).
+   The upstream class names are fixed by the pinned frontend commit (Makefile VIDAA_REF), so they are used as they are.
+   Only opacity and transform are animated. Sources: tmp research S1a (side menu), S1b (colour, motion), R3 (TV rules). */
+
+/* Side menu: same look as the layer menu (webos-ui.css .twk-nf-menu): red marker on the current screen, soft focus */
+html .tab-jVZYR {
+    position: relative;
+}
+
+html .tab-jVZYR[focused],
+html .tab-jVZYR:hover {
+    background-color: var(--twk-neutral-soft);
+}
+
+html .tab-jVZYR[focused] .label-l7NFN,
+html .tab-jVZYR:hover .label-l7NFN {
+    background-color: transparent;
+}
+
+html .tab-jVZYR.selected-L5m7b::before {
+    content: '';
+    position: absolute;
+    left: -2rem;
+    top: 15%;
+    bottom: 15%;
+    width: var(--twk-marker);
+    border-radius: 0 var(--twk-radius-xs) var(--twk-radius-xs) 0;
+    background: var(--twk-accent);
+}
+
+/* Every focusable control is at least 76 px on its short side (webOS and Google TV guidance, research R3) */
+html .select-MDSgl .selected-ID7cq {
+    min-height: 76px;
+    box-sizing: border-box;
+}
+
+/* The side menu is see-through: a dark gradient over the picture that fades to nothing, never a solid slab (S1b, Netflix side menu) */
+html .navbar-NNb1c .background-xaXYe {
+    background: linear-gradient(90deg, rgba(20, 20, 20, 0.96) 0%, rgba(20, 20, 20, 0.82) 60%, rgba(20, 20, 20, 0) 100%);
+}
+
+html .navbar-NNb1c .background-xaXYe::after {
+    display: none;
+}

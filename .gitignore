@@ -2,3 +2,6 @@
 service/server.js
 service/www/
 service/bin/
+.claude/
+__pycache__/
+.DS_Store

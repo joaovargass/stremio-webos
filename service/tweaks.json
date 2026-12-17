@@ -1,0 +1,397 @@
+{
+    "servers": {
+        "coreUrl": "http://127.0.0.1:8080/",
+        "candidates": [
+            "http://127.0.0.1:11470/"
+        ],
+        "transcoders": [],
+        "probePath": "stats.json",
+        "probeTimeoutMs": 10000,
+        "recheckIntervalMs": 30000,
+        "downAfterFailures": 3,
+        "idleTorrentMinutes": 20,
+        "warmIdleMinutes": 3,
+        "keepTorrentFolders": 30,
+        "useLan": true,
+        "discover": {
+            "enabled": true,
+            "query": "stremio-lan?",
+            "queryPort": 11479,
+            "group6": "ff02::114",
+            "answerWaitMs": 1500,
+            "probeTimeoutMs": 3000,
+            "port": 11480,
+            "timeoutMs": 700,
+            "concurrency": 32,
+            "everyMs": 60000,
+            "scanEveryMs": 300000
+        },
+        "subsyncPort": 11481,
+        "secure": true,
+        "secureLink": {
+            "gatewayPort": 11483,
+            "ports": [11480, 11481, 11482],
+            "pairWindowMs": 300000,
+            "pairPollMs": 4000
+        }
+    },
+    "trackers": [
+        "udp://tracker.opentrackr.org:1337/announce",
+        "udp://open.stealth.si:80/announce",
+        "udp://tracker.torrent.eu.org:451/announce",
+        "udp://open.demonii.com:1337/announce",
+        "udp://exodus.desync.com:6969/announce",
+        "udp://tracker.qu.ax:6969/announce",
+        "udp://tracker.tryhackx.org:6969/announce",
+        "udp://explodie.org:6969/announce",
+        "udp://tracker.dler.org:6969/announce",
+        "udp://tracker-udp.gbitt.info:80/announce",
+        "http://tracker.renfei.net:8080/announce",
+        "https://torrent.tracker.durukanbal.com:443/announce",
+        "udp://wepzone.net:6969/announce",
+        "udp://tracker.wepzone.net:6969/announce",
+        "udp://tracker.theoks.net:6969/announce",
+        "udp://tracker.t-1.org:6969/announce",
+        "udp://tracker.darkness.services:6969/announce",
+        "udp://t.overflow.biz:6969/announce",
+        "udp://open.dstud.io:6969/announce",
+        "udp://bittorrent-tracker.e-n-c-r-y-p-t.net:1337/announce",
+        "https://tracker.zhuqiy.com:443/announce",
+        "https://tracker.pmman.tech:443/announce",
+        "https://tracker.moeblog.cn:443/announce",
+        "https://tracker.bt4g.com:443/announce"
+    ],
+    "peerSearch": {
+        "min": 40,
+        "max": 200
+    },
+    "peerBoost": {
+        "enabled": true,
+        "waitMs": 500
+    },
+    "prewarm": {
+        "enabled": true,
+        "warmBytes": 4194304,
+        "timeoutMs": 120000
+    },
+    "stallRetry": {
+        "maxRetries": 10,
+        "retryDelayMs": 3000,
+        "enabled": true
+    },
+    "hlsFallback": {
+        "enabled": true,
+        "videoCodecs": [
+            "h264",
+            "h265",
+            "hevc"
+        ],
+        "audioCodecs": [
+            "aac",
+            "mp3",
+            "ac3",
+            "eac3"
+        ],
+        "maxAudioChannels": 6,
+        "probeTimeoutMs": 20000,
+        "onMissingAudio": true,
+        "audioCheckDelayMs": 1500,
+        "switchCheckMs": 3000
+    },
+    "ranking": {
+        "enabled": true,
+        "minSeedsByResolution": {
+            "2160": 15,
+            "1080": 6,
+            "720": 3,
+            "480": 2
+        },
+        "resolutionWeight": 12,
+        "healthWeight": 100,
+        "seedLogWeight": 3,
+        "goodAudio": {
+            "pattern": "ddp|dd\\+|eac3|e-ac-3|ac3|dd5|dd2|aac",
+            "bonus": 5
+        },
+        "surround": {
+            "pattern": "5\\.1|7\\.1|ddp5|dd5|6ch|8ch",
+            "bonus": 3
+        },
+        "unsupportedAudio": {
+            "pattern": "\\bdts\\b|dts-hd|dts-x|truehd|\\bmlp\\b",
+            "penalty": 60
+        },
+        "dolbyVisionOnly": {
+            "pattern": "\\bdv\\b|dovi|dolby.?vision",
+            "hdrPattern": "hdr",
+            "penalty": 60
+        },
+        "remux": {
+            "pattern": "remux",
+            "penalty": 30
+        },
+        "threeD": {
+            "pattern": "\\b3d\\b|hsbs|half-sbs",
+            "penalty": 80
+        },
+        "cinemaCopy": {
+            "pattern": "(^|[ ._\\-\\[(])(cam|camrip|hdcam|hd-cam|ts|hdts|hd-ts|telesync|tc|telecine|scr|screener|dvdscr)([ ._\\-\\])]|$)",
+            "penalty": 120
+        },
+        "audioDescription": {
+            "pattern": "audio[ ._-]?description|\\bdescriptive\\b",
+            "penalty": 90
+        },
+        "directLinkBonus": 40,
+        "overTvSpeed": {
+            "margin": 0.9,
+            "penalty": 40
+        },
+        "overLanSpeed": {
+            "margin": 0.9,
+            "penalty": 40
+        }
+    },
+    "simple": {
+        "enabled": true,
+        "quality": "best",
+        "qualities": [
+            "best",
+            "2160p",
+            "1080p",
+            "720p"
+        ],
+        "subtitleChoices": 3,
+        "directOpen": true,
+        "holdMs": 500,
+        "autoPlayEpisodes": true,
+        "autoPlayWaitMs": 15000
+    },
+    "diagnostics": {
+        "refreshMs": 1000
+    },
+    "readAhead": {
+        "enabled": true,
+        "maxMb": 64,
+        "minMb": 8,
+        "warmupMb": 4,
+        "reserveMb": 80,
+        "backMb": 4,
+        "joinGapMb": 8,
+        "idleMs": 60000,
+        "mergeSources": true,
+        "mirrors": {
+            "max": 2,
+            "maxOnTv": 1,
+            "verifyBytes": 65536,
+            "chunkMb": 8
+        }
+    },
+    "doctor": {
+        "enabled": true,
+        "autoSwitch": true,
+        "checkEveryMs": 2000,
+        "requestTimeoutMs": 4000,
+        "tracksTimeoutMs": 45000,
+        "minBufferS": 12,
+        "stalledForMs": 45000,
+        "minPlayRatio": 0.5,
+        "startTimeoutMs": 60000,
+        "quickStartMs": 12000,
+        "raceAfterMs": 3000,
+        "raceMinRatio": 0.8,
+        "startSwitchRatio": 0.25,
+        "startSwitchMargin": 2,
+        "startGraceMs": 20000,
+        "maxAutoSwitches": 1,
+        "maxStartSwitches": 3,
+        "raceCandidates": 2,
+        "targetBufferS": 120,
+        "learnTvSpeed": true,
+        "learnLanSpeed": true,
+        "startOnLanWhenHeavy": true,
+        "lanVerifyMs": 15000,
+        "graceMs": 60000,
+        "prewarmNext": true,
+        "prewarmOnLan": true,
+        "prewarmAfterMs": 15000,
+        "convertFrozen": true,
+        "convertFrozenMs": 10000,
+        "convertMinServerAheadS": 30
+    },
+    "sources": {
+        "enabled": true,
+        "hotkey": 404,
+        "maxItems": 10,
+        "loadWaitMs": 8000,
+        "loadingHintAfterMs": 6000,
+        "loadingHint": true
+    },
+    "restart": {
+        "enabled": true,
+        "hotkey": 406,
+        "resumeHint": true
+    },
+    "settings": {
+        "hotkey": 405,
+        "holdMs": 600
+    },
+    "hints": {
+        "firstRunToast": true
+    },
+    "evidence": {
+        "windowMs": 30000,
+        "minSpanMs": 10000,
+        "deadAfterMs": 45000,
+        "rampMs": 30000,
+        "idleAfterMs": 8000,
+        "sampleMs": 2000,
+        "pruneAfterMs": 600000
+    },
+    "liveTest": {
+        "enabled": true,
+        "candidates": 3,
+        "maxTested": 6,
+        "everyMs": 2000,
+        "windowMs": 90000,
+        "scores": {
+            "fast": 30,
+            "ok": 15,
+            "slow": -20,
+            "tooSlow": -60,
+            "dead": -150
+        }
+    },
+    "debug": {
+        "overlay": true,
+        "detail": "detailed",
+        "width": "wide",
+        "position": "bottomLeft",
+        "lines": 10,
+        "pollMs": 1000,
+        "ring": {
+            "important": 200,
+            "normal": 300,
+            "verbose": 400
+        }
+    },
+    "subtitles": {
+        "enabled": true,
+        "autoPick": true,
+        "avoidSdh": true,
+        "embeddedWaitMs": 25000,
+        "priority": [
+            "embedded:pt-br",
+            "embedded:pt",
+            "embedded:native",
+            "embedded:any",
+            "external:pt-br",
+            "external:pt",
+            "external:native"
+        ],
+        "openSubtitlesUrl": "https://opensubtitles-v3.strem.io",
+        "lookupTimeoutMs": 15000,
+        "tracksTimeoutMs": 30000,
+        "tracksRetries": 4,
+        "tracksRetryDelayMs": 8000,
+        "openSubtitles": true,
+        "netflixStyle": true,
+        "autoSync": true,
+        "syncEverySlotS": 600,
+        "syncTimeoutMs": 600000,
+        "syncMinOffsetMs": 300,
+        "syncAfterPlayingS": 20,
+        "syncMinConfidence": 0.5,
+        "syncOnTv": true,
+        "tvSync": { "windowS": 240, "leadS": 60, "maxOffsetS": 60, "minCues": 16, "agreeS": 0.3, "goodProminence": 10, "timeoutMs": 180000 },
+        "embedded": { "enabled": true, "timeoutMs": 40000, "behindMs": 15000, "aheadMs": 600000, "pollMs": 4000, "retryMs": 5000 },
+        "cycleKey": 403,
+        "convert": true,
+        "allowHttp": false,
+        "convertTimeoutMs": 20000,
+        "convertMaxBytes": 4194304
+    },
+    "profiles": {
+        "max": 5,
+        "nameMax": 14,
+        "syncMs": 5000,
+        "colours": ["#e50914", "#0071eb", "#2e9e5b", "#e0a100", "#8e44ad"]
+    },
+    "netflix": {
+        "enabled": true,
+        "trailers": true,
+        "trailerSound": true,
+        "trailerDelayMs": 3000,
+        "trailerFadeMs": 1500,
+        "trailerMaxMs": 60000,
+        "slideMs": 15000,
+        "metaSettleMs": 200
+    },
+    "recommendations": {
+        "cinemetaUrl": "https://v3-cinemeta.strem.io",
+        "requestTimeoutMs": 8000,
+        "catalogTtlMs": 21600000,
+        "profileTtlMs": 600000,
+        "historyLimit": 120,
+        "halfLifeDays": 60,
+        "seriesFullMs": 10800000,
+        "smoothing": 2,
+        "genreRows": 5,
+        "becauseRows": 3,
+        "franchiseSeeds": 5,
+        "maxPerFranchise": 2,
+        "rowLength": 20,
+        "minRowItems": 4,
+        "maxRows": 10,
+        "mmrLambda": 0.7,
+        "rowOverlapPenalty": 1,
+        "top10Boost": 0.2,
+        "rowWeights": {
+            "watchAgain": 0.5,
+            "ai": 1.2
+        },
+        "ai": true,
+        "aiModel": "gemma4:12b",
+        "aiCandidates": 100,
+        "aiTimeoutMs": 300000,
+        "billboardTitles": 6,
+        "fatigueAfter": 6,
+        "weights": {
+            "franchise": 2,
+            "genre": 3,
+            "people": 1.5,
+            "type": 0.5,
+            "decade": 0.3,
+            "rating": 0.6,
+            "popularity": 0.4,
+            "fresh": 0.3,
+            "explore": 0.15,
+            "fatigue": 0.1,
+            "abandoned": 0.3,
+            "rewatch": 0.5
+        }
+    },
+    "answerCache": {
+        "enabled": true,
+        "meta": { "ttlMs": 600000, "maxEntries": 40, "maxBytes": 1048576, "maxEntryBytes": 262144 },
+        "hlsStart": { "segments": 3, "ttlMs": 600000, "maxEntries": 12, "maxBytes": 16777216, "maxEntryBytes": 8388608, "singleGroup": true }
+    },
+    "torrentProfile": {
+        "btMaxConnections": 150,
+        "btDownloadSpeedSoftLimit": 20971520,
+        "btDownloadSpeedHardLimit": 20971520,
+        "btHandshakeTimeout": 20000,
+        "btRequestTimeout": 4000
+    },
+    "devMode": {
+        "keepAlive": true,
+        "tokenPath": "/var/luna/preferences/devmode_enabled",
+        "resetUrl": "https://developer.lge.com/secure/ResetDevModeSession.dev",
+        "startDelayMs": 60000,
+        "everyHours": 20,
+        "connectTimeoutMs": 10000,
+        "answerTimeoutMs": 30000,
+        "retryMs": 300000,
+        "retries": 6
+    }
+}

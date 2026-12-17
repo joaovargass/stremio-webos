@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
-    <title>Stremio</title>
+    <title>Cinder</title>
     <script>window.__STREMIO_SERVER_URL__ = 'http://127.0.0.1:8080';</script>
     <script>
         if ('serviceWorker' in navigator) {
@@ -12,6 +12,66 @@
             }).catch(function(){});
         }
     </script>
+    <link rel="stylesheet" href="webos-ui.css">
+    <link rel="stylesheet" href="webos-skin.css">
+    <script>
+        window.STREMIO_TWEAKS = (function() {
+            var xhr = new XMLHttpRequest();
+            xhr.open('GET', 'tweaks.json', false);
+            xhr.send();
+            return xhr.status === 200 ? JSON.parse(xhr.responseText) : {};
+        })();
+        // Apply the on/off choices saved from the settings panel over tweaks.json, then share them with the service
+        (function(tweaks) {
+            var overrides = {};
+            try { overrides = JSON.parse(localStorage.getItem('twk.overrides') || '{}'); } catch (e) {}
+            Object.keys(overrides).forEach(function(key) {
+                var parts = key.split('.');
+                tweaks[parts[0]] = tweaks[parts[0]] || {};
+                tweaks[parts[0]][parts[1]] = overrides[key];
+            });
+            // The service outlives page reloads, so always send the effective values, not only the changed ones; the settings panel sends them again on every change
+            window.__twkSendServiceOverrides = function() {
+                var xhr = new XMLHttpRequest();
+                xhr.open('POST', '/__tweaks/overrides');
+                xhr.setRequestHeader('Content-Type', 'application/json');
+                xhr.send(JSON.stringify({
+                    'servers.useLan': (tweaks.servers || {}).useLan !== false,
+                    'readAhead.enabled': (tweaks.readAhead || {}).enabled !== false,
+                    'peerBoost.enabled': (tweaks.peerBoost || {}).enabled !== false,
+                    'readAhead.mergeSources': (tweaks.readAhead || {}).mergeSources !== false,
+                    'subtitles.convert': (tweaks.subtitles || {}).convert !== false,
+                    'subtitles.allowHttp': (tweaks.subtitles || {}).allowHttp === true,
+                    'subtitles.syncOnTv': (tweaks.subtitles || {}).syncOnTv !== false,
+                    'devMode.keepAlive': (tweaks.devMode || {}).keepAlive !== false,
+                    'answerCache.enabled': (tweaks.answerCache || {}).enabled !== false,
+                    'debug.detail': (tweaks.debug || {}).detail || 'detailed'
+                }));
+            };
+            window.__twkSendServiceOverrides();
+        })(window.STREMIO_TWEAKS);
+    </script>
+    <script defer src="webos-shared.js"></script>
+    <script defer src="webos-icons.js"></script>
+    <script defer src="webos-i18n.js"></script>
+    <script defer src="webos-profiles.js"></script>
+    <script defer src="webos-debug.js"></script>
+    <script defer src="webos-logview.js"></script>
+    <script defer src="webos-evidence.js"></script>
+    <script defer src="webos-recs.js"></script>
+    <script defer src="webos-enhance.js"></script>
+    <script defer src="webos-retry.js"></script>
+    <script defer src="webos-subs.js"></script>
+    <script defer src="webos-subsync.js"></script>
+    <script defer src="webos-embedsubs.js"></script>
+    <script defer src="webos-doctor.js"></script>
+    <script defer src="webos-sources.js"></script>
+    <script defer src="webos-settings.js"></script>
+    <script defer src="webos-diag.js"></script>
+    <script defer src="webos-details.js"></script>
+    <script defer src="webos-home.js"></script>
+    <script defer src="webos-search.js"></script>
+    <script defer src="webos-layer.js"></script>
     <script defer src="runtime.js"></script>
     <script defer src="main.js"></script>
     <script defer src="service.js"></script>
