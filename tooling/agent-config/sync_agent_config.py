@@ -21,6 +21,8 @@ PROJECT = HERE.parents[2]
 TMP = PROJECT / "tmp" / "stremio-webos25"
 HOOKS_TOOLS = TMP / "tools" / "agent-hooks"
 HYGIENE_TOOLS = TMP / "tools" / "hygiene"
+T3_HOME = Path.home() / ".t3" / "userdata"
+T3_TASKS = "t3/scheduled-tasks.json"
 
 FILES: tuple[tuple[str, Path], ...] = (
     ("instructions/AGENTS.md", PROJECT / "AGENTS.md"),
@@ -64,6 +66,12 @@ FILES: tuple[tuple[str, Path], ...] = (
     ("shared/hygiene/check_path_registry.py", HYGIENE_TOOLS / "check_path_registry.py"),
     ("shared/hygiene/path-registry.tsv", TMP / "harness" / "registry" / "path-registry.tsv"),
     ("shared/intake/intake_gate.py", TMP / "tools" / "intake" / "intake_gate.py"),
+    ("shared/guards/subagent_cap.py", TMP / "tools" / "guards" / "subagent_cap.py"),
+    ("shared/guards/delegate-models.json", TMP / "tools" / "guards" / "delegate-models.json"),
+    ("t3/settings.json", T3_HOME / "settings.json"),
+    ("t3/client-settings.json", T3_HOME / "client-settings.json"),
+    ("t3/desktop-settings.json", T3_HOME / "desktop-settings.json"),
+    ("t3/keybindings.json", T3_HOME / "keybindings.json"),
     (
         "shared/hygiene/purge_unregistered_scratch.py",
         HYGIENE_TOOLS / "purge_unregistered_scratch.py",
@@ -107,8 +115,42 @@ def run(mode: str) -> int:
         else:
             _copy(live, repo)
             print(f"PULLED {rel}")
-    print(f"{mode}: {changed} of {len(FILES)} files differ or changed")
+    changed += _sync_tasks(mode)
+    print(f"{mode}: {changed} of {len(FILES) + 1} files differ or changed")
     return changed
+
+
+def _sync_tasks(mode: str) -> int:
+    """Compare or pull the scheduled task definitions kept in the app state.
+
+    The app owns its state database, so install never writes it: a difference in
+    install mode is reported for the orchestrator to apply with the scheduling tool.
+
+    Args:
+        mode: One of ``check``, ``install`` or ``pull``.
+
+    Returns:
+        1 when the repository file differs from the live definitions, else 0.
+    """
+    # The helper sits next to this file; -I removes that folder from the import path.
+    sys.path.insert(0, str(HERE))
+    from t3_tasks import export_tasks
+
+    live = export_tasks()
+    repo = HERE / T3_TASKS
+    if live is None:
+        print(f"SKIPPED {T3_TASKS} (app state not readable here)")
+        return 0
+    if repo.is_file() and repo.read_text(encoding="utf-8") == live:
+        return 0
+    if mode == "pull":
+        repo.parent.mkdir(parents=True, exist_ok=True)
+        repo.write_text(live, encoding="utf-8")
+        print(f"PULLED {T3_TASKS}")
+    else:
+        label = "DRIFT" if mode == "check" else "MANUAL"
+        print(f"{label} {T3_TASKS} (apply with the scheduling tool, then check again)")
+    return 1
 
 
 def main() -> int:

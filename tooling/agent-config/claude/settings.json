@@ -2,7 +2,7 @@
   "hooks": {
     "SessionStart": [
       {
-        "matcher": "compact",
+        "matcher": "compact|startup|resume|clear",
         "hooks": [
           {
             "type": "command",
@@ -12,6 +12,15 @@
       }
     ],
     "PreToolUse": [
+      {
+        "matcher": "mcp__t3-code__delegate_task",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "SUBAGENT_CAP_CLAUDE_PROJECTS=\"$HOME/.claude/projects\" python3 -B -I \"$CLAUDE_PROJECT_DIR/tmp/stremio-webos25/tools/guards/subagent_cap.py\""
+          }
+        ]
+      },
       {
         "matcher": "Write|Bash",
         "hooks": [
