@@ -4,7 +4,7 @@
  * It watches the session's tools and injects short rule blocks for the work at hand:
  *   - TV install and test work  -> TV session (begin/end), banner, screenshots and video
  *   - test batching             -> one long TV session, not many small ones
- *   - git operations            -> Conventional Commits, atomic, no agent attribution, no push
+ *   - git operations            -> Conventional Commits, atomic, no agent attribution, main only by pull request
  *   - delegation                -> allowed T3 models, accounts, effort and slot rules
  *   - visual proof              -> flags work done without a screenshot or a recording
  *   - research                  -> reuse check first, reads scaled by complexity
@@ -44,18 +44,19 @@ const COMPACT_THROTTLE_MS = 10 * 60_000
 
 // Allowed delegate models. `option` is the effort key the provider expects; null means no effort levels.
 type DelegateModel = { option: "reasoningEffort" | "effort" | null; efforts: string[]; accounts: string[] }
-const DELEGATE_MODELS: Record<string, DelegateModel> = {
-  "gpt-5.6-luna": { option: "reasoningEffort", efforts: ["low", "medium", "high", "xhigh", "max"], accounts: ["codex"] },
-  "gpt-6-luna": { option: "reasoningEffort", efforts: ["low", "medium", "high", "xhigh", "max"], accounts: ["codex"] },
-  "claude-haiku-5-5": {
-    option: "effort",
-    efforts: ["low", "medium", "high", "xhigh", "max", "ultrathink"],
-    accounts: ["claudePro_gmail", "claudePro_indicium"],
-  },
-  "claude-haiku-4-5": { option: null, efforts: [], accounts: ["claudePro_gmail", "claudePro_indicium"] },
+// The table lives in one data file shared by every provider configuration; it is read at call time so a catalogue change needs no plugin edit.
+const DELEGATE_MODELS_FILE = path.join(TOOLS, "tools/guards/delegate-models.json")
+const loadDelegateModels = (): Record<string, DelegateModel> => {
+  try {
+    return JSON.parse(fs.readFileSync(DELEGATE_MODELS_FILE, "utf8"))
+  } catch {
+    return {}
+  }
 }
-const delegateSpec = (m: unknown): DelegateModel | undefined =>
-  typeof m === "string" && Object.prototype.hasOwnProperty.call(DELEGATE_MODELS, m) ? DELEGATE_MODELS[m] : undefined
+const delegateSpec = (m: unknown): DelegateModel | undefined => {
+  const table = loadDelegateModels()
+  return typeof m === "string" && Object.prototype.hasOwnProperty.call(table, m) ? table[m] : undefined
+}
 
 type State = {
   tools: number
@@ -288,7 +289,7 @@ const ruleBlock = (kind: RuleKind) => {
   }
   if (kind === "git" || kind === "digest") {
     lines.push(
-      "GIT: Conventional Commits, title only (at most 50 characters), imperative, atomic. No agent names, Co-Authored-By or AI attribution. Never commit to main. Push only with explicit authorization. Merge delegate worktrees as git manager.",
+      "GIT: Conventional Commits, title only (at most 50 characters), imperative, atomic. No agent names, Co-Authored-By or AI attribution. Git is the orchestrator's responsibility with no per-action approval; main changes only by pull request with squash; workers do not commit or push. Merge delegate worktrees as git manager.",
     )
   }
   if (kind === "delegate" || kind === "digest") {
