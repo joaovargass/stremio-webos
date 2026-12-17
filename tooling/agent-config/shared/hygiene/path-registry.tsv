@@ -6,7 +6,7 @@ AGENTS.md	instruction file	Project rules and generated standing-context block	or
 .opencode/plugins/**	agent configuration	opencode guard plugin	orchestrator	permanent	versioned copy in stremio-webos/tooling/agent-config
 .opencode/skills/**	agent configuration	opencode skills	orchestrator	permanent	versioned copy in stremio-webos/tooling/agent-config
 .opencode/bin/**	agent configuration	opencode helper	orchestrator	permanent	versioned copy in stremio-webos/tooling/agent-config
-.opencode/opencode.json	agent configuration	opencode settings	orchestrator	permanent	content not versioned until reviewed for secrets
+.opencode/opencode.json	agent configuration	opencode settings	orchestrator	permanent	reviewed by the owner on 2026-12-17: compaction settings only, no secret; versioned copy in stremio-webos/tooling/agent-config
 .opencode/state/**	runtime state	Guard state, logs and owner action list	orchestrator	transient	rotated; logs deleted when older than the audit window
 stremio-webos/**	product	Product repository tracked by git	product tasks	permanent	history in git
 wt/**	worktree	Git worktrees of units	unit owner	transient	purged after merge and validation
@@ -42,3 +42,15 @@ tmp/stremio-webos25/chats/**	raw input	Copies of chats	orchestrator	delete	delet
 tmp/stremio-webos25/research/**	research	Saved research notes	orchestrator	consolidate	kept where a decision of the final plan cites it, merged by topic
 tmp/stremio-webos25/opus/**	audit	Earlier audit documents	orchestrator	consolidate	findings folded into the plan, documents deleted
 tmp/stremio-webos25/rubric/**	rubric	Gate rubrics	orchestrator	permanent	used by the gate
+tmp/stremio-webos25/ffmpeg_builds/**	build artifact	ffmpeg builds for the TV and the server	task owner	transient	kept only if the final plan bundles it, else deleted
+tmp/stremio-webos25/aria/**	test data	Accessibility test data	task owner	consolidate	merged into tools tests or deleted
+tmp/stremio-webos25/subs-local/**	test data	Local subtitle test files	task owner	consolidate	merged into tools tests or deleted
+tmp/stremio-webos25/tools-capture/**	tool	Capture helpers	task owner	consolidate	merged into tools or deleted
+tmp/stremio-webos25/netflix_ui/**	reference	Netflix interface reference captures	task owner	consolidate	kept where a task of the final plan cites it, the rest deleted
+tmp/stremio-webos25/*.log	log	Loose run logs at the working tree root	task owner	delete	deleted at the reorganization unless cited as proof
+tmp/stremio-webos25/*.mjs	script	Loose scripts at the working tree root	task owner	consolidate	moved into tools by subject or deleted
+tmp/stremio-webos25/*.js	script	Loose scripts at the working tree root	task owner	consolidate	moved into tools by subject or deleted
+tmp/stremio-webos25/*.py	script	Loose scripts at the working tree root	task owner	consolidate	moved into tools by subject or deleted
+tmp/stremio-webos25/*.backup	backup	Backup of a document before a rewrite	unit owner	delete	deleted when the unit that made it is applied
+tmp/stremio-webos25/specs/**	specification	Specification files	orchestrator	consolidate	folded into the plan or deleted
+free-out/**	free-lane output	Outputs of free-model research cited by the plan	orchestrator	consolidate	folded into research notes, then deleted with its references

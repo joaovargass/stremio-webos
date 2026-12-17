@@ -94,12 +94,28 @@ def worktree_findings() -> list[str]:
     merged = {
         line.strip(" *+") for line in _git("branch", "--merged", "main").splitlines()
     } - {"main"}
-    for line in _git("worktree", "list").splitlines():
-        parts = line.split()
-        branch = parts[-1].strip("[]") if parts else ""
+    # The porcelain format keeps paths with spaces intact
+    for block in _git("worktree", "list", "--porcelain").split("\n\n"):
+        fields = dict(line.split(" ", 1) for line in block.splitlines() if " " in line)
+        path = fields.get("worktree", "")
+        branch = fields.get("branch", "").removeprefix("refs/heads/")
+        if not branch or Path(path) == REPO:
+            continue
         if branch in merged:
-            out.append(f"worktree merged into main but still present: {parts[0]} ({branch})")
+            out.append(f"worktree merged into main but still present: {path} ({branch})")
+        elif branch != "main":
+            out.append(worktree_state(path, branch))
     return out
+
+
+def worktree_state(path: str, branch: str) -> str:
+    """Describe one unmerged worktree: commits main lacks (patch-equivalent aware) and dirty files."""
+    cherry = _git("cherry", "main", branch).splitlines()
+    unique = sum(1 for line in cherry if line.startswith("+"))
+    dirty = subprocess.run(
+        ["git", "-C", path, "status", "--porcelain"], capture_output=True, text=True, check=False
+    ).stdout.splitlines()
+    return f"worktree not merged: {path} ({branch}) unique commits {unique}, dirty files {len(dirty)}"
 
 
 def unregistered_scratch() -> list[str]:

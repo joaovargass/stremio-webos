@@ -32,6 +32,7 @@ FILES: tuple[tuple[str, Path], ...] = (
         "cursor/rules/lg-tv-standing-context.mdc",
         PROJECT / ".cursor" / "rules" / "lg-tv-standing-context.mdc",
     ),
+    ("opencode/opencode.json", PROJECT / ".opencode" / "opencode.json"),
     ("opencode/bin/set-compact-limit.cjs", PROJECT / ".opencode" / "bin" / "set-compact-limit.cjs"),
     (
         "opencode/plugins/lg-tv-guard/index.ts",

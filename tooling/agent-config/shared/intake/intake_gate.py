@@ -171,12 +171,25 @@ def bump_blocks(path: Path) -> int:
     return count
 
 
+def strip_citations(prompt: str) -> str:
+    """Replace a citation block by the owner's comments and the quoted text, dropping its boilerplate."""
+    block = re.search(r"<assistant_citations>.*?</assistant_citations>", prompt, re.S)
+    if not block:
+        return prompt
+    body = block.group(0)
+    comments = re.findall(r'"comment": "(.*?)"', body)
+    quotes = re.findall(r'"text": "(.*?)",\s*"comment"', body, re.S)
+    # The owner's own words come first because they carry the request
+    rest = prompt.replace(body, " ")
+    return " ".join(comments + quotes + [rest])
+
+
 def run_open(event: dict) -> dict:
     """Handle the UserPromptSubmit event."""
     prompt = event.get("prompt", "")
     if len(prompt) < MIN_PROMPT or prompt.startswith(SKIP_PREFIXES):
         return {}
-    path = open_worksheet(prompt)
+    path = open_worksheet(strip_citations(prompt))
     text = (
         f"INTAKE WORKSHEET opened: {path}. Every related surface listed there must be decided in "
         "this turn: edit it (decision `edited`) or write `none: <reason>`; a Stop gate blocks the "
