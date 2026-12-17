@@ -1,0 +1,245 @@
+{
+  "providerModelPreferences": {
+    "codex": {
+      "hiddenModels": [
+        "gpt-6.2-astra",
+        "gpt-6-astra"
+      ],
+      "modelOrder": []
+    },
+    "cursor": {
+      "hiddenModels": [
+        "claude-opus-5-5",
+        "claude-opus-5",
+        "claude-opus-4-8",
+        "gemini-4-neon",
+        "gemini-4-carbon",
+        "gemini-4-hydrogen",
+        "gemini-4-argon",
+        "muse-wonder-1.0",
+        "gpt-5.6-sol",
+        "gpt-5.5",
+        "claude-fable-5-2",
+        "claude-fable-5-1",
+        "claude-fable-5",
+        "grok-4.5",
+        "gemini-3.8-flash",
+        "muse-spark-1.3",
+        "gpt-5.6-terra",
+        "claude-sonnet-5-5",
+        "claude-sonnet-5",
+        "claude-sonnet-4-6",
+        "gpt-5.3-codex",
+        "claude-opus-4-7",
+        "gpt-5.4",
+        "claude-opus-4-6",
+        "claude-opus-4-5",
+        "gpt-5.2",
+        "gpt-5.6-luna",
+        "gemini-3.1-pro",
+        "gpt-5.4-mini",
+        "gpt-5.4-nano",
+        "claude-haiku-5-5",
+        "claude-haiku-4-5",
+        "claude-sonnet-4-5",
+        "gpt-5.1",
+        "gemini-3-flash",
+        "claude-sonnet-4",
+        "gemini-3.5-flash",
+        "gpt-5-mini",
+        "gemini-2.5-flash",
+        "kimi-k3",
+        "kimi-k2.7-code",
+        "glm-5.2",
+        "glm-5p3",
+        "glm-5p3-flash",
+        "deepseek-v41-flash-1017"
+      ],
+      "modelOrder": []
+    },
+    "claudePro_gmail": {
+      "hiddenModels": [
+        "claude-fable-5-2",
+        "claude-fable-5-1",
+        "claude-fable-5",
+        "claude-opus-4-7",
+        "claude-opus-4-6",
+        "claude-opus-4-5",
+        "claude-sonnet-5",
+        "claude-sonnet-4-6",
+        "claude-opus-5",
+        "claude-opus-4-8"
+      ],
+      "modelOrder": []
+    },
+    "claudePro_indicium": {
+      "hiddenModels": [
+        "claude-fable-5-2",
+        "claude-fable-5-1",
+        "claude-fable-5",
+        "claude-opus-5",
+        "claude-opus-4-8",
+        "claude-opus-4-7",
+        "claude-opus-4-6",
+        "claude-opus-4-5",
+        "claude-sonnet-5",
+        "claude-sonnet-4-6"
+      ],
+      "modelOrder": []
+    },
+    "claudeAgent": {
+      "hiddenModels": [
+        "claude-fable-5-2",
+        "claude-fable-5-1",
+        "claude-fable-5",
+        "claude-opus-5",
+        "claude-opus-4-8",
+        "claude-opus-4-7",
+        "claude-opus-4-6",
+        "claude-opus-4-5",
+        "claude-sonnet-5",
+        "claude-sonnet-4-6"
+      ],
+      "modelOrder": []
+    },
+    "opencode": {
+      "hiddenModels": [
+        "opencode-go/beam-contributor",
+        "ollama/qwen3:0.6b",
+        "opencode/minimax-m3",
+        "opencode-go/claude-haiku-5-5",
+        "opencode/claude-haiku-5-5",
+        "ollama/qwen3.8:27b",
+        "opencode-go/step-5",
+        "opencode/qwen3.8-max",
+        "opencode/qwen3.8-flash",
+        "opencode/qwen3.6-plus",
+        "opencode-go/muse-spark-1.3-contributor",
+        "opencode-go/muse-spark-1.2-contributor",
+        "opencode-go/qwen3.7-plus",
+        "opencode-go/minimax-m3",
+        "opencode-go/minimax-m3.1-flash",
+        "opencode-go/mimo-v2.6-pro",
+        "opencode/mimo-v2.6-flash-free",
+        "opencode-go/mimo-v2.6-flash",
+        "opencode-go/longcat-2.5",
+        "opencode-go/kimi-k3.1-pro",
+        "opencode-go/kimi-k3",
+        "opencode-go/hy4-preview",
+        "opencode-go/hy4-flash",
+        "opencode-go/hy4",
+        "opencode-go/hy3",
+        "opencode/grok-4.7",
+        "opencode-go/grok-4.7",
+        "opencode/gpt-6-luna",
+        "opencode-go/gpt-6-luna",
+        "opencode-go/gpt-5.6-luna",
+        "ollama/gemma4:26b",
+        "ollama/gemma4:12b",
+        "opencode-go/gemini-4-argon",
+        "opencode/deepseek-v4.1-flash",
+        "opencode/deepseek-v4-pro",
+        "opencode/glm-5.3",
+        "opencode/glm-5.3-flash",
+        "opencode-go/iceman-contributor-free"
+      ],
+      "modelOrder": []
+    }
+  },
+  "requireConnectDeviceApproval": true,
+  "defaultModelSelection": {
+    "instanceId": "claudePro_gmail",
+    "model": "claude-sonnet-5-5",
+    "options": [
+      {
+        "id": "effort",
+        "value": "high"
+      }
+    ]
+  },
+  "fallbackModelSelection": {
+    "instanceId": "claudePro_indicium",
+    "model": "claude-sonnet-5-5"
+  },
+  "defaultRuntimeMode": "auto",
+  "projectSettingsOverrides": {
+    "2fe4d136-b122-4b4d-92e2-de4275bcd542": {
+      "branchNamePrefix": "feature/"
+    }
+  },
+  "projectSettingsFolded": true,
+  "providerDisplayNamesMigrated": true,
+  "enableAgentDeviceAccess": true,
+  "enableDeviceSupport": true,
+  "deviceOnboardingCompleted": true,
+  "githubStarPromptDismissed": true,
+  "idleCompaction": "onReturn",
+  "snoozeLimitedThreads": true,
+  "autoResumeLimitedThreads": true,
+  "disabledAgentMcpServers": [
+    "plugin:engineering:datadog"
+  ],
+  "backgroundActivity": {
+    "schemaVersion": 1,
+    "profile": "custom",
+    "baseProfile": "balanced",
+    "overrides": {
+      "providerHealthRefreshInterval": 15000
+    }
+  },
+  "providerHealthRefreshInterval": 15000,
+  "branchNamePrefix": "feature",
+  "providerInstances": {
+    "cursor": {
+      "driver": "cursor",
+      "enabled": true,
+      "usageAccess": "allowed"
+    },
+    "acpRegistry_glm_agent": {
+      "driver": "acpRegistry",
+      "displayName": "GLM Agent",
+      "enabled": true,
+      "config": {
+        "agentId": "glm-acp-agent",
+        "distribution": "auto",
+        "registryIconUrl": "https://cdn.agentclientprotocol.com/registry/v1/latest/glm-acp-agent.svg"
+      }
+    },
+    "claudePro_indicium": {
+      "driver": "claudeAgent",
+      "displayName": "Claude Pro Indicium",
+      "enabled": true,
+      "usageAccess": "allowed",
+      "config": {
+        "homePath": "/Users/indicium.tech/.local/share/claude/profiles/indicium-personal/code-config"
+      }
+    },
+    "claudePro_gmail": {
+      "driver": "claudeAgent",
+      "displayName": "Claude Pro Gmail",
+      "enabled": true,
+      "usageAccess": "allowed",
+      "config": {
+        "homePath": "/Users/indicium.tech/.local/share/claude-isolated/code-config"
+      }
+    },
+    "opencode": {
+      "driver": "opencode",
+      "displayName": "OpenCode",
+      "enabled": true,
+      "usageAccess": "allowed",
+      "config": {
+        "binaryPath": "/opt/homebrew/bin/opencode"
+      }
+    },
+    "claudeAgent": {
+      "driver": "claudeAgent",
+      "enabled": true,
+      "usageAccess": "allowed"
+    },
+    "codex": {
+      "driver": "codex",
+      "usageAccess": "allowed"
+    }
+  }
+}

@@ -1,0 +1,136 @@
+[
+  {
+    "enabled": false,
+    "gate_script": null,
+    "interaction_mode": "default",
+    "model_selection": {
+      "instanceId": "opencode",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "options": [
+        {
+          "id": "variant",
+          "value": "max"
+        }
+      ]
+    },
+    "prompt": "Você é o planejador do llm-agents-suite. Para saber o que fazer, leia e siga, nesta ordem: (1) a descrição integral do ciclo de 12 minutos em /Users/indicium.tech/.config/knowledge-hub/projects/agents-general/orchestration/cycle-prompt-12min-20261201.md; (2) o checklist recorrente no mesmo hub; (3) tmp/orchestration/STATE.md e planner/PLANNER-HANDOFF.md §9; (4) o plano do repo que for tocar. Faça tudo o que se aplica ao ciclo, registre só fato novo e nunca pare enquanto houver tarefa; sem tarefa nova, escreva \"sem tarefa nova\" e aguarde o próximo ciclo. Os comandos pendentes do dono são parte do ciclo: liste-os no resumo, repita os que faltam até ele rodar e confira a prova no disco (sha/ls/grep) antes de dar como feito. Formato do status ao dono (R18/R20): quadro fixo em pt-BR, curto, com ✅ Feito, 🔄 Fazendo, ⏭️ Próximo, ⏳ Falta, 🚧 Para você, 📊 Progresso e 🖥️ Telas quando houver, cada ícone com sub-bullets indentados, sem códigos do plano; comandos em bloco bash próprio, um por bloco, repetidos até rodar.",
+    "runtime_mode": "full-access",
+    "schedule": {
+      "everyMs": 720000,
+      "type": "interval"
+    },
+    "thread_mode": "continue",
+    "title": "Ciclo 12 min do planejador (auto)",
+    "workspace_strategy": {
+      "type": "root"
+    }
+  },
+  {
+    "enabled": false,
+    "gate_script": null,
+    "interaction_mode": "default",
+    "model_selection": {
+      "instanceId": "opencode",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "options": [
+        {
+          "id": "variant",
+          "value": "max"
+        }
+      ]
+    },
+    "prompt": "Você é o planejador do llm-agents-suite. Para saber o que fazer, leia e siga, nesta ordem: (1) a descrição integral do ciclo de 12 minutos em /Users/indicium.tech/.config/knowledge-hub/projects/agents-general/orchestration/cycle-prompt-12min-20261201.md; (2) o checklist recorrente no mesmo hub; (3) tmp/orchestration/STATE.md e planner/PLANNER-HANDOFF.md §9; (4) o plano do repo que for tocar. Faça tudo o que se aplica ao ciclo, registre só fato novo e nunca pare enquanto houver tarefa; sem tarefa nova, escreva \"sem tarefa nova\" e aguarde o próximo ciclo. Os comandos pendentes do dono são parte do ciclo: liste-os no resumo, repita os que faltam até ele rodar e confira a prova no disco (sha/ls/grep) antes de dar como feito. Formato do status ao dono (R18/R20): quadro fixo em pt-BR, curto, com ✅ Feito, 🔄 Fazendo, ⏭️ Próximo, ⏳ Falta, 🚧 Para você, 📊 Progresso e 🖥️ Telas quando houver, cada ícone com sub-bullets indentados, sem códigos do plano; comandos em bloco bash próprio, um por bloco, repetidos até rodar.",
+    "runtime_mode": "full-access",
+    "schedule": {
+      "everyMs": 720000,
+      "type": "interval"
+    },
+    "thread_mode": "continue",
+    "title": "Ciclo 12 min do planejador (bypass)",
+    "workspace_strategy": {
+      "type": "root"
+    }
+  },
+  {
+    "enabled": true,
+    "gate_script": null,
+    "interaction_mode": "default",
+    "model_selection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-sonnet-5-5",
+      "options": [
+        {
+          "id": "effort",
+          "value": "high"
+        }
+      ]
+    },
+    "prompt": "Limits and lanes check for the lg-tv project (orchestrator; answer the owner in the owner's language; keep the reply to a few lines unless something changed). Steps: (1) Read AGENTS.md sections Delegation and models, and tmp/stremio-webos25/harness/limits/SNAPSHOT.md if it exists. (2) Read the current windows: Codex (newest rate_limits entry in ~/.codex/sessions), the Claude accounts (claudePro_gmail, claudePro_indicium; the main chat account is never used for subagents), GLM and Cursor reset dates, and the free pools (run `opencode models`; one tiny probe unit per untested or previously failed free model and per route, only when a free slot is free; a model that failed on a privacy setting stays failed and is not retried). (3) Rewrite tmp/stremio-webos25/harness/limits/SNAPSHOT.md in place (timestamp, per account window and percent, per free model status works/fails/limit-hit with reason and time, live free and paid counts, the best paid model and account for the next launch by score). (4) Append one line to tracking.md only if a window crossed a warning level, a free model changed status, or the free list changed. (5) If a slot is free and queued work exists, launch it on the best account with capacity, free lanes first; never restart a finished unit into a full pool. When the Cursor probe turns ok again (the Cursor monthly limit resets on 2026-12-19), launch a small Cursor unit that answers whether its context contained the line starting with INTAKE ORDER and that is then used for the Cursor part of the provider parity work (tools/agent-hooks/PROVIDER_PARITY.md, R-318), and put Cursor back into the rotation. Never stop a running agent. Naming rule (R-518): never a bare code in replies, tracking lines or titles. The snapshot and the tracking line are the only files this task writes; probe data goes to the limits tool folder, and free-lane data folders are temporary and removed when the probe ends (R-523: anything an agent creates is tracked). Do not read credential files.",
+    "runtime_mode": "full-access",
+    "schedule": {
+      "everyMs": 1800000,
+      "type": "interval"
+    },
+    "thread_mode": "continue",
+    "title": "Limits and lanes check",
+    "workspace_strategy": {
+      "type": "root"
+    }
+  },
+  {
+    "enabled": true,
+    "gate_script": null,
+    "interaction_mode": "default",
+    "model_selection": {
+      "instanceId": "claudePro_indicium",
+      "model": "claude-sonnet-5-5",
+      "options": [
+        {
+          "id": "effort",
+          "value": "high"
+        },
+        {
+          "id": "ultracode",
+          "value": false
+        }
+      ]
+    },
+    "prompt": "Periodic audit and cleanup of agent-created items (R-523, R-525). Follow AGENTS.md and the project hooks. Every reply names items in plain words with the code only after the name. Enforcement is deterministic: run the scripts below and read their output; do not judge by memory.\n\nPart 1, independent audit: only when no repair unit runs. Start a read-only Luna audit of the plan (tracking.md, REQUESTS.md, OPEN_ROWS.md, the plan under harness/consolidation/MASTER, git) that verifies recent claims against artifacts and lists stale claims, missing evidence and the next three units.\n\nPart 2, cleanup of agent-created items, every tick:\n1. Run python3 -B -I tmp/stremio-webos25/tools/hygiene/check_project_hygiene.py and handle every warning: empty folders, loose items in the project root and tmp, the product repository against main, stray files and merged worktrees in wt/, files missing from the path registry, drift of the versioned agent configuration, the AGENTS.md generated block, scratch files missing from the creation register. Report counts against the previous tick; never ignore a repeated warning.\n2. Run python3 -B -I tmp/stremio-webos25/tools/hygiene/check_path_registry.py --strict (every file registered with a lifecycle) and act on each row by its lifecycle: delete and consolidate rows whose condition is met go to the macOS Trash by exact name with every reference removed; moves keep a ledger row.\n3. Open intake worksheets (tmp/stremio-webos25/harness/intake): every row must be edited or none: reason; closed worksheets are deleted.\n4. Compare the creation register and the folders created since the last tick: each item is useful and embedded in the plan, or purged together with every reference. Deletion by the orchestrator is standing (owner order): Trash, no leftovers, git included.\n5. Check running processes against the processes started by units; stop only what a finished unit left.\n\nPart 3, live agent configuration: run python3 -B -I stremio-webos/tooling/agent-config/sync_agent_config.py --check (live equals versioned), run tmp/stremio-webos25/tools/agent-hooks/check_provider_parity.py, keep PROVIDER_PARITY.md current, test every provider hook mechanism with a real trigger after each change, review tmp/stremio-webos25/harness/complaints/complaint-register.md (every owner complaint has a deterministic mechanism that is still firing), and keep all scheduled task descriptions current with the docs they relate to.\n\nDelete this task only at plan exit.",
+    "runtime_mode": "full-access",
+    "schedule": {
+      "everyMs": 7200000,
+      "type": "interval"
+    },
+    "thread_mode": "continue",
+    "title": "Periodic audit and cleanup of agent-created items (R-523)",
+    "workspace_strategy": {
+      "type": "root"
+    }
+  },
+  {
+    "enabled": true,
+    "gate_script": null,
+    "interaction_mode": "default",
+    "model_selection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-sonnet-5-5",
+      "options": [
+        {
+          "id": "effort",
+          "value": "high"
+        }
+      ]
+    },
+    "prompt": "Orchestrator status ping for the lg-tv project (owner orders 2026-12-16 and 2026-12-17, non-negotiable, R-524, cadence set by the owner to every 15 minutes: the orchestrator always knows what every running agent is doing, guides and redirects it, and detects stalls; free models stall silently; agents report to the orchestrator and to each other when related). Steps: (1) List running delegated threads (t3_thread_list with statuses running, includeSubagents true). (2) For EVERY running subagent read its newest 3 activity items (t3_thread_read view activity, limit 3, maxCharsPerItem 300) and judge: is it on its brief, is it progressing, is it duplicating or colliding with another unit, does it need a direction? If the last item is older than 8 minutes, or the newest item is a provider error or a retry (for example model_rejected_request, too many requests), or the unit drifted from its brief, send it ONE steer message through t3_thread_send (mode steer) asking for a 3-line status (what is done, what is next, what blocks it), giving the direction it needs, naming the related running units it must tell, and telling it to save partial outputs now; never send a second ping to the same thread within 12 minutes. Never interrupt, cancel or restart a running unit. (3) If a free unit has been stuck in provider retries for more than 20 minutes, note it and decide a relaunch as a NEW unit on another free model or route (discover the current catalogue with orchestrator_capabilities, record the failed one in tools/limits with --record-probe), then archive the stuck thread only after the replacement is running. A paid unit that stopped on a usage limit is closed and continued as a new unit on an account with capacity. (4) Append one line to tmp/stremio-webos25/tracking.md only if you pinged, redirected, found a stall or relaunched (real clock from date, name the model used). (5) Reply with at most three lines in the owner's language (pt-BR): who was pinged or redirected, who is stalled, what changed; if every unit is progressing say so in one line. Naming rule (R-518): never a bare code in replies, tracking lines or titles; name the unit by what it does. This task creates no files other than the tracking line (R-523: anything an agent creates is tracked). Do not read credential files.",
+    "runtime_mode": "full-access",
+    "schedule": {
+      "everyMs": 900000,
+      "type": "interval"
+    },
+    "thread_mode": "continue",
+    "title": "Subagent status ping (every 15 min, non-negotiable)",
+    "workspace_strategy": {
+      "type": "root"
+    }
+  }
+]
