@@ -64,6 +64,7 @@ FILES: tuple[tuple[str, Path], ...] = (
     ("shared/hygiene/check_path_registry.py", HYGIENE_TOOLS / "check_path_registry.py"),
     ("shared/hygiene/path-registry.tsv", TMP / "harness" / "registry" / "path-registry.tsv"),
     ("shared/intake/intake_gate.py", TMP / "tools" / "intake" / "intake_gate.py"),
+    ("shared/guards/subagent_cap.py", TMP / "tools" / "guards" / "subagent_cap.py"),
     (
         "shared/hygiene/purge_unregistered_scratch.py",
         HYGIENE_TOOLS / "purge_unregistered_scratch.py",
