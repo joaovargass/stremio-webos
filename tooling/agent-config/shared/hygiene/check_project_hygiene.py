@@ -132,6 +132,17 @@ def instruction_block_drift() -> list[str]:
     return out
 
 
+def path_registry() -> list[str]:
+    """Run the path registry check and return its summary lines."""
+    script = Path(__file__).resolve().parent / "check_path_registry.py"
+    done = subprocess.run(
+        [sys.executable, "-B", "-I", str(script)], capture_output=True, text=True, check=False
+    )
+    lines = done.stdout.splitlines()
+    return [line for line in lines if line.startswith(("unregistered:", "UNREGISTERED"))
+            and not line.startswith("unregistered: 0")]
+
+
 def config_drift() -> list[str]:
     """Run the agent configuration drift check and return its drift lines."""
     done = subprocess.run(
@@ -151,6 +162,7 @@ def main() -> int:
         ("product repository versus main", main_drift),
         ("worktrees", worktree_findings),
         ("scratch files without a register line", unregistered_scratch),
+        ("files not in the path registry", path_registry),
         ("agent configuration drift", config_drift),
         ("instruction file block", instruction_block_drift),
     )
