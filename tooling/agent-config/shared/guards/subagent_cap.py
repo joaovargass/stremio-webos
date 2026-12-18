@@ -18,6 +18,10 @@ every other provider and model is the paid pool. Sources:
   with "finished" true is done. Without it, a transcript modified within the
   stale window counts as running.
 
+A delegate_task brief longer than BRIEF_MIN_CHARS must state its context budget, work size,
+notes file and recontextualization step (BRIEF_MARKERS), or the call is denied: units are sized
+to 60 percent of the context window and about 30 minutes, never run long.
+
 Exit 2 with a reason on stderr denies the call. Unreadable state or an unusable
 payload fails closed. Any other tool is allowed without output.
 """
@@ -30,6 +34,7 @@ import os
 import re
 import sqlite3
 import sys
+import time
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
@@ -43,6 +48,9 @@ AUDIT_CAP = 6
 AUDIT_ROLES = frozenset({"review", "research"})
 AUDIT_TITLE_PREFIX = "audit:"
 FREE_PROVIDERS = frozenset({"opencode"})
+DELEGATE_TOOL = "mcp__t3-code__delegate_task"
+BRIEF_MIN_CHARS = 800
+BRIEF_MARKERS = ("CONTEXT BUDGET", "WORK SIZE", "NOTES FILE", "RECONTEXTUALIZE", "ROLE: delegated worker")
 SEND_TOOL = "mcp__t3-code__t3_thread_send"
 CAP_TOOLS = frozenset(
     {"Agent", "Task", "mcp__t3-code__delegate_task", "mcp__t3-code__create_threads", SEND_TOOL}
@@ -55,6 +63,8 @@ SESSION_RE = re.compile(r"^[A-Za-z0-9-]{8,64}$")
 AGENT_FILE_RE = re.compile(r"^agent-([A-Za-z0-9_-]+)\.(meta\.json|jsonl)$")
 T3_PARENT_PREFIX = "import:claudeAgent:"
 T3_STATE_DEFAULT = Path.home() / ".t3" / "userdata" / "statev2.sqlite"
+T3_READ_ATTEMPTS = 4
+T3_READ_RETRY_SECONDS = 0.5
 T3_QUERY = (
     "SELECT s.subagent_id, s.child_thread_id, s.provider, s.status, s.updated_at, t.title, "
     "t.payload_json "
@@ -157,6 +167,22 @@ def thread_is_terminal(payload_json: object) -> bool:
     return payload.get("settledAt") is not None or payload.get("settledOverride") == "settled"
 
 
+def _query_children(uri: str, session_id: str) -> list[tuple]:
+    """Return the T3 child rows of the chat from one read-only connection."""
+    connection = sqlite3.connect(uri, uri=True, timeout=2)
+    try:
+        # The chat is its imported thread id plus every T3 thread that runs this session now.
+        parents = {T3_PARENT_PREFIX + session_id}
+        parents.update(row[0] for row in connection.execute(T3_THREAD_QUERY, (session_id,)))
+        return [
+            row
+            for parent in sorted(parents)
+            for row in connection.execute(T3_QUERY, (parent,)).fetchall()
+        ]
+    finally:
+        connection.close()
+
+
 def t3_children(session_id: str, now: dt.datetime) -> list[Child]:
     """Return the live T3 delegated children of the chat, read-only."""
     state = Path(os.environ.get("SUBAGENT_CAP_T3_STATE") or T3_STATE_DEFAULT)
@@ -164,21 +190,18 @@ def t3_children(session_id: str, now: dt.datetime) -> list[Child]:
         raise StateError(f"T3 state file not found at {state}")
     # Read-only URI mode leaves the live WAL database untouched.
     uri = f"{state.resolve().as_uri()}?mode=ro&immutable=1"
-    try:
-        connection = sqlite3.connect(uri, uri=True, timeout=2)
+    rows: list[tuple] | None = None
+    last_error: sqlite3.Error | None = None
+    for _attempt in range(T3_READ_ATTEMPTS):
         try:
-            # The chat is its imported thread id plus every T3 thread that runs this session now.
-            parents = {T3_PARENT_PREFIX + session_id}
-            parents.update(row[0] for row in connection.execute(T3_THREAD_QUERY, (session_id,)))
-            rows = [
-                row
-                for parent in sorted(parents)
-                for row in connection.execute(T3_QUERY, (parent,)).fetchall()
-            ]
-        finally:
-            connection.close()
-    except sqlite3.Error as exc:
-        raise StateError(f"T3 state unreadable: {exc}") from exc
+            rows = _query_children(uri, session_id)
+            break
+        except sqlite3.Error as exc:
+            # A live writer can leave the immutable snapshot torn for a moment, so read again.
+            last_error = exc
+            time.sleep(T3_READ_RETRY_SECONDS)
+    if rows is None:
+        raise StateError(f"T3 state unreadable after {T3_READ_ATTEMPTS} reads: {last_error}")
     live: list[Child] = []
     counted: set[str] = set()
     for subagent_id, child_thread_id, provider, status, updated_at, title, payload_json in rows:
@@ -479,6 +502,19 @@ def judge(payload: object) -> tuple[int, str]:
     tool_input = payload.get("tool_input")
     if not isinstance(tool_input, dict):
         raise UnusableError("tool_input is not an object")
+    # A long brief without the sizing markers means an unbounded unit, so it is denied before any counting.
+    task = tool_input.get("task")
+    if tool_name == DELEGATE_TOOL and isinstance(task, str) and len(task) > BRIEF_MIN_CHARS:
+        missing = [marker for marker in BRIEF_MARKERS if marker not in task]
+        if missing:
+            return 2, (
+                "Unit size: delegate_task denied. The brief lacks: " + ", ".join(missing) + ". "
+                "State CONTEXT BUDGET (stop at 60 percent of the context window, 80 at most with notes), "
+                "WORK SIZE (items and chunk size, about 30 minutes), a NOTES FILE path and RECONTEXTUALIZE "
+                "(after compaction re-read the brief, the notes file and AGENTS.md), or split the task. "
+                "The brief must start with the line ROLE: delegated worker, followed by one sentence saying "
+                "the unit is a worker started by the orchestrator, not the orchestrator."
+            )
     requested = count_new(tool_name, tool_input)
     now = now_utc()
     live = t3_children(session_id, now) + native_children(session_id, now)
@@ -493,8 +529,21 @@ def judge(payload: object) -> tuple[int, str]:
     return 2, deny_message(tool_name, requested, live)
 
 
+def _hook_log():
+    """Load the shared invocation logger by path (the hook runs under python -I)."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "hook_log", Path(__file__).resolve().parents[1] / "agent-hooks" / "hook_log.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def main() -> int:
     """Read the payload from stdin and return the hook exit code."""
+    started = time.monotonic()
     payload: object = None
     try:
         payload = json.loads(sys.stdin.read())
@@ -509,6 +558,28 @@ def main() -> int:
     if code:
         log_denial(payload, message)
         sys.stderr.write(message + "\n")
+    decision = "allow"
+    if code:
+        decision = (
+            "error"
+            if "not JSON" in message or "unusable" in message or "could not be checked" in message
+            else "deny"
+        )
+    reason = message or "allowed within the live caps"
+    event = payload if isinstance(payload, dict) else {}
+    tool_name = event.get("tool_name") if isinstance(event.get("tool_name"), str) else "unread-payload"
+    try:
+        _hook_log().log_invocation(
+            "subagent-cap",
+            f"PreToolUse:{tool_name}",
+            decision,
+            reason,
+            duration_ms=round((time.monotonic() - started) * 1000),
+            session=event.get("session_id") if isinstance(event.get("session_id"), str) else None,
+        )
+    except Exception:
+        # The logging failure must leave the cap decision and exit code unchanged.
+        pass
     return code
 
 

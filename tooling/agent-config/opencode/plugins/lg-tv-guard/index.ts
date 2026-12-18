@@ -13,7 +13,8 @@
  *
  * It also enforces directly:
  *   - a TV install is preceded by an open TV session (banner on, exact moment saved)
- *   - delegate_task inputs are pinned to an allowed model, its account, a valid effort and a worktree
+ *   - delegate_task inputs are checked against the shared catalogue: an unknown model is denied,
+ *     an allowed model is pinned to its account, a valid effort and a worktree
  *   - every new user request is registered in REQUESTS_INBOX.md with its research budget
  *   - native subagent tools are blocked
  *   - idle sessions are compacted when large or after a finished task
@@ -27,7 +28,10 @@ const ROOT = "/Users/indicium.tech/Desktop/Agents General/10-2026/lg-tv"
 const TOOLS = path.join(ROOT, "tmp/stremio-webos25")
 const STATE_DIR = path.join(ROOT, ".opencode/state")
 const STATE_FILE = path.join(STATE_DIR, "lg-tv-guard.json")
-const LOG_FILE = path.join(STATE_DIR, "lg-tv-guard.log")
+// Decision D17 (briefs/structure.md): the guard log moved from .opencode/state to the JSON-lines
+// hook log under its own folder; scan S11 reads these lines.
+const HOOK_LOG_DIR = path.join(TOOLS, "logs/agent-hooks/lg-tv-guard")
+const HOOK_LOG_FILE = path.join(HOOK_LOG_DIR, "current.jsonl")
 const QUEUE_FILE = path.join(STATE_DIR, "tv-test-queue.json")
 const USER_ACTIONS_FILE = path.join(STATE_DIR, "user-actions.md")
 const INBOX_FILE = path.join(TOOLS, "REQUESTS_INBOX.md")
@@ -45,10 +49,10 @@ const COMPACT_THROTTLE_MS = 10 * 60_000
 // Allowed delegate models. `option` is the effort key the provider expects; null means no effort levels.
 type DelegateModel = { option: "reasoningEffort" | "effort" | null; efforts: string[]; accounts: string[] }
 // The table lives in one data file shared by every provider configuration; it is read at call time so a catalogue change needs no plugin edit.
-const DELEGATE_MODELS_FILE = path.join(TOOLS, "tools/guards/delegate-models.json")
+const DELEGATE_CATALOGUE_PATH = path.join(TOOLS, "tools/guards/delegate-models.json")
 const loadDelegateModels = (): Record<string, DelegateModel> => {
   try {
-    return JSON.parse(fs.readFileSync(DELEGATE_MODELS_FILE, "utf8"))
+    return JSON.parse(fs.readFileSync(DELEGATE_CATALOGUE_PATH, "utf8"))
   } catch {
     return {}
   }
@@ -81,6 +85,7 @@ type State = {
   compactRequested: boolean
   needsRecontext: boolean
   requests: number
+  intakeOpen: number
   failures: Record<string, number>
   loop: string
   loopCount: number
@@ -111,6 +116,7 @@ const empty = (): State => ({
   compactRequested: false,
   needsRecontext: false,
   requests: 0,
+  intakeOpen: 0,
   failures: {},
   loop: "",
   loopCount: 0,
@@ -123,11 +129,48 @@ try {
   state = { ...empty(), ...JSON.parse(fs.readFileSync(STATE_FILE, "utf8")) }
 } catch {}
 
-const log = (line: string) => {
+type RunDecision = "allow" | "deny" | "observe" | "error" | "skip"
+let currentTrigger = "plugin:setup"
+let currentSession = ""
+let runStartedAt = Date.now()
+let loggedThisRun = false
+
+// One invocation record per hook run: setTrigger marks the run start, log writes the schema line
+// (briefs/structure.md section 8.2) and finishRun fills the runs that logged nothing.
+const setTrigger = (trigger: string, sessionID = "") => {
+  currentTrigger = trigger
+  if (sessionID) currentSession = sessionID
+  runStartedAt = Date.now()
+  loggedThisRun = false
+}
+const rotateHookLog = () => {
+  const shards = fs.readdirSync(HOOK_LOG_DIR).filter((d) => /^shard-\d+$/.test(d))
+  const next = path.join(HOOK_LOG_DIR, `shard-${String(shards.length + 1).padStart(2, "0")}`)
+  fs.mkdirSync(next, { recursive: true })
+  fs.renameSync(HOOK_LOG_FILE, path.join(next, "part.jsonl"))
+}
+const log = (line: string, decision: RunDecision = "observe") => {
+  loggedThisRun = true
   try {
-    fs.mkdirSync(STATE_DIR, { recursive: true })
-    fs.appendFileSync(LOG_FILE, `${new Date().toISOString()} ${line}\n`)
+    fs.mkdirSync(HOOK_LOG_DIR, { recursive: true })
+    try {
+      if (fs.statSync(HOOK_LOG_FILE).size >= 5_000_000) rotateHookLog()
+    } catch {}
+    const record: Record<string, unknown> = {
+      schema_version: 1,
+      name: "lg-tv-guard",
+      trigger: currentTrigger,
+      time: new Date().toISOString(),
+      duration_ms: Math.max(0, Date.now() - runStartedAt),
+      decision,
+      reason: line.replace(/\s+/g, " ").trim().slice(0, 200),
+    }
+    if (currentSession) record.session = currentSession
+    fs.appendFileSync(HOOK_LOG_FILE, JSON.stringify(record) + "\n")
   } catch {}
+}
+const finishRun = (summary: string, decision: RunDecision = "observe") => {
+  if (!loggedThisRun) log(summary, decision)
 }
 const persist = () => {
   try {
@@ -203,9 +246,10 @@ const guardDelegate = (input: any) => {
   if (!input || typeof input !== "object") return
   const target = input.target && typeof input.target === "object" ? input.target : {}
   if (!delegateSpec(target.model)) {
-    log(`guard: delegate model ${String(target.model)} is not allowed, pinned to gpt-6-luna`)
-    target.model = "gpt-6-luna"
-    target.providerInstanceId = "codex"
+    log(`delegate denied: model ${String(target.model)} is not in ${DELEGATE_CATALOGUE_PATH}`, "deny")
+    throw new Error(
+      `lg-tv-guard: delegate model "${String(target.model)}" is not in the shared catalogue ${DELEGATE_CATALOGUE_PATH}. Choose a listed model id (the live catalogue decides at launch); the guard applies no fixed fallback id.`,
+    )
   }
   const spec = delegateSpec(target.model) as DelegateModel
   // The account must belong to the model family: codex for GPT, a Claude Pro account for Haiku.
@@ -321,7 +365,7 @@ const ruleBlock = (kind: RuleKind) => {
   }
   if (kind === "recontext") {
     lines.push(
-      "AFTER COMPACTION: do not trust your internal memory. Before the next action, read from disk: tmp/stremio-webos25/INDEX.md, HANDOFF_PROMPT.md, REQUESTS.md, briefs/r395_order_of_work.md (the only queue), BACKLOG.md (sections Q and R), the last 3 tracking.md entries, REQUIREMENTS.md 19 and later, the research/ files, the repo CLAUDE.md, git status, the last commits and the current unit's real code files. Then state the exact unit in progress and continue.",
+      "AFTER COMPACTION: do not trust your internal memory. Before the next action, read from disk: tmp/stremio-webos25/INDEX.md, HANDOFF_PROMPT.md, REQUESTS.md, briefs/order-of-work.md (the only queue), harness/consolidation/PLAN_VIEW.md (the plan view, re-read at every tick, every 3 units and after compaction), BACKLOG.md (sections Q and R), the last 3 tracking.md entries, REQUIREMENTS.md 19 and later, the research/ files, the repo CLAUDE.md, git status, the last commits and the current unit's real code files. Then state the exact unit in progress and continue.",
     )
   }
   const facts = [
@@ -344,21 +388,23 @@ export default Plugin.define({
   async setup(ctx) {
     log("setup")
     await ctx.tool.hook("execute.before", (event: any) => {
+      setTrigger("tool.execute.before")
       const nativeTool = String(event.tool || "")
       if (nativeTool === "subagent" || nativeTool === "task" || nativeTool.includes(".subagent")) {
-        log(`guard BLOCKED native subagent: ${nativeTool}`)
+        log(`guard blocked native subagent: ${nativeTool}`, "deny")
         throw new Error(
           "lg-tv-guard: native subagents are forbidden in this project. Use the T3 delegate_task tool with an allowed model (Luna or Haiku), and check the running tasks first. If the T3 tools are unavailable, stop and report it; never fall back to a native agent.",
         )
       }
+      const tool = String(event.tool || "")
+      const input = event.input || {}
+      // A delegate denial throws out of the hook, so the blocked call never reaches the tool.
+      if (tool.includes("delegate_task") || tool.includes("spawn_agent")) guardDelegate(input)
       try {
         state.tools += 1
         state.sinceDigest += 1
-        const tool = String(event.tool || "")
-        const input = event.input || {}
         const cmd = shellCommand(input)
         state.recent = [...state.recent.slice(-20), `${tool}:${(cmd || input.filePath || "").slice(0, 120)}`]
-        if (tool.includes("delegate_task") || tool.includes("spawn_agent")) guardDelegate(input)
         if (cmd) {
           if (TV_INSTALL.test(cmd) || TV_LAUNCH.test(cmd)) {
             guardShell(input)
@@ -380,12 +426,14 @@ export default Plugin.define({
         }
         if (tool === "edit" || tool === "write" || tool === "patch") state.lastEditAt = Date.now()
         persist()
+        finishRun("tool call checked", "allow")
       } catch (e) {
-        log(`before error ${String(e)}`)
+        log(`before error ${String(e)}`, "error")
       }
     })
 
     await ctx.tool.hook("execute.after", (event: any) => {
+      setTrigger("tool.execute.after")
       try {
         if (event.status === "error") {
           const key = String(event.tool || "tool") + ":" + JSON.stringify(event.input || "").slice(0, 160)
@@ -412,12 +460,14 @@ export default Plugin.define({
           if (/\.png/.test(text) && /saved/.test(text)) state.lastShotAt = Date.now()
         }
         persist()
+        finishRun("tool result observed")
       } catch (e) {
-        log(`after error ${String(e)}`)
+        log(`after error ${String(e)}`, "error")
       }
     })
 
     await ctx.session.hook("prompt", (event: any) => {
+      setTrigger("session:prompt")
       try {
         const text = String(event?.prompt?.text || "").trim()
         // Internal deliveries (delegate completion notices, background results, harness steers) are not user requests.
@@ -427,12 +477,14 @@ export default Plugin.define({
           )
         if (text && !internal) registerRequest(text)
         persist()
+        finishRun("prompt accepted", "allow")
       } catch (e) {
-        log(`prompt error ${String(e)}`)
+        log(`prompt error ${String(e)}`, "error")
       }
     })
 
     await ctx.session.hook("compaction", (event: any) => {
+      setTrigger("session:compaction")
       try {
         const messages = Array.isArray(event?.messages) ? event.messages : []
         const chars = JSON.stringify(messages).length
@@ -443,7 +495,7 @@ export default Plugin.define({
         const stateBlock = [
           "PROJECT STATE APPENDIX (from disk, never from memory).",
           `Repo: ${ROOT}/stremio-webos (Stremio webOS fork), branch feature/webos25-improvements.`,
-          `Docs: ${DOCS.index}, ${DOCS.handoff}, ${DOCS.requests}, ${DOCS.tracking}, ${TOOLS}/briefs/r395_order_of_work.md (the only queue), ${TOOLS}/BACKLOG.md, ${TOOLS}/REQUIREMENTS.md, ${TOOLS}/research/.`,
+          `Docs: ${DOCS.index}, ${DOCS.handoff}, ${DOCS.requests}, ${DOCS.tracking}, ${TOOLS}/briefs/order-of-work.md (the only queue), ${TOOLS}/harness/consolidation/PLAN_VIEW.md, ${TOOLS}/BACKLOG.md, ${TOOLS}/REQUIREMENTS.md, ${TOOLS}/research/.`,
           `TV test queue: ${batch}. Banner ${state.banner}. Last install ${ageMin(state.lastInstallAt)}m ago, last spot save ${ageMin(state.spotSavedAt)}m ago.`,
           "After this compaction: read those files from disk and the current unit's code, then continue the unit in progress.",
         ].join("\n")
@@ -455,19 +507,24 @@ export default Plugin.define({
         state.taskFinished = false
         state.compactRequested = false
         persist()
+        finishRun("compaction appendix injected")
       } catch (e) {
-        log(`compaction error ${String(e)}`)
+        log(`compaction error ${String(e)}`, "error")
       }
     })
 
     await ctx.session.hook("context", (event: any) => {
+      setTrigger("session:context")
       try {
         const messages = Array.isArray(event.messages) ? event.messages : []
         const lastUser = [...messages].reverse().find((m: any) => m?.info?.role === "user" || m?.role === "user")
         const userId = String(lastUser?.info?.id || lastUser?.id || "")
         const newTurn = userId && userId !== state.lastUserTurn
         const dueDigest = state.sinceDigest >= DIGEST_EVERY || Date.now() - state.lastDigestAt >= DIGEST_MS
-        if (!newTurn && !dueDigest && !state.needsRecontext) return
+        if (!newTurn && !dueDigest && !state.needsRecontext) {
+          finishRun("context unchanged")
+          return
+        }
         const kinds: RuleKind[] = []
         if (newTurn) {
           kinds.push("gate")
@@ -496,13 +553,21 @@ export default Plugin.define({
         const uniq = [...new Set(kinds)]
         const text = uniq.map((k) => ruleBlock(k)).join("\n\n")
         event.system.push({ type: "text", text })
+        // The OpenCode side has no blocking Stop event, so unclosed intake rows found at idle are
+        // surfaced here on the next turn (the Claude-side Stop gate blocks them directly).
+        if (state.intakeOpen > 0) {
+          event.system.push({
+            type: "text",
+            text: `INTAKE OPEN: ${state.intakeOpen} request line(s) in tmp/stremio-webos25/REQUESTS_INBOX.md are still queued (R-452). Analyse each against REQUESTS.md, amend or open the related rows, and mark the lines closed.`,
+          })
+        }
         state.sinceDigest = 0
         state.lastDigestAt = Date.now()
         state.injected = [...state.injected.slice(-9), new Date().toISOString().slice(11, 19) + " " + uniq.join(",")]
         persist()
-        log(`context injected ${uniq.join(",")}`)
+        log(`context injected ${uniq.join(",")}${state.intakeOpen ? `, intake open ${state.intakeOpen}` : ""}`)
       } catch (e) {
-        log(`context error ${String(e)}`)
+        log(`context error ${String(e)}`, "error")
       }
     })
 
@@ -515,28 +580,58 @@ export default Plugin.define({
             const sessionID = String(
               (event as any)?.properties?.sessionID || (event as any)?.sessionID || (event as any)?.data?.sessionID || "",
             )
-            if (!sessionID) {
-              log(`idle event without sessionID ${JSON.stringify(event).slice(0, 200)}`)
-              continue
+            setTrigger("session:idle", sessionID)
+            let summary = ""
+            try {
+              // End-of-turn intake check: count the inbox lines still marked queued (R-452,
+              // CFGP-025). The count is surfaced by the context hook on the next turn.
+              try {
+                state.intakeOpen = fs
+                  .readFileSync(INBOX_FILE, "utf8")
+                  .split("\n")
+                  .filter((line) => /^- RQ-/.test(line) && /\| queued,/.test(line)).length
+              } catch {
+                state.intakeOpen = 0
+              }
+              if (!sessionID) {
+                log(`idle event without sessionID ${JSON.stringify(event).slice(0, 200)}`, "error")
+                summary = "idle skipped, no session id"
+                continue
+              }
+              if (Date.now() - state.lastCompactAt < COMPACT_THROTTLE_MS) {
+                summary = `idle keep, compaction throttled, intake open ${state.intakeOpen}`
+                continue
+              }
+              if (state.compactRequested) {
+                summary = `idle keep, compaction already requested, intake open ${state.intakeOpen}`
+                continue
+              }
+              const info = await ctx.session.get({ sessionID })
+              const dir = String((info as any)?.directory || (info as any)?.location?.directory || "")
+              if (dir && !dir.includes("10-2026/lg-tv")) {
+                summary = "idle skipped, other project"
+                continue
+              }
+              const messages = await ctx.session.context({ sessionID })
+              const tokens = Math.round(JSON.stringify(messages).length / 4)
+              const threshold = Number(state.compactAtTokens || 120_000)
+              const worth = tokens > threshold || (state.taskFinished && tokens > 30_000)
+              summary = `idle ${worth ? "compacting" : "keep"}, intake open ${state.intakeOpen}`
+              log(`idle ${sessionID.slice(0, 8)} ~${tokens} tokens threshold ${threshold} taskFinished ${state.taskFinished} -> ${worth ? "compacting" : "keep"}`)
+              if (!worth) continue
+              state.compactRequested = true
+              persist()
+              await ctx.session.compact({ sessionID })
+              state.lastCompactAt = Date.now()
+              persist()
+            } catch (e) {
+              log(`idle handler error ${String(e)}`, "error")
+              summary = "idle handler error"
+            } finally {
+              finishRun(summary || "idle handled")
             }
-            if (Date.now() - state.lastCompactAt < COMPACT_THROTTLE_MS) continue
-            if (state.compactRequested) continue
-            const info = await ctx.session.get({ sessionID })
-            const dir = String((info as any)?.directory || (info as any)?.location?.directory || "")
-            if (dir && !dir.includes("10-2026/lg-tv")) continue
-            const messages = await ctx.session.context({ sessionID })
-            const tokens = Math.round(JSON.stringify(messages).length / 4)
-            const threshold = Number(state.compactAtTokens || 120_000)
-            const worth = tokens > threshold || (state.taskFinished && tokens > 30_000)
-            log(`idle ${sessionID.slice(0, 8)} ~${tokens} tokens threshold ${threshold} taskFinished ${state.taskFinished} -> ${worth ? "compacting" : "keep"}`)
-            if (!worth) continue
-            state.compactRequested = true
-            persist()
-            await ctx.session.compact({ sessionID })
-            state.lastCompactAt = Date.now()
-            persist()
           } catch (e) {
-            log(`idle handler error ${String(e)}`)
+            log(`idle iteration error ${String(e)}`, "error")
           }
         }
       } catch (e) {

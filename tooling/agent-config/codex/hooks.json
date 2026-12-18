@@ -11,6 +11,18 @@
           }
         ]
       }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -B -I \"/Users/indicium.tech/Desktop/Agents General/10-2026/lg-tv/tmp/stremio-webos25/tools/guards/unit_finish_gate.py\"",
+            "timeout": 10,
+            "statusMessage": "Checking that the delegated task is finished"
+          }
+        ]
+      }
     ]
   }
 }
