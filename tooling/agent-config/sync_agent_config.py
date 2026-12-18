@@ -12,9 +12,35 @@ Secrets never enter this folder: only the files listed in ``FILES`` are handled.
 from __future__ import annotations
 
 import argparse
+import os
 import shutil
 import sys
 from pathlib import Path
+
+_FALLBACK_PYTHON = "/opt/homebrew/bin/python3.15"
+_MIN_PYTHON = (3, 11)
+
+
+def _ensure_modern_python() -> None:
+    """Re-run this script under the Homebrew Python when this one is older than 3.11."""
+    if sys.version_info[:2] >= _MIN_PYTHON:
+        return
+    # The tool must never die with a feature traceback under the system 3.9 interpreter.
+    if not os.path.isfile(_FALLBACK_PYTHON):
+        print("needs Python 3.11 or newer", file=sys.stderr)
+        raise SystemExit(2)
+    # Carry the no-bytecode and isolation flags over, so the re-exec behaves the same.
+    flags = []
+    if sys.flags.dont_write_bytecode:
+        flags.append("-B")
+    if sys.flags.isolated:
+        flags.append("-I")
+    if sys.flags.ignore_environment:
+        flags.append("-E")
+    os.execv(_FALLBACK_PYTHON, [_FALLBACK_PYTHON, *flags, sys.argv[0], *sys.argv[1:]])
+
+
+_ensure_modern_python()
 
 HERE = Path(__file__).resolve().parent
 PROJECT = HERE.parents[2]
@@ -53,10 +79,15 @@ FILES: tuple[tuple[str, Path], ...] = (
         HOOKS_TOOLS / "emit_standing_context.py",
     ),
     (
+        "shared/standing-context/hook_log.py",
+        HOOKS_TOOLS / "hook_log.py",
+    ),
+    (
         "shared/standing-context/check_provider_parity.py",
         HOOKS_TOOLS / "check_provider_parity.py",
     ),
     ("shared/standing-context/PROVIDER_PARITY.md", HOOKS_TOOLS / "PROVIDER_PARITY.md"),
+    ("shared/standing-context/provider_subagent_tests.json", HOOKS_TOOLS / "provider_subagent_tests.json"),
     (
         "shared/hygiene/check_project_hygiene.py",
         HYGIENE_TOOLS / "check_project_hygiene.py",
@@ -68,6 +99,7 @@ FILES: tuple[tuple[str, Path], ...] = (
     ("shared/intake/intake_gate.py", TMP / "tools" / "intake" / "intake_gate.py"),
     ("shared/guards/subagent_cap.py", TMP / "tools" / "guards" / "subagent_cap.py"),
     ("shared/guards/delegate-models.json", TMP / "tools" / "guards" / "delegate-models.json"),
+    ("shared/guards/unit_finish_gate.py", TMP / "tools" / "guards" / "unit_finish_gate.py"),
     ("t3/settings.json", T3_HOME / "settings.json"),
     ("t3/client-settings.json", T3_HOME / "client-settings.json"),
     ("t3/desktop-settings.json", T3_HOME / "desktop-settings.json"),
@@ -76,6 +108,14 @@ FILES: tuple[tuple[str, Path], ...] = (
         "shared/hygiene/purge_unregistered_scratch.py",
         HYGIENE_TOOLS / "purge_unregistered_scratch.py",
     ),
+    ("shared/governance/check_repository_readability.py", TMP / "tools" / "agent-config" / "check_repository_readability.py"),
+    ("shared/naming/check_naming.py", TMP / "tools" / "naming" / "check_naming.py"),
+    ("shared/naming/naming_scan.py", TMP / "tools" / "naming" / "naming_scan.py"),
+    ("shared/hygiene/check_cleanup_receipts.py", HYGIENE_TOOLS / "check_cleanup_receipts.py"),
+    ("shared/hygiene/check_first_version_docs.py", HYGIENE_TOOLS / "check_first_version_docs.py"),
+    ("shared/limits/limits_snapshot.py", TMP / "tools" / "limits" / "limits_snapshot.py"),
+    ("shared/limits/README.md", TMP / "tools" / "limits" / "README.md"),
+    ("shared/limits/settings.json", TMP / "tools" / "limits" / "settings.json"),
 )
 
 

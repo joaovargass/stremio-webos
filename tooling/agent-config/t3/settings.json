@@ -175,7 +175,7 @@
   "githubStarPromptDismissed": true,
   "idleCompaction": "onReturn",
   "snoozeLimitedThreads": true,
-  "autoResumeLimitedThreads": true,
+  "autoResumeLimitedThreads": false,
   "disabledAgentMcpServers": [
     "plugin:engineering:datadog"
   ],

@@ -14,6 +14,7 @@ Decision cell values: ``edited`` (a listed file changed after the worksheet open
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import re
 import sys
@@ -52,8 +53,35 @@ STOP_WORDS = set(
     "whatever always entire whole full".split()
 )
 MIN_PROMPT = 40
-SKIP_PREFIXES = ("[T3 Code:", "Delegated task node:")
+SKIP_PREFIXES = (
+    "[T3 Code:",
+    "Delegated task node:",
+    "<task-notification>",
+    "[SYSTEM NOTIFICATION",
+    "<t3_code_orchestration_instructions>",
+)
 MAX_BLOCKS = 3
+
+HOOK_LOG_PATH = Path(__file__).resolve().parents[2] / "tools" / "agent-hooks" / "hook_log.py"
+HOOK_NAME = "intake-gate"
+
+
+def record(decision: str, reason: str, started: float, session: str = "", trigger: str = "") -> None:
+    """Write one hook invocation line like every other hook; a logging failure never changes the gate exit code."""
+    try:
+        spec = importlib.util.spec_from_file_location("hook_log", HOOK_LOG_PATH)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        module.log_invocation(
+            HOOK_NAME,
+            trigger,
+            decision,
+            reason,
+            duration_ms=round((time.monotonic() - started) * 1000),
+            session=session or None,
+        )
+    except Exception:
+        pass
 
 
 def load_corpus() -> dict[Path, list[str]]:
@@ -99,8 +127,8 @@ def scan(files: tuple[Path, ...], words: list[str], corpus: dict[Path, list[str]
     return hits, sample, names
 
 
-def open_worksheet(prompt: str) -> str:
-    """Write the worksheet for one prompt and return its path."""
+def open_worksheet(prompt: str, session: str = "") -> str:
+    """Write the worksheet for one prompt of one session and return its path."""
     corpus = load_corpus()
     words = keywords(prompt, corpus)
     rows = []
@@ -116,6 +144,7 @@ def open_worksheet(prompt: str) -> str:
     head = [
         f"# Intake worksheet {stamp}",
         f"opened: {time.time():.0f}",
+        f"session: {session}",
         "gate_blocks: 0",
         f"keywords: {', '.join(words)}",
         f"request: {' '.join(prompt.split())[:300]}",
@@ -184,12 +213,16 @@ def strip_citations(prompt: str) -> str:
     return " ".join(comments + quotes + [rest])
 
 
-def run_open(event: dict) -> dict:
+def run_open(event: dict, started: float) -> dict:
     """Handle the UserPromptSubmit event."""
     prompt = event.get("prompt", "")
+    session = str(event.get("session_id", ""))
     if len(prompt) < MIN_PROMPT or prompt.startswith(SKIP_PREFIXES):
+        record("skip", "prompt below intake threshold; no worksheet opened", started, session, "UserPromptSubmit")
         return {}
-    path = open_worksheet(strip_citations(prompt))
+    path = open_worksheet(strip_citations(prompt), session)
+    rows = len(parse_rows(Path(path)))
+    record("allow", f"intake worksheet opened with {rows} surface rows ({Path(path).name})", started, session, "UserPromptSubmit")
     text = (
         f"INTAKE WORKSHEET opened: {path}. Every related surface listed there must be decided in "
         "this turn: edit it (decision `edited`) or write `none: <reason>`; a Stop gate blocks the "
@@ -199,31 +232,51 @@ def run_open(event: dict) -> dict:
     return {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": text}}
 
 
-def run_stop(_: dict) -> dict:
-    """Handle the Stop event: block while a worksheet is open, a few times at most."""
+def worksheet_session(path: Path) -> str:
+    """Return the session id that opened the worksheet, or an empty string."""
+    for line in path.read_text(encoding="utf-8").splitlines()[:6]:
+        if line.startswith("session: "):
+            return line[len("session: "):].strip()
+    return ""
+
+
+def run_stop(event: dict, started: float) -> dict:
+    """Handle the Stop event: block the session that owns an open worksheet, a few times at most."""
+    session = str(event.get("session_id", ""))
     if not WORKSHEETS.is_dir():
+        record("skip", "no intake worksheets folder; nothing to check", started, session, "Stop")
         return {}
     for path in sorted(WORKSHEETS.glob("*_intake-worksheet.md"), reverse=True)[:3]:
         found = problems(path)
         if not found:
             continue
+        # A delegated unit runs in its own session and is never held by the orchestrator worksheet.
+        owner = worksheet_session(path)
+        if owner and session and owner != session:
+            continue
         if bump_blocks(path) > MAX_BLOCKS:
             with path.open("a", encoding="utf-8") as handle:
                 handle.write("\nGATE BYPASSED after repeated blocks; rows left open.\n")
+            record("skip", f"worksheet {path.name} bypassed after {MAX_BLOCKS} blocks; rows left open", started, session, "Stop")
             continue
-        reason = f"Intake worksheet {path} is not closed: " + "; ".join(found[:8])
+        reason = f"Intake worksheet {path} is not closed ({len(found)} open rows): " + "; ".join(found[:8])
+        record("deny", reason, started, session, "Stop")
         return {"decision": "block", "reason": reason}
+    newest = sorted(WORKSHEETS.glob("*_intake-worksheet.md"), reverse=True)[:3]
+    total = sum(len(parse_rows(item)) for item in newest)
+    record("allow", f"no open intake rows across the {len(newest)} newest worksheets ({total} rows checked)", started, session, "Stop")
     return {}
 
 
 def main() -> int:
     """Read the hook event from stdin and print the JSON answer."""
+    started = time.monotonic()
     mode = sys.argv[1] if len(sys.argv) > 1 else ""
     try:
         event = json.load(sys.stdin)
     except json.JSONDecodeError:
         return 0
-    answer = run_open(event) if mode == "open" else run_stop(event) if mode == "stop" else {}
+    answer = run_open(event, started) if mode == "open" else run_stop(event, started) if mode == "stop" else {}
     if answer:
         sys.stdout.write(json.dumps(answer))
     return 0
