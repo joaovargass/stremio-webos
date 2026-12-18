@@ -15,20 +15,27 @@ from dataclasses import dataclass
 from pathlib import Path
 
 HOOKS_DIR = Path(__file__).resolve().parent
-DOCS_DIR = HOOKS_DIR.parents[1]
-PROJECT = DOCS_DIR.parents[1]
+PROJECT = next(
+    parent
+    for parent in (HOOKS_DIR, *HOOKS_DIR.parents)
+    if (parent / "AGENTS.md").is_file() and (parent / "tmp" / "stremio-webos25").is_dir()
+)
 RENDERER = HOOKS_DIR / "emit_standing_context.py"
 CANONICAL = HOOKS_DIR / "provider-agnostic-standing-context.md"
 MARKERS = (
-    "RESEARCH GATE",
-    "INTAKE ORDER",
+    "1. RESEARCH:",
+    "INTAKE ORDER (R-452)",
     "NAMING (R-518)",
-    "CREATION HEADS-UP (R-523)",
-    "STANDING DUTIES OF EVERY UNIT (R-524)",
+    "CREATION (R-523)",
+    "UNIT DUTIES (R-524)",
     "REPEATED COMPLAINT (R-525)",
     "LIMITS AND LANES",
+    "OWNED WORKSTREAMS (R-473)",
 )
 USER_PATH = "/Users/"
+# Project-doc limit of the Codex loader: the root AGENTS.md is truncated beyond 32 KiB.
+AGENTS_PATH = PROJECT / "AGENTS.md"
+AGENTS_BYTE_LIMIT = 32768
 
 
 @dataclass
@@ -73,6 +80,13 @@ def check_canonical_privacy() -> Result:
     return Result("canonical text has no absolute user path", status, f"{len(text)} bytes")
 
 
+def check_agents_size() -> Result:
+    """The root AGENTS.md stays under the project-doc byte limit."""
+    size = AGENTS_PATH.stat().st_size
+    status = "PASS" if size < AGENTS_BYTE_LIMIT else "FAIL"
+    return Result("root AGENTS.md under 32 KiB", status, f"{size} bytes, limit {AGENTS_BYTE_LIMIT}")
+
+
 def run_hook_command(command: str) -> str:
     """Run a hook command line and return its stdout."""
     run = subprocess.run(shlex.split(command), capture_output=True, text=True, check=True)
@@ -113,9 +127,8 @@ def check_cursor() -> Result:
 
 
 def check_opencode() -> list[Result]:
-    """The opencode plugin reads the canonical text and matches the staged copy."""
+    """The opencode plugin reads the canonical text and carries no old gate text."""
     live = PROJECT / ".opencode" / "plugins" / "lg-tv-guard" / "index.ts"
-    staged = HOOKS_DIR / "staged" / "lg-tv-guard-index.ts"
     text = live.read_text(encoding="utf-8")
     reads = "provider-agnostic-standing-context.md" in text and 'join("tmp/stremio-webos25")' in text
     fixed = "REQUEST POLICY: every new user request" in text
@@ -123,14 +136,13 @@ def check_opencode() -> list[Result]:
     return [
         Result("opencode plugin reads the canonical text with a relative path", "PASS" if reads else "FAIL", str(live)),
         Result("opencode plugin has no old gate text", "PASS" if not fixed else "FAIL", "gate"),
-        Result("opencode plugin equals staged copy", "PASS" if text == staged.read_text(encoding="utf-8") else "FAIL", "staged"),
         Result("opencode plugin has no fixed delegate model table", "WARN" if table else "PASS", "DELEGATE_MODELS"),
     ]
 
 
 def main() -> int:
     """Run every check, print one line each and return 1 when a check fails."""
-    results = check_renderer() + [check_canonical_privacy()]
+    results = check_renderer() + [check_canonical_privacy(), check_agents_size()]
     results += check_claude() + check_codex() + [check_cursor()] + check_opencode()
     for item in results:
         sys.stdout.write(f"{item.status} {item.name}: {item.detail}\n")

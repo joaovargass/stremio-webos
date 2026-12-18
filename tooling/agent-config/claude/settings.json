@@ -37,6 +37,10 @@
           {
             "type": "command",
             "command": "python3 -B -I \"$CLAUDE_PROJECT_DIR/tmp/stremio-webos25/tools/intake/intake_gate.py\" stop"
+          },
+          {
+            "type": "command",
+            "command": "python3 -B -I \"$CLAUDE_PROJECT_DIR/tmp/stremio-webos25/tools/guards/unit_finish_gate.py\""
           }
         ]
       }
