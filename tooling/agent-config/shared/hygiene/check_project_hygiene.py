@@ -74,9 +74,10 @@ def loose_items() -> list[str]:
 def main_drift() -> list[str]:
     """Report commits of the current branch that main does not have, and unpushed ones."""
     out = []
-    behind = _git("rev-list", "--count", "main..HEAD")
-    if behind and behind != "0":
-        out.append(f"main is {behind} commits behind the current branch (must stay in sync)")
+    # Squash merges rewrite history, so main is compared by content, not by commit count
+    differing = [name for name in _git("diff", "--name-only", "main", "HEAD").splitlines() if name]
+    if differing:
+        out.append(f"main differs from the current branch in {len(differing)} files (must stay in sync)")
     ahead = _git("rev-list", "--count", "@{u}..HEAD")
     if ahead and ahead != "0":
         out.append(f"{ahead} local commits are not on the remote")
@@ -170,6 +171,17 @@ def config_drift() -> list[str]:
     return [line for line in done.stdout.splitlines() if line.startswith("DRIFT")]
 
 
+def first_version_documents() -> list[str]:
+    """Run the first-version document checker and return its hit lines."""
+    script = Path(__file__).resolve().parent / "check_first_version_docs.py"
+    done = subprocess.run(
+        [sys.executable, "-B", "-I", str(script)], capture_output=True, text=True, check=False
+    )
+    # Hit lines carry the rule name after the file and line; the count line is not a hit
+    rules = (" history-wording: ", " dead-path: ", " retired-number: ")
+    return [line for line in done.stdout.splitlines() if any(rule in line for rule in rules)]
+
+
 def main() -> int:
     """Print every warning grouped by check and return 0."""
     checks = (
@@ -181,6 +193,7 @@ def main() -> int:
         ("files not in the path registry", path_registry),
         ("agent configuration drift", config_drift),
         ("instruction file block", instruction_block_drift),
+        ("first-version document hits", first_version_documents),
     )
     total = 0
     for title, check in checks:

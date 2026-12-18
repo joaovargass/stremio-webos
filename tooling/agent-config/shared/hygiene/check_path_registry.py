@@ -22,6 +22,8 @@ REGISTRY = PROJECT / "tmp" / "stremio-webos25" / "harness" / "registry" / "path-
 SKIP_PARTS = {".git", "node_modules"}
 LIFECYCLES = {"permanent", "transient", "consolidate", "replace", "delete"}
 COLUMNS = ("pattern", "kind", "purpose", "owner", "lifecycle", "detail")
+# Kinds whose files exist only between a request and its closure, so the class row may match nothing
+RECURRING_KINDS = frozenset({"worksheet"})
 
 
 def to_regex(pattern: str) -> re.Pattern[str]:
@@ -73,7 +75,12 @@ def evaluate(rows: list[dict[str, str]], files: list[str]) -> tuple[list[str], l
             unregistered.append(rel)
         else:
             used.add(match["pattern"])
-    dead = [row["pattern"] for row in rows if row["pattern"] not in used]
+    # A class row of recurring short-lived files is alive while its folder can receive new files
+    dead = [
+        row["pattern"]
+        for row in rows
+        if row["pattern"] not in used and row["kind"] not in RECURRING_KINDS
+    ]
     invalid = [
         row["pattern"]
         for row in rows

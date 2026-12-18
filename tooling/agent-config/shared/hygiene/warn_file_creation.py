@@ -15,7 +15,8 @@ PROJECT = Path(__file__).resolve().parents[4]
 ROOT_ALLOWED = {".claude", ".codex", ".cursor", ".opencode", "AGENTS.md", "stremio-webos", "tmp", "wt"}
 REMINDER = (
     "Creation heads-up: record what, where, when, how and why in the creation register "
-    "(tmp/stremio-webos25/harness/creation-register.md); scratch work belongs in the session "
+    "(tmp/stremio-webos25/harness/creation-register.md), or with "
+    "tmp/stremio-webos25/tools/hygiene/register_path.py; scratch work belongs in the session "
     "scratchpad; edit an existing script instead of adding a variant; a folder must hold a file, "
     "never stay empty; delete what you no longer use."
 )
