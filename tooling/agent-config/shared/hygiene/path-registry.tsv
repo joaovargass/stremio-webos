@@ -63,6 +63,7 @@ tmp/stremio-webos25/harness/consolidation/MASTER/NAMING_STANDARD.md	documentatio
 tmp/stremio-webos25/harness/consolidation/MASTER/records/version-agent_X-047.md	evidence	Agent configuration version inventory for X-047	orchestrator	permanent	Paths and verification findings only
 tmp/stremio-webos25/harness/consolidation/MASTER/records/probe-agent_X-044.md	record	Sanitized account-window probe and dispatch evidence for Probe agent account windows before dispatch (X-044)	Probe agent account windows before dispatch (X-044)	permanent	
 tmp/stremio-webos25/harness/consolidation/MASTER/records/keep-mac_X-045.md	documentation	Bounded Mac background job rule and acceptance evidence	X-045	permanent	
+tmp/stremio-webos25/harness/consolidation/MASTER/linux-health-probe/server-boundary.md	design record	Boot and recovery boundary of the Linux home server: boot chain, power, data, network roles, watchdog boundary, closure items and deferred TV checks	IPT-016 worker	permanent	
 tmp/stremio-webos25/harness/consolidation/MASTER/**	plan	The live plan	assembler	permanent	changed only through the assembler
 tmp/stremio-webos25/harness/consolidation/coverage-plan/assembler/p3-work/P4/agent-configuration-documents-repair_r521/**	work folder (unit)	Agent-configuration repair unit: staged documents, owner-item list, evidence TSV, triage report and helper scripts (until the orchestrator applies the staged files, then Trash)	agent-configuration repair unit (R-521)	transient	staged/ mirrors live paths; cp commands listed in REPORT.md
 tmp/stremio-webos25/harness/consolidation/coverage-plan/assembler/p3-work/P4/plan-coverage-for-owner-requests-of-2026-12-17_r523/review_ledger_rows.py	script (python)	Ledger evidence validator and writer for the owner chat ledger (worklist, match, status, save) (R-523) (Trash after the ledger unit consumes the evidence)	orchestrator	transient	R-523 unit; run with python3 -B -I
@@ -447,6 +448,11 @@ tmp/stremio-webos25/harness/runs/install-safe_CFGP-002/evidence.sha256	checksum	
 tmp/stremio-webos25/harness/runs/add-mandatory_CFGP-027/evidence.log	evidence	Record mandatory staged secret scan fixture results	orchestrator	permanent	
 tmp/stremio-webos25/harness/runs/add-mandatory_CFGP-027/evidence.sha256	checksum	SHA-256 digest of mandatory staged secret scan evidence	orchestrator	permanent	
 tmp/stremio-webos25/harness/implementation/notes-CFGP-027.md	notes	Implementation notes for mandatory staged secret scan	orchestrator	transient	
+tmp/stremio-webos25/harness/implementation/notes-NFT-CLEAN-01.md	notes	Netflix cleanup inventory handoff notes	orchestrator	transient	
+tmp/stremio-webos25/harness/implementation/notes-CFGP-003.md	document	Implementation notes for the agent configuration review checker	unit	permanent	
+tmp/stremio-webos25/harness/runs/add-agent-config_CFGP-003/evidence.log	evidence	Acceptance command evidence for the agent configuration review checker	unit	permanent	
+tmp/stremio-webos25/harness/runs/add-agent-config_CFGP-003/evidence.log.sha256	evidence	Checksum for checker acceptance command evidence	unit	permanent	
+tmp/stremio-webos25/harness/implementation/notes-IPT-016.md	note	Worker notes for IPT-016 server boundary: task record summary, sources read, checks and handoff	IPT-016 worker	transient	
 tmp/stremio-webos25/harness/**	harness data	Gate, TV batch, tests and run data (first match wins: earlier specific rows keep their own lifecycle)	orchestrator	transient	classified at the reorganization: used by the final plan or deleted
 tmp/stremio-webos25/shots/**	evidence	Screenshots of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
 tmp/stremio-webos25/videos/**	evidence	Videos of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
