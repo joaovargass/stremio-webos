@@ -114,6 +114,10 @@ FILES: tuple[tuple[str, Path], ...] = (
     ("shared/hygiene/check_cleanup_receipts.py", HYGIENE_TOOLS / "check_cleanup_receipts.py"),
     ("shared/hygiene/check_first_version_docs.py", HYGIENE_TOOLS / "check_first_version_docs.py"),
     ("shared/limits/limits_snapshot.py", TMP / "tools" / "limits" / "limits_snapshot.py"),
+    ("shared/limits/limits_providers.py", TMP / "tools" / "limits" / "limits_providers.py"),
+    ("shared/limits/limits_probes.py", TMP / "tools" / "limits" / "limits_probes.py"),
+    ("shared/limits/limits_render.py", TMP / "tools" / "limits" / "limits_render.py"),
+    ("shared/limits/limits_selftest.py", TMP / "tools" / "limits" / "limits_selftest.py"),
     ("shared/limits/README.md", TMP / "tools" / "limits" / "README.md"),
     ("shared/limits/settings.json", TMP / "tools" / "limits" / "settings.json"),
 )

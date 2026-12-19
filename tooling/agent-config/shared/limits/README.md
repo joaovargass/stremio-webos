@@ -1,5 +1,7 @@
 # Limits snapshot reader
 
+The CLI stays in `limits_snapshot.py`; provider readers live in `limits_providers.py`, probe ledger handling in `limits_probes.py`, snapshot and Markdown rendering in `limits_render.py`, and parser selftests in `limits_selftest.py`.
+
 Run one mode per call: `python3 -B limits_snapshot.py --json`, `--md` (prints the top table), or `--line` (hook summary). All three are read-only apart from the paid-provider reads they perform. `--write` refreshes the configured snapshot (`harness/limits/SNAPSHOT.md`), including its top table, Free lanes table and Probe results table.
 
 ## Modes and flags

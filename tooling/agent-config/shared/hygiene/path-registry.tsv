@@ -397,6 +397,7 @@ tmp/stremio-webos25/harness/implementation/notes-MT-001.md	notes	MT-001 implemen
 tmp/stremio-webos25/harness/implementation/notes-NFT-IMPROVE-01.md	note	Research notes for NFT-IMPROVE-01 (audit-method improvements): source ledger, findings, status	research sub-agent (NFT-IMPROVE-01)	transient	
 tmp/stremio-webos25/harness/implementation/notes-DST-009.md	note	Worker continuation notes for the motion and audio reference research (DST-009)	DST-009 worker	transient	
 tmp/stremio-webos25/harness/implementation/notes-X-047.md	notes	Implementation notes for X-047	orchestrator	transient	
+tmp/stremio-webos25/harness/implementation/notes-limits-small-split.md	handoff notes	Implementation notes for limits reader small-function refactor	X-039 worker	transient	
 tmp/stremio-webos25/harness/**	harness data	Gate, TV batch, tests and run data (first match wins: earlier specific rows keep their own lifecycle)	orchestrator	transient	classified at the reorganization: used by the final plan or deleted
 tmp/stremio-webos25/shots/**	evidence	Screenshots of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
 tmp/stremio-webos25/videos/**	evidence	Videos of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
