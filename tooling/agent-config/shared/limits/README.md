@@ -23,7 +23,7 @@ Run one mode per call: `python3 -B limits_snapshot.py --json`, `--md` (prints th
 
 ## GLM quota and route
 
-- Endpoint: `https://api.z.ai/api/monitor/usage/quota/limit`. It sends `Authorization: Bearer …` first and retries with the bare key only after HTTP 401 or 403. TLS verification is on and the timeout is 12 seconds.
+- Endpoint: `https://api.z.ai/api/monitor/usage/quota/limit`. It sends one request with `Authorization: Bearer …`. TLS verification is on and the timeout is 10 seconds, the task acceptance maximum.
 - Each entry in `data.limits` is one row. Its label comes from `type`, `unit` and `number`. Percent used comes from `percentage`. The reset comes from `nextResetTime` (epoch milliseconds) and is shown in local time. A missing field shows `n/a`.
 - `unrecognized response keys` appears only when the response has no entries. It lists the top-level key names, never values.
 - Observed on 2026-12-16 (one real call, HTTP 200): top-level keys `code`, `data`, `msg`, `success`; `data` holds `level` and `limits`; each entry holds `type`, `unit`, `number`, `usage`, `currentValue`, `remaining`, `percentage` and `nextResetTime`.

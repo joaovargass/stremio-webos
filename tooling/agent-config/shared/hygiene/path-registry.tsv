@@ -8,6 +8,7 @@ AGENTS.md	instruction file	Project rules and generated standing-context block	or
 .opencode/bin/**	agent configuration	opencode helper	orchestrator	permanent	versioned copy in stremio-webos/tooling/agent-config
 .opencode/opencode.json	agent configuration	opencode settings	orchestrator	permanent	reviewed by the owner on 2026-12-17: compaction settings only, no secret; versioned copy in stremio-webos/tooling/agent-config
 .opencode/state/**	runtime state	Guard state, logs and owner action list	orchestrator	transient	rotated; logs deleted when older than the audit window
+stremio-webos/docs/standards/**	documentation	Extensible standards registry for project configuration catalogs (X-035)	X-035 worker	permanent	
 stremio-webos/**	product	Product repository tracked by git	product tasks	permanent	history in git
 tmp/stremio-webos25/REQUESTS.md	plan document	Owner requests by topic	orchestrator	permanent	rewritten as one final version
 tmp/stremio-webos25/REQUESTS_INBOX.md	raw input	Raw owner messages	orchestrator	consolidate	folded into REQUESTS.md topics, then deleted
@@ -42,7 +43,10 @@ tmp/stremio-webos25/tools/hygiene/aggregate_read_receipts.py	script	Aggregate va
 tmp/stremio-webos25/tools/hygiene/append_read_receipt.py	script	Appends one validated full-read chunk receipt built from the chunk plan and the file on disk	unit	permanent	
 tmp/stremio-webos25/tools/plan-assembler/apply_fix_shards.py	tool	Applies fix shards to plan files	consolidation	permanent	
 tmp/stremio-webos25/tools/hygiene/refresh_read_plan.py	script	Plans the delta re-read of changed files and carries verified receipts of unchanged lines	consolidation	permanent	
+tmp/stremio-webos25/tools/plan-assembler/check_delegation_titles.py	tool	Pre-launch title naming verifier for task X-050	tooling owner	permanent	
+tmp/stremio-webos25/tools/standards/check_standards_registry.py	checker	Validate standards registry structure and linked docs (X-035)	X-035 worker	permanent	
 tmp/stremio-webos25/tools/**	tool	Scripts, checkers and tests of the project	orchestrator	permanent	one folder per subject, each with a README line in the tools index
+tmp/stremio-webos25/harness/consolidation/MASTER/NAMING_STANDARD.md	documentation	Canonical naming standard for task X-050	tooling owner	permanent	
 tmp/stremio-webos25/harness/consolidation/MASTER/**	plan	The live plan	assembler	permanent	changed only through the assembler
 tmp/stremio-webos25/harness/consolidation/coverage-plan/assembler/p3-work/P4/agent-configuration-documents-repair_r521/**	work folder (unit)	Agent-configuration repair unit: staged documents, owner-item list, evidence TSV, triage report and helper scripts (until the orchestrator applies the staged files, then Trash)	agent-configuration repair unit (R-521)	transient	staged/ mirrors live paths; cp commands listed in REPORT.md
 tmp/stremio-webos25/harness/consolidation/coverage-plan/assembler/p3-work/P4/plan-coverage-for-owner-requests-of-2026-12-17_r523/review_ledger_rows.py	script (python)	Ledger evidence validator and writer for the owner chat ledger (worklist, match, status, save) (R-523) (Trash after the ledger unit consumes the evidence)	orchestrator	transient	R-523 unit; run with python3 -B -I
@@ -146,6 +150,19 @@ tmp/stremio-webos25/harness/consolidation/validation/rerun-2026-12-17/F10_open-i
 tmp/stremio-webos25/harness/consolidation/validation/rerun-2026-12-17/R10_requirements-narrow.md	report	Round 10 narrow re-audit of REQUESTS.md request citations in the requirement and register tables: alias-aware pointer placement, table shape and before/after diff, 37-pointer eye sample, checker results	unit	consolidate	
 tmp/stremio-webos25/harness/consolidation/validation/rerun-2026-12-17/F10_requirement-cites.md	report	Record final requirement citation repairs and check results	orchestrator	consolidate	
 tmp/stremio-webos25/harness/consolidation/validation/rerun-2026-12-17/R11_requirements.md	report	Round 11 independent re-audit of REQUESTS.md citations in REQUIREMENTS.tsv and R_NUMBER_REGISTER.tsv, with per-step evidence, findings and counts	unit	consolidate	
+tmp/stremio-webos25/harness/consolidation/iphone-home-server/runs/review-consolidation_IPT-001/review.md	evidence	Host-only batch authorization review (IPT-001)	orchestrator	permanent	
+tmp/stremio-webos25/harness/consolidation/multi-target/evidence/research-persistent_MT-010/boot-chain-research.md	evidence	MT-010 boot-chain research: go/no-go record, signature boundaries, data writes, failure modes, recorded failures, sources read	research sub-agent (MT-010)	permanent	
+tmp/stremio-webos25/harness/consolidation/multi-target/evidence/measure-native_MT-002/native-core-spike.md	evidence	Host-only evidence record for native stremio-core SSE and POST spike (MT-002)	MT-002 implementation unit	permanent	
+tmp/stremio-webos25/harness/consolidation/iphone-home-server/runs/prepare-controller_IPT-005/controller-contract.md	evidence	IPT-005 documentary controller contract	orchestrator	permanent	
+tmp/stremio-webos25/harness/consolidation/multi-target/evidence/measure-native_MT-002/fixture/fixture-server.mjs	script	Loopback-only authenticated SSE and POST fixture server (MT-002)	MT-002 implementation unit	permanent	
+tmp/stremio-webos25/harness/consolidation/multi-target/evidence/measure-native_MT-002/fixture/measure-run.mjs	script	Two-client fixture acceptance and resource measurement runner (MT-002)	MT-002 implementation unit	permanent	
+tmp/stremio-webos25/harness/consolidation/multi-target/evidence/measure-minimal_MT-003/aggregator-spike.md	evidence	Minimal addon protocol aggregator measurement (MT-003)	unit	permanent	
+tmp/stremio-webos25/harness/consolidation/multi-target/evidence/measure-minimal_MT-003/fixture/fixture-server.mjs	evidence	Minimal addon protocol aggregator measurement (MT-003)	unit	permanent	
+tmp/stremio-webos25/harness/consolidation/multi-target/evidence/measure-minimal_MT-003/fixture/measure-run.mjs	evidence	Minimal addon protocol aggregator measurement (MT-003)	unit	permanent	
+tmp/stremio-webos25/harness/consolidation/multi-target/evidence/measure-client_MT-001/wasm-spike.md	evidence	MT-001 WebAssembly artifact measurement evidence	unit	permanent	
+tmp/stremio-webos25/harness/consolidation/multi-target/evidence/measure-client_MT-001/fixture/fixture-server.mjs	fixture	Loopback-only MT-001 local fixture server	unit	permanent	
+tmp/stremio-webos25/harness/consolidation/multi-target/evidence/measure-client_MT-001/fixture/measure-run.mjs	fixture	MT-001 local fixture check	unit	permanent	
+tmp/stremio-webos25/harness/consolidation/multi-target/evidence/research-host_MT-011/ios-handoff-research.md	evidence	MT-011 research: host-free Linux handoff from booted iOS on A11 - iOS version comparison, handoff lanes, go/no-go, sources	research sub-agent (MT-011)	permanent	
 tmp/stremio-webos25/harness/consolidation/**	plan work	Plan consolidation inputs and handoffs	orchestrator	consolidate	folded into the plan, then deleted
 tmp/stremio-webos25/harness/complaints/**	register	Complaint register	orchestrator	permanent	reviewed at every audit tick
 tmp/stremio-webos25/harness/creation-register.md	register	Creation register of agent-made items	orchestrator	permanent	reviewed at every audit tick
@@ -155,6 +172,13 @@ tmp/stremio-webos25/harness/limits/**	snapshot	Limits snapshot and probe data	or
 tmp/stremio-webos25/harness/audits/organization/**	audit receipt	Cleanup receipts ledger of the standing completion gate: eight areas, checklist verdict rows, scan command and counts (R-519, R-522, R-430, R-521)	orchestrator	permanent	cleanup-receipts.tsv created by repair round 6 agent configuration part A
 tmp/stremio-webos25/harness/audits/**	audit	Audit reports	orchestrator	consolidate	findings folded into the plan, reports deleted
 tmp/stremio-webos25/evidence/archive/**	evidence	Archived evidence	orchestrator	consolidate	kept only when a task of the final plan cites it, the rest deleted
+tmp/stremio-webos25/evidence/limit-check-readings_RQ-F17-110/limit-check-readings.log	evidence	Record limit-reader acceptance check output (X-035)	X-035 worker	permanent	
+tmp/stremio-webos25/evidence/path-selection-report_RQ-GAP-08/path-selection-report.json	evidence	Record path-selection requirement evidence (X-035)	X-035 worker	permanent	
+tmp/stremio-webos25/evidence/owner-decision-register_RQ-GAP-09/owner-decision-register.md	evidence	Record unresolved owner decision interpretations (X-035)	X-035 worker	permanent	
+tmp/stremio-webos25/evidence/doctor-and-allowlist-report_RQ-GAP-01/doctor-and-allowlist-report.txt	evidence	Doctor and allowlist check output	orchestrator	permanent	
+tmp/stremio-webos25/evidence/manifest-and-hold-check_RQ-GAP-05/manifest-and-hold-check.txt	evidence	Agent configuration sync and parity check output	orchestrator	permanent	
+tmp/stremio-webos25/evidence/hold-reasons_RQ-F17-89/hold-reasons.md	evidence	Documented hold reasons for tracked tasks	orchestrator	permanent	
+tmp/stremio-webos25/evidence/owner-item-check_RQ-F17-168/owner-item-check.txt	evidence	Owner decision and follow-up check	orchestrator	permanent	
 tmp/stremio-webos25/evidence/**	evidence	Proof of past runs	task owner	transient	classified at the reorganization: cited proof moves to evidence by task, the rest deleted
 tmp/stremio-webos25/harness/full-read-verification/chunk-plan.tsv	generated plan	Exhaustive-read chunk assignment	unit	consolidate	
 tmp/stremio-webos25/harness/full-read-verification/receipts/U01.tsv	evidence	Full-read verification receipts for U01	unit	consolidate	
@@ -358,6 +382,16 @@ tmp/stremio-webos25/harness/full-read-verification/findings/fix-shards-5/SHARD_G
 tmp/stremio-webos25/harness/full-read-verification/findings/fix-shards-5/notes-G1.md	report	G1 unit notes for R13 fix shards	unit G1	consolidate	
 tmp/stremio-webos25/harness/full-read-verification/findings/fix-shards-5/*	report	Fifth-round fix shards from independent re-read findings	unit G3	consolidate	
 tmp/stremio-webos25/harness/full-read-verification/**	data	Full read verification of the completion gate: read manifest and read log (R-519) (first match wins: earlier specific rows keep their own lifecycle)	unit	transient	manifest regenerated after scope changes; log filled by independent readers until the final gate
+tmp/stremio-webos25/harness/implementation/notes-X-035.md	note	Implementation notes for maintain product and agent configuration catalogs (X-035)	X-035 worker	transient	
+tmp/stremio-webos25/harness/implementation/notes-IPT-001.md	note	Worker continuation notes for host-only batch review	orchestrator	transient	
+tmp/stremio-webos25/harness/implementation/notes-MT-011.md	note	Research notes for MT-011 (host-free Linux handoff from booted iOS): sources read, findings, status	research sub-agent (MT-011)	transient	
+tmp/stremio-webos25/harness/implementation/notes-MT-010.md	note	Research notes for MT-010 (persistent payload in the A11 boot chain): source ledger, findings, status	research sub-agent (MT-010)	transient	
+tmp/stremio-webos25/harness/implementation/notes-IPT-005.md	scratch	IPT-005 implementation handoff notes	orchestrator	transient	
+tmp/stremio-webos25/harness/implementation/notes-MT-002.md	notes	Implementation notes for the native core spike (MT-002)	MT-002 implementation unit	transient	
+tmp/stremio-webos25/harness/implementation/notes-MT-003.md	evidence	Minimal addon protocol aggregator measurement (MT-003)	unit	permanent	
+tmp/stremio-webos25/harness/implementation/notes-X-039.md	notes	Implementation notes for safe provider limit readers	implementation	transient	
+tmp/stremio-webos25/harness/implementation/notes-IPT-006.md	note	Research notes for IPT-006 autonomous boot paths: source ledger, lane findings, status	research sub-agent (IPT-006)	transient	
+tmp/stremio-webos25/harness/implementation/notes-MT-001.md	notes	MT-001 implementation handoff notes	unit	transient	
 tmp/stremio-webos25/harness/**	harness data	Gate, TV batch, tests and run data (first match wins: earlier specific rows keep their own lifecycle)	orchestrator	transient	classified at the reorganization: used by the final plan or deleted
 tmp/stremio-webos25/shots/**	evidence	Screenshots of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
 tmp/stremio-webos25/videos/**	evidence	Videos of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted

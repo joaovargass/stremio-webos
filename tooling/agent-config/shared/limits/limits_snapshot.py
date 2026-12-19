@@ -42,7 +42,8 @@ def _ensure_modern_python() -> None:
 _ensure_modern_python()
 
 HERE = Path(__file__).resolve().parent
-GLM_TIMEOUT_SECONDS = 12
+# The task acceptance caps outbound provider calls at 10 seconds.
+GLM_TIMEOUT_SECONDS = 10
 GLM_KEYCHAIN_TIMEOUT_SECONDS = 4
 GLM_KEYCHAIN_SERVICE = "lg-tv-zai-api-key"
 GLM_QUOTA_URL = "https://api.z.ai/api/monitor/usage/quota/limit"
@@ -511,59 +512,31 @@ def glm_usage() -> dict:
 
 def _glm_request(secret: str, quota_url: str) -> dict:
     """Fetch and normalize GLM quota data without exposing the key."""
-    for auth_form in ("Bearer", "bare"):
-        request = urllib.request.Request(
-            quota_url,
-            headers={
-                "Authorization": f"Bearer {secret}" if auth_form == "Bearer" else secret,
-                "Accept": "application/json",
-            },
-        )
-        try:
-            with urllib.request.urlopen(request, timeout=GLM_TIMEOUT_SECONDS) as response:
-                if response.status != 200:
-                    return {
-                        "available": False,
-                        "reason": f"http status {response.status}",
-                        "windows": {},
-                    }
-                body = response.read(1_000_000).decode("utf-8")
-            parsed = json.loads(body)
-            windows: dict[str, dict] = {}
-            for label, item in _glm_items(parsed):
-                # A repeated label keeps every entry by numbering the later ones.
-                key = label if label not in windows else f"{label} #{len(windows) + 1}"
-                windows[key] = {
-                    "used_percent": _glm_percent(item),
-                    "resets_at": _glm_reset(item),
-                }
-            if not windows:
-                keys = sorted(parsed.keys()) if isinstance(parsed, dict) else []
-                return {
-                    "available": False,
-                    "reason": "unrecognized response keys: " + ", ".join(keys),
-                    "windows": {},
-                    "auth_form": auth_form,
-                }
-            return {
-                "available": True,
-                "windows": windows,
-                "auth_form": auth_form,
-                "reason": "",
-            }
-        except urllib.error.HTTPError as exc:
-            if exc.code in (401, 403) and auth_form == "Bearer":
-                continue
-            return {
-                "available": False,
-                "reason": f"http status {exc.code}",
-                "windows": {},
-            }
-        except (urllib.error.URLError, TimeoutError, OSError):
-            return {"available": False, "reason": "network failure", "windows": {}}
-        except (ValueError, UnicodeError, TypeError):
-            return {"available": False, "reason": "parse error", "windows": {}}
-    return {"available": False, "reason": "http status 401 or 403", "windows": {}}
+    request = urllib.request.Request(
+        quota_url,
+        headers={"Authorization": f"Bearer {secret}", "Accept": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=GLM_TIMEOUT_SECONDS) as response:
+            if response.status != 200:
+                return {"available": False, "reason": f"http status {response.status}", "windows": {}}
+            body = response.read(1_000_000).decode("utf-8")
+        parsed = json.loads(body)
+        windows: dict[str, dict] = {}
+        for label, item in _glm_items(parsed):
+            key = label if label not in windows else f"{label} #{len(windows) + 1}"
+            windows[key] = {"used_percent": _glm_percent(item), "resets_at": _glm_reset(item)}
+        if not windows:
+            keys = sorted(parsed.keys()) if isinstance(parsed, dict) else []
+            return {"available": False, "reason": "unrecognized response keys: " + ", ".join(keys), "windows": {}}
+        return {"available": True, "windows": windows, "auth_form": "Bearer", "reason": ""}
+    except urllib.error.HTTPError as exc:
+        return {"available": False, "reason": f"http status {exc.code}", "windows": {}}
+    except (urllib.error.URLError, TimeoutError, OSError):
+        return {"available": False, "reason": "network failure", "windows": {}}
+    except (ValueError, UnicodeError, TypeError):
+        return {"available": False, "reason": "parse error", "windows": {}}
+    # Unreachable: every pass returns or raises, and the 401/403 case continues only once.
 
 
 def sum_numeric(value: object) -> int:
@@ -693,13 +666,67 @@ def window_text(window: dict | None) -> tuple[str, str, str]:
         return "?", "?", "no usable entry"
     minutes = window.get("window_minutes")
     length = (
+        "?"
+        if not isinstance(minutes, int) or isinstance(minutes, bool)
+        else (
         f"{minutes // 60} h"
         if minutes and minutes % 60 == 0 and minutes < 1440
         else (f"{minutes // 1440} d" if minutes and minutes % 1440 == 0 else f"{minutes} min")
+        )
     )
     used = "?" if window["used_percent"] is None else f"{window['used_percent']:g}%"
     reset = window["resets_at"] if window["used_percent"] is not None else window["state"]
     return length, used, reset
+
+
+def selftest() -> int:
+    """Run recorded provider payloads through parsers without network or credentials."""
+    from unittest.mock import patch
+
+    class Response:
+        status = 200
+        def __init__(self, payload): self.payload = payload
+        def __enter__(self): return self
+        def __exit__(self, *_): return False
+        def read(self, _limit): return self.payload.encode()
+
+    cases = [
+        ("sign-out", None, "unknown"),
+        ("access denied", urllib.error.HTTPError("fixture", 403, "denied", {}, None), "unknown"),
+        ("malformed payload", "{broken", "unknown"),
+        ("timeout", TimeoutError(), "unknown"),
+        ("exhausted limit", json.dumps({"data": {"limits": [{"type": "tokens", "percentage": 100, "nextResetTime": 0}]}}), "window"),
+        ("missing reset", json.dumps({"data": {"limits": [{"type": "tokens", "percentage": 5}]}}), "unknown"),
+    ]
+    for name, fixture, expected in cases:
+        calls = []
+        def fake_urlopen(request, timeout):
+            calls.append((request, timeout))
+            if isinstance(fixture, Exception): raise fixture
+            return Response(fixture or "null")
+        with patch("urllib.request.urlopen", side_effect=fake_urlopen):
+            result = _glm_request("fixture-secret", "https://fixture.invalid/quota")
+        windows = result.get("windows", {})
+        actual = "window" if windows and all(row["resets_at"] != "n/a" for row in windows.values()) else "unknown"
+        if name == "exhausted limit" and windows:
+            actual = "window" if next(iter(windows.values()))["used_percent"] == 100 else "unknown"
+        if len(calls) > 1 or (calls and calls[0][1] != 10) or actual != expected:
+            print(f"{name}: FAIL")
+            return 1
+        print(f"{name}: {actual}")
+    opened = []
+    real_open = open
+    def traced_open(path, *args, **kwargs):
+        value = str(path).lower()
+        if any(word in value for word in ("env", "key", "token", "secret")):
+            opened.append(value)
+        return real_open(path, *args, **kwargs)
+    with patch("builtins.open", side_effect=traced_open):
+        parsed = _glm_items({"data": {"limits": [{"type": "tokens", "percentage": 1}]}})
+        _glm_percent(parsed[0][1])
+        _glm_reset(parsed[0][1])
+    print(f"credential access audit: {len(opened)} matching file opens")
+    return int(bool(opened))
 
 
 def _claude_pair(info: dict) -> str:
@@ -1062,6 +1089,7 @@ def main() -> int:
     modes = parser.add_mutually_exclusive_group()
     for mode in ("json", "md", "line", "write", "probe", "lanes"):
         modes.add_argument(f"--{mode}", action="store_true")
+    modes.add_argument("--selftest", action="store_true")
     parser.add_argument("--record-probe", nargs=3, metavar=("ROUTE", "MODEL", "STATUS"))
     parser.add_argument("--reason", default="")
     parser.add_argument("--probed-at", help="Local timestamp for a recorded T3 result")
@@ -1069,6 +1097,8 @@ def main() -> int:
     args = parser.parse_args()
     try:
         config = load_config()
+        if args.selftest:
+            return selftest()
         thread_id = args.thread_id or os.environ.get("T3_ORCHESTRATOR_THREAD_ID")
         if args.record_probe:
             route, model, status = args.record_probe
@@ -1076,8 +1106,8 @@ def main() -> int:
                 parser.error("--record-probe STATUS must be ok or failed")
             record_probe(config, route, model, status, args.reason, args.probed_at)
             return 0
-        if not any((args.json, args.md, args.line, args.write, args.probe, args.lanes)):
-            parser.error("select --json, --md, --line, --write, --probe, or --lanes")
+        if not any((args.json, args.md, args.line, args.write, args.probe, args.lanes, args.selftest)):
+            parser.error("select an output mode or --selftest")
         if args.lanes:
             live = live_counts(
                 config, thread_id or config["orchestratorThreadId"], dt.datetime.now(dt.UTC)
@@ -1088,6 +1118,9 @@ def main() -> int:
             probe_all(config)
         data = make_data(config, thread_id or config["orchestratorThreadId"])
         if args.json:
+            # `stamp` is an internal datetime used to order probe rows, not output data.
+            for probe in data["probes"]:
+                probe.pop("stamp", None)
             print(json.dumps(data, indent=2, ensure_ascii=False))
         elif args.md:
             print(markdown(data))
