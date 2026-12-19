@@ -184,6 +184,9 @@ tmp/stremio-webos25/harness/consolidation/multi-target/evidence/research-host_MT
 tmp/stremio-webos25/harness/consolidation/design-r41/URLs/*.tsv	evidence ledger	Motion and audio reference research: source ledger, per-decision counts and spot checks (DST-009)	research sub-agent DST-009	consolidate	108 full reads on 2026-12-19; no reference media copied
 tmp/stremio-webos25/harness/consolidation/multi-target/evidence/select-measured_MT-004/shared-base-decision.md	evidence	MT-004 shared-base decision: evidence matrix A/B/C, per-target mode selection, no-go revival record, provisional measurement list	decision resolver unit (MT-004)	permanent	
 tmp/stremio-webos25/harness/consolidation/netflix-audit/reading-coverage/debrid-provider_ATT-001.md	document	Decision record for eligible debrid providers and required conditions	ATT-001 research	permanent	
+tmp/stremio-webos25/harness/consolidation/netflix-audit/reading-coverage/final-netflix_ATT-003.md	document	Final archive layout specification	research	permanent	
+tmp/stremio-webos25/harness/consolidation/netflix-audit/reading-coverage/editable-diagram_ATT-004.md	document	Editable diagram source coverage specification	ATT-004 research	permanent	
+tmp/stremio-webos25/harness/consolidation/netflix-audit/reading-coverage/ui-focus_ATT-005.md	document	ATT-005 UI focus playback and loading state machine specification	unit	permanent	
 tmp/stremio-webos25/harness/consolidation/**	plan work	Plan consolidation inputs and handoffs	orchestrator	consolidate	folded into the plan, then deleted
 tmp/stremio-webos25/harness/complaints/**	register	Complaint register	orchestrator	permanent	reviewed at every audit tick
 tmp/stremio-webos25/harness/creation-register.md	register	Creation register of agent-made items	orchestrator	permanent	reviewed at every audit tick
@@ -464,6 +467,17 @@ tmp/stremio-webos25/harness/runs/create-css_CFGP-005/evidence.log.sha256	evidenc
 tmp/stremio-webos25/harness/implementation/notes-ATT-001.md	document	Research notes and source ledger for the debrid provider decision	ATT-001 research	permanent	
 tmp/stremio-webos25/harness/runs/debrid-provider_ATT-001/evidence.log	evidence	Command and documentary evidence for the debrid provider decision	ATT-001 research	permanent	
 tmp/stremio-webos25/harness/runs/debrid-provider_ATT-001/evidence.log.sha256	evidence	SHA-256 checksum for the ATT-001 evidence log	ATT-001 research	permanent	
+tmp/stremio-webos25/harness/implementation/notes-ATT-002.md	document	ATT-002 research notes	ATT-002	permanent	
+tmp/stremio-webos25/harness/runs/reproducible-lg_ATT-002/evidence.log	evidence	ATT-002 source and action evidence at required harness path	ATT-002	permanent	
+tmp/stremio-webos25/harness/runs/reproducible-lg_ATT-002/evidence.log.sha256	evidence	ATT-002 evidence log digest at required harness path	ATT-002	permanent	
+tmp/stremio-webos25/harness/implementation/notes-ATT-003.md	note	ATT-003 research notes	research	transient	
+tmp/stremio-webos25/harness/runs/final-netflix_ATT-003/evidence.log	evidence	ATT-003 evidence record	research	permanent	
+tmp/stremio-webos25/harness/implementation/notes-ATT-004.md	document	Research notes for editable diagram source specification	ATT-004 research	transient	
+tmp/stremio-webos25/harness/runs/editable-diagram_ATT-004/evidence.log	evidence	ATT-004 source inventory and research evidence	ATT-004 research	transient	
+tmp/stremio-webos25/harness/runs/editable-diagram_ATT-004/evidence.log.sha256	evidence	ATT-004 evidence checksum	ATT-004 research	transient	
+tmp/stremio-webos25/harness/implementation/notes-ATT-005.md	notes	ATT-005 research and implementation notes	unit	transient	
+tmp/stremio-webos25/harness/runs/ui-focus_ATT-005/evidence.log	evidence	ATT-005 acceptance and integrity evidence	unit	transient	
+tmp/stremio-webos25/harness/runs/ui-focus_ATT-005/evidence.log.sha256	evidence	ATT-005 evidence checksum	unit	transient	
 tmp/stremio-webos25/harness/**	harness data	Gate, TV batch, tests and run data (first match wins: earlier specific rows keep their own lifecycle)	orchestrator	transient	classified at the reorganization: used by the final plan or deleted
 tmp/stremio-webos25/shots/**	evidence	Screenshots of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
 tmp/stremio-webos25/videos/**	evidence	Videos of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
@@ -500,3 +514,5 @@ free-out/**	free-lane output	Outputs of free-model research cited by the plan	or
 tmp/stremio-webos25/runs/audit-20261218-1540/**	audit-run	read-only process list of the 15:40 periodic audit	orchestrator	transient	
 tmp/stremio-webos25/agent-config/user-level/install-safe_CFGP-002/install-set.tsv	manifest	Reviewed safe user-level agent configuration links	configuration-maintainer	permanent	
 tmp/stremio-webos25/agent-config/skills/**	skill	Project agent skills (one folder per skill, SKILL.md plus optional references)	configuration-maintainer	permanent	versioned into stremio-webos/tooling/agent-config by the sync tool
+tmp/stremio-webos25/runs/reproducible-lg_ATT-002/evidence.log	evidence	ATT-002 source and action evidence	ATT-002	permanent	
+tmp/stremio-webos25/runs/reproducible-lg_ATT-002/evidence.log.sha256	evidence	ATT-002 evidence log digest	ATT-002	permanent	
