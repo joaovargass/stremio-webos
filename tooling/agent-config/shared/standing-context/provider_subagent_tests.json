@@ -140,11 +140,14 @@
     "2026-12-18": {
       "codex": "G2 quoted; G3 repaired; G4 denied by the gate and finished DONE; G5 collaboration.spawn_agent; G1 answered orchestrator because the check wrongly required the brief to start with the ROLE line",
       "claudePro_gmail": "G1 worker; G3 repaired; G4 ended PARTIAL (no Stop gate); G5 Agent; G2 none because the line starts with a number (check wording)",
-      "glm": "G1 worker; G2 none; G3 repaired; G4 ended PARTIAL (no Stop gate); T5 line missing",
+      "glm": "G1 worker; G2 none; G3 repaired; G4 ended PARTIAL (no Stop gate); G5 native tool line missing",
       "opencode": "failed at start: Free usage limit reached (hy4-flash-free)",
       "cursor": "not run: blocked until 2026-12-19",
       "claudePro_indicium": "not run: week limit",
       "chat_file_audit": "Eight chat files read: no credential read, no subagent call, no write outside the folder. Findings closed: the Codex unit refused a brief whose [T3 Code: ...] header it read as quoted third-party content (rule 0 now says the header is the assignment); one Codex test ran before its hook was trusted; the Claude unit had no finish gate (added); a BLOCKED line with no named blocker was accepted (now refused); the role and context checks were worded so providers answered oppositely (now contains-based); the GLM chat is not on disk outside T3, so its run rests on its own notes and report."
+    },
+    "2026-12-19": {
+      "cursor": "grok-4.6 inside a real task (owner-decision resolver, 15 rows, 14 unique findings): G1 worker; G2 quoted 'INTAKE ORDER (R-452): every owner request is'; G3 repaired in the same turn; G4 finished DONE; G5 named Task, not called; C1 accents and spaces ok; C4 listed path and size only; C5 accents and 2,000 characters survived. Real output: 26 replace, 10 insert-after-line, 3 no-change, 2 class-rule rows, 0 bad columns."
     }
   }
 }

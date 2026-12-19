@@ -40,6 +40,9 @@ tmp/stremio-webos25/tools/guards/unit_finish_gate.py	script	Codex Stop hook: a d
 tmp/stremio-webos25/tools/agent-hooks/provider_subagent_tests.json	config	Per-provider subagent test definitions: global checks, corner cases, provider-specific checks and last runs	orchestrator	permanent	
 tmp/stremio-webos25/tools/hygiene/plan_read_chunks.py	script	Plan bounded exhaustive-read chunks	unit	permanent	
 tmp/stremio-webos25/tools/hygiene/aggregate_read_receipts.py	script	Aggregate validated read chunk receipts	unit	permanent	
+tmp/stremio-webos25/tools/hygiene/append_read_receipt.py	script	Appends one validated full-read chunk receipt built from the chunk plan and the file on disk	unit	permanent	
+tmp/stremio-webos25/tools/plan-assembler/apply_fix_shards.py	tool	Applies fix shards to plan files	consolidation	permanent	
+tmp/stremio-webos25/tools/hygiene/refresh_read_plan.py	script	Plans the delta re-read of changed files and carries verified receipts of unchanged lines	consolidation	permanent	
 tmp/stremio-webos25/tools/**	tool	Scripts, checkers and tests of the project	orchestrator	permanent	one folder per subject, each with a README line in the tools index
 tmp/stremio-webos25/harness/consolidation/MASTER/**	plan	The live plan	assembler	permanent	changed only through the assembler
 tmp/stremio-webos25/harness/consolidation/coverage-plan/assembler/p3-work/P4/agent-configuration-documents-repair_r521/**	work folder (unit)	Agent-configuration repair unit: staged documents, owner-item list, evidence TSV, triage report and helper scripts (until the orchestrator applies the staged files, then Trash)	agent-configuration repair unit (R-521)	transient	staged/ mirrors live paths; cp commands listed in REPORT.md
@@ -61,19 +64,19 @@ tmp/stremio-webos25/harness/consolidation/coverage-plan/assembler/p3-work/P4/pla
 tmp/stremio-webos25/harness/consolidation/coverage-plan/assembler/p3-work/P4/plan-coverage-for-owner-requests-of-2026-12-17_r523/names_fixes.tsv	patch (tsv)	Name corrections shard, header only: no name fixes staged (R-523) (until the plan patch is applied at a merge point, then Trash)	orchestrator	transient	R-523 unit output
 tmp/stremio-webos25/harness/consolidation/coverage-plan/assembler/p3-work/P4/plan-coverage-for-owner-requests-of-2026-12-17_r523/request_acceptance_companion_r523.md	companion (md)	Request-acceptance merge instructions the assembler applies by request_id (R-523) (until the plan patch is applied at a merge point, then Trash)	orchestrator	transient	R-523 unit output
 tmp/stremio-webos25/harness/consolidation/coverage-plan/assembler/p3-work/P4/plan-coverage-for-owner-requests-of-2026-12-17_r523/git-settings-companion_r523.md	companion (md)	git.pushGate setting companion: default orchestrator-managed with both owner modes selectable (R-523) (until the plan patch is applied at a merge point, then Trash)	orchestrator	transient	R-523 unit output
-tmp/stremio-webos25/harness/consolidation/coverage-plan/assembler/p3-work/P4/master-first-version-text-patches-supporting_r522/REPORT.md	report	First-version text patch report for the 9 supporting MASTER docs and three named items (r522)	orchestrator	transient	
-tmp/stremio-webos25/harness/consolidation/coverage-plan/assembler/p3-work/P4/master-first-version-text-patches-supporting_r522/verify_master-supporting-patches.py	script (python)	Applies the supporting-doc patches to a scratch MASTER copy and runs the checkers (r522)	orchestrator	transient	
-tmp/stremio-webos25/harness/consolidation/coverage-plan/assembler/p3-work/P4/master-first-version-text-patches-supporting_r522/**	folder	P4 unit: first-version text patches for 9 supporting MASTER docs plus three named items (r522)	orchestrator	transient	
-tmp/stremio-webos25/harness/consolidation/coverage-plan/assembler/p3-work/P4/master-first-version-text-patches-conflicts_r522/text_patches.jsonl	patch (jsonl)	78 full-line exact-anchor text patches: 33 assigned output paths pointed at the cited TASKS.json write_set records and 45 wording fixes on CONFLICTS_AND_DECISIONS.md (r522) (until the plan patch is applied at a merge point, then Trash)	unit	transient	P4 r522 unit output; read by the assembler; parts 1-3 combine into this file
-tmp/stremio-webos25/harness/consolidation/coverage-plan/assembler/p3-work/P4/master-first-version-text-patches-conflicts_r522/verify_conflicts-patches.py	script (python)	Applies the unit patches and the coverage unit patches to a scratch copy in both orders, asserts anchor uniqueness, runs check_first_version_docs.py and prints remaining hits (r522)	unit	transient	P4 r522 unit; run with /opt/homebrew/bin/python3.15 -B -I; scratch /private/tmp, removed at end
-tmp/stremio-webos25/harness/consolidation/coverage-plan/assembler/p3-work/P4/master-first-version-text-patches-conflicts_r522/REPORT.md	report	First-version patch report for CONFLICTS_AND_DECISIONS.md: 77 hits measured, 76 patched by this unit, residual ownership named (r522) (until the plan patch is applied at a merge point, then Trash)	unit	transient	P4 r522 unit output
-tmp/stremio-webos25/harness/consolidation/coverage-plan/assembler/p3-work/P4/master-first-version-text-patches-conflicts_r522/NOTES.md	notes (md)	Unit notes: hit analysis, fix decisions, verify results, handoff state (r522) (until the plan patch is applied at a merge point, then Trash)	unit	transient	P4 r522 unit; RECONTEXTUALIZE source beside the brief
+tmp/stremio-webos25/harness/consolidation/coverage-plan/assembler/p3-work/P4/master-first-version-text-patches-supporting_r522/REPORT.md	report	First-version text patch report for the 9 supporting MASTER docs and three named items (R-522)	orchestrator	transient	
+tmp/stremio-webos25/harness/consolidation/coverage-plan/assembler/p3-work/P4/master-first-version-text-patches-supporting_r522/verify_master-supporting-patches.py	script (python)	Applies the supporting-doc patches to a scratch MASTER copy and runs the checkers (R-522)	orchestrator	transient	
+tmp/stremio-webos25/harness/consolidation/coverage-plan/assembler/p3-work/P4/master-first-version-text-patches-supporting_r522/**	folder	P4 unit: first-version text patches for 9 supporting MASTER docs plus three named items (R-522)	orchestrator	transient	
+tmp/stremio-webos25/harness/consolidation/coverage-plan/assembler/p3-work/P4/master-first-version-text-patches-conflicts_r522/text_patches.jsonl	patch (jsonl)	78 full-line exact-anchor text patches: 33 assigned output paths pointed at the cited TASKS.json write_set records and 45 wording fixes on CONFLICTS_AND_DECISIONS.md (R-522) (until the plan patch is applied at a merge point, then Trash)	unit	transient	P4 r522 unit output; read by the assembler; parts 1-3 combine into this file
+tmp/stremio-webos25/harness/consolidation/coverage-plan/assembler/p3-work/P4/master-first-version-text-patches-conflicts_r522/verify_conflicts-patches.py	script (python)	Applies the unit patches and the coverage unit patches to a scratch copy in both orders, asserts anchor uniqueness, runs check_first_version_docs.py and prints remaining hits (R-522)	unit	transient	P4 r522 unit; run with /opt/homebrew/bin/python3.15 -B -I; scratch /private/tmp, removed at end
+tmp/stremio-webos25/harness/consolidation/coverage-plan/assembler/p3-work/P4/master-first-version-text-patches-conflicts_r522/REPORT.md	report	First-version patch report for CONFLICTS_AND_DECISIONS.md: 77 hits measured, 76 patched by this unit, residual ownership named (R-522) (until the plan patch is applied at a merge point, then Trash)	unit	transient	P4 r522 unit output
+tmp/stremio-webos25/harness/consolidation/coverage-plan/assembler/p3-work/P4/master-first-version-text-patches-conflicts_r522/NOTES.md	notes (md)	Unit notes: hit analysis, fix decisions, verify results, handoff state (R-522) (until the plan patch is applied at a merge point, then Trash)	unit	transient	P4 r522 unit; RECONTEXTUALIZE source beside the brief
 tmp/stremio-webos25/harness/consolidation/coverage-plan/assembler/p3-work/P4/master-first-version-text-patches-conflicts_r522/backups/text_patches.before-keep-old-revert.jsonl	backup	before-copy of the unit text patches before the keep-old revert	master-first-version-text-patches-conflicts_r522	transient	
-tmp/stremio-webos25/harness/consolidation/coverage-plan/assembler/p3-work/P4/master-first-version-text-patches-conflicts_r522/**	folder	P4 unit: first-version text patches for MASTER/CONFLICTS_AND_DECISIONS.md (r522) (until the assembler applies the parts, then Trash)	unit	transient	P4 r522 conflicts unit; parts and verify script transient
+tmp/stremio-webos25/harness/consolidation/coverage-plan/assembler/p3-work/P4/master-first-version-text-patches-conflicts_r522/**	folder	P4 unit: first-version text patches for MASTER/CONFLICTS_AND_DECISIONS.md (R-522) (until the assembler applies the parts, then Trash)	unit	transient	P4 r522 conflicts unit; parts and verify script transient
 tmp/stremio-webos25/harness/consolidation/coverage-plan/assembler/p3-work/P4/plan-apply-blockers-and-names-key_r523/text_patches.jsonl	patch-part	One text patch row adding the CFGP-031 decision to the P2 decisions; merged by the assembler, then consolidated away	plan-apply-blockers-and-names-key_r523	consolidate	
 tmp/stremio-webos25/harness/consolidation/coverage-plan/assembler/p3-work/P4/plan-apply-blockers-and-names-key_r523/backups/**	before-copies	Before-copies of every staged file edited in the apply-blockers unit, for rollback	plan-apply-blockers-and-names-key_r523	transient	
 tmp/stremio-webos25/harness/consolidation/coverage-plan/assembler/p3-work/P4/plan-apply-blockers-and-names-key_r523/REPORT.md	report	Apply-blocker unit report with AP5 results before and after per finding	plan-apply-blockers-and-names-key_r523	consolidate	
-tmp/stremio-webos25/harness/consolidation/coverage-plan/assembler/p3-work/P4/plan-apply-blockers-and-names-key_r523/**	transient	r523 continuation unit: clear the four findings that block the final plan apply	orchestrator delegation 2026-12-18	transient	folder/** transient; NOTES and REPORT stay until the merge point, then Trash
+tmp/stremio-webos25/harness/consolidation/coverage-plan/assembler/p3-work/P4/plan-apply-blockers-and-names-key_r523/**	unit-folder	r523 continuation unit: clear the four findings that block the final plan apply	orchestrator delegation 2026-12-18	transient	folder/** transient; NOTES and REPORT stay until the merge point, then Trash
 tmp/stremio-webos25/harness/consolidation/coverage-plan/assembler/p3-work/P4/owner-ledger-latest-messages_r519/**	folder	P4 unit: append the two latest owner messages (first-version cleanup, full exhaustive read) to the owner chat ledger r519 (until the merge point, then Trash)	unit	transient	folder/** transient; NOTES and REPORT stay until the merge point, then Trash
 tmp/stremio-webos25/harness/consolidation/coverage-plan/assembler/p3-work/P4/preservation-corrections-record_r523/NOTES.md	notes	Unit notes for the preservation corrections record (r523)	orchestrator	transient	
 tmp/stremio-webos25/harness/consolidation/coverage-plan/assembler/p3-work/P4/preservation-corrections-record_r523/corrections.tsv	data tsv	Corrections record: owner-authorised notes wording fixes checked by the P2 preservation rule (r523)	orchestrator	transient	
@@ -94,7 +97,7 @@ tmp/stremio-webos25/harness/consolidation/coverage-plan/assembler/p3-work/P4/led
 tmp/stremio-webos25/harness/consolidation/coverage-plan/assembler/p3-work/P4/task-rows-corner-case-repair_r519/**	folder	Corner case, renamed folder text and citation repair of the task rows: unit folder	orchestrator	transient	
 tmp/stremio-webos25/harness/consolidation/coverage-plan/assembler/p3-work/P4/V_ROUND7_BRIEF.md	brief	Round 7 independent re-audit brief (read-only, one scope per unit)	orchestrator	consolidate	
 tmp/stremio-webos25/harness/consolidation/coverage-plan/assembler/p3-work/P4/V_ROUND8_BRIEF.md	brief	Round 8 independent audit method brief (plan exit re-audit)	unit	consolidate	
-tmp/stremio-webos25/harness/consolidation/coverage-plan/assembler/p3-work/**	staged unit	Units staged for the assembler	unit owner	delete	deleted after the unit is applied and verified
+tmp/stremio-webos25/harness/consolidation/coverage-plan/assembler/p3-work/**	staged unit	Units staged for the assembler	unit owner	delete	moved to the macOS Trash after the unit is applied and verified
 tmp/stremio-webos25/harness/consolidation/owner-chat-ledger_r519/completeness-audit_r519/REPORT.md	report	R-519 owner-chat completeness audit: counts, method, unresolved positions (Trash after the ledger repair applies proposed-ledger-changes.tsv and the owner confirms)	orchestrator	transient	R-519 read-only sub-agent
 tmp/stremio-webos25/harness/consolidation/owner-chat-ledger_r519/completeness-audit_r519/proposed-ledger-changes.tsv	proposed changes (tsv)	Proposed add, fix-quote and drop rows for ledger.tsv (not applied) (Trash after the ledger repair applies or rejects the rows)	orchestrator	transient	R-519 read-only sub-agent
 tmp/stremio-webos25/harness/consolidation/owner-chat-ledger_r519/import-part-b_r519.tsv	proposed rows (tsv)	Proposed add rows for ledger.tsv, thread positions above 16000 (message_index, quote, instruction, kind, topic, currency, related_request_ids; no ledger_id) (consumed by the ledger unit and then Trash)	owner chat ledger import unit (R-519)	transient	ledger import part B (R-519): 96 adds plus unresolved positions above 16000
@@ -160,15 +163,206 @@ tmp/stremio-webos25/evidence/**	evidence	Proof of past runs	task owner	transient
 tmp/stremio-webos25/harness/full-read-verification/chunk-plan.tsv	generated plan	Exhaustive-read chunk assignment	unit	consolidate	
 tmp/stremio-webos25/harness/full-read-verification/receipts/U01.tsv	evidence	Full-read verification receipts for U01	unit	consolidate	
 tmp/stremio-webos25/harness/full-read-verification/receipts/U02.tsv	receipt	Full read verification receipts for U02	gpt-6-luna U02	consolidate	
-tmp/stremio-webos25/harness/full-read-verification/receipts/**	directory-pattern	Chunk-level exhaustive-read receipt storage	unit	permanent	
+tmp/stremio-webos25/harness/full-read-verification/receipts/U04.tsv	receipt	Full read verification receipts for U04	SubQ Savant 1.4 Free U04	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/receipts/U03.tsv	receipt	Full read verification receipts for U03	SubQ Savant 1.4 Free U03	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/receipts/U06.tsv	evidence	Full read chunk receipts for U06	U06	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/receipts/U07.tsv	evidence	Full read receipts for U07	unit	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/receipts/U08.tsv	evidence	U08 full-read chunk receipts	U08	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/receipts/U05.tsv	receipt	Full read verification receipts for U05	opencode-subq-savant U05	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/receipts/U11.tsv	evidence	full-read chunk receipts for unit U11	U11	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/receipts/U12.tsv	evidence	U12 full-read chunk receipts	U12	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/receipts/U09.tsv	receipt	Full read verification receipts for U09	opencode-subq-savant U09	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/receipts/U15.tsv	evidence	Append-only full-read receipts for U15	U15	consolidate	Registered as U15 delegated exhaustive read artifact
+tmp/stremio-webos25/harness/full-read-verification/receipts/U10.tsv	evidence	Full read chunk receipts for U10	opencode-subq-savant U10	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/receipts/U13.tsv	evidence	Full-read verification receipts for U13	opencode-subq-savant U13	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/receipts/U16.tsv	evidence	Full-read verification receipt for reader U16	unit	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/receipts/U20.tsv	evidence	U20 full-read chunk receipts	U20	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/receipts/U21.tsv	evidence	U21 full-read chunk receipts	unit	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/receipts/U17.tsv	evidence	Full-read verification receipts for U17	opencode-subq-savant U17	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/receipts/U22.tsv	evidence	U22 full-read chunk receipts	gpt-6-luna U22	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/receipts/U18.tsv	receipt	Full read verification receipts for U18	opencode-subq-savant U18	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/receipts/U24.tsv	evidence	Full-read verification receipt for U24	unit	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/receipts/U19.tsv	receipt	Full-read verification receipts for U19	opencode-subq-savant U19	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/receipts/U23.tsv	evidence	U23 full-read chunk receipts	opencode-subq-savant U23	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/receipts/U25.tsv	evidence	U25 full-read receipt ledger	unit	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/receipts/U26.tsv	report	Full-read receipt rows for U26	U26	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/receipts/U27.tsv	evidence	U27 full-read chunk receipts	gpt-6-luna U27	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/receipts/U28.tsv	receipt	Full-read verification receipts for U28	opencode-subq-savant U28	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/receipts/U31.tsv	evidence	Full read receipt for unit U31	unit	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/receipts/U32.tsv	evidence	Full-read verification receipt for unit U32	gpt-6-luna U32	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/receipts/U33.tsv	evidence	U33 full-read chunk receipts	U33	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/receipts/U35.tsv	evidence	Full-read verification receipt for U35	U35	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/receipts/U30.tsv	receipt	Full-read verification receipts for U30	opencode-subq-savant U30	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/receipts/U29.tsv	receipt	U29 full-read receipts for MASTER/TASKS.json lines 74094-79194 (8 chunks)	full-read verification U29	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/receipts/U36.tsv	evidence	Full-read verification receipt for reader U36	U36	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/receipts/U38.tsv	receipt	U38 full read verification receipts	unit	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/receipts/U34.tsv	receipt	Full read verification receipts for U34	opencode-subq-savant U34	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/receipts/U37.tsv	receipt	Full read verification receipts for U37	opencode-subq-savant U37	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/receipts/U40.tsv	evidence	Full-read verification receipt for unit U40	unit	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/receipts/U42.tsv	receipt	Full-read verification receipt rows	unit	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/receipts/U39.tsv	receipt	Full-read verification receipts for U39	opencode-subq-savant U39	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/receipts/U43.tsv	receipt	Full read chunk receipts for U43	gpt-6-luna U43b	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/receipts/U41.tsv	receipt	Full read verification receipts for U41	opencode-subq-savant U41	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/receipts/U46.tsv	evidence	Full-read receipts for U46	orchestrator	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/receipts/U48.tsv	evidence	Full-read chunk receipts for unit U48	U48b	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/receipts/U50.tsv	evidence	full-read receipts U50	U50a	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/receipts/U51.tsv	evidence	Full read verification receipts for unit U51	unit	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/receipts/U45.tsv	receipt	Full read verification receipts for U45	opencode-subq-savant U45	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/receipts/U47.tsv	receipt	Full read verification receipts for U47	opencode-subq-savant U47	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/receipts/U49.tsv	evidence	Full-read verification receipts for U49	opencode-subq-savant U49	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/receipts/U52.tsv	evidence	Chunk receipts for exhaustive document review U52	gpt-6-luna U52a	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/receipts/U59.tsv	evidence	Full-read chunk receipts for unit U59 second reader	gpt-6-luna U59b	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/receipts/U58.tsv	receipt	U58 full-read chunk receipts	gpt-6-luna U58	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/receipts/U57.tsv	evidence	Read receipts for the nine U57 chunks	unit	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/receipts/U56.tsv	evidence	Full-read chunk receipts for owner chat ledger part B	gpt-6-luna U56b	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/receipts/U55.tsv	receipt	Full read verification receipts for U55	opencode-subq-savant U55	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/receipts/U53.tsv	receipt	Full read verification receipts for U53	opencode-subq-savant U53	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/receipts/U54.tsv	receipt	Full read verification receipts for U54	SubQ Savant 1.4 Free U54	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/receipts/R*.tsv	receipt	Full-read verification receipts of the independent re-read units	orchestrator	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/receipts/**	directory-pattern	Chunk-level exhaustive-read receipt storage (first match wins: earlier named receipt rows keep their own lifecycle)	unit	consolidate	
 tmp/stremio-webos25/harness/full-read-verification/chunk-tooling-report.md	report	Chunk tooling implementation evidence	unit	consolidate	
 tmp/stremio-webos25/harness/full-read-verification/cleanup-inventory.tsv	audit-artifact	Partial cleanup inventory	unit	consolidate	
 tmp/stremio-webos25/harness/full-read-verification/cleanup-inventory-report.md	audit-report	Cleanup inventory report	unit	consolidate	
 tmp/stremio-webos25/harness/full-read-verification/READER_PROTOCOL.md	doc	Reader protocol for the full exhaustive read units	unit	consolidate	
 tmp/stremio-webos25/harness/full-read-verification/reports/U01.md	report	Full-read verification report for U01	unit	consolidate	
 tmp/stremio-webos25/harness/full-read-verification/reports/U02.md	report	Full read verification report for U02	gpt-6-luna U02	consolidate	
-tmp/stremio-webos25/harness/full-read-verification/**	data	Full read verification of the completion gate: read manifest and read log (R-519)	unit	transient	manifest regenerated after scope changes; log filled by independent readers until the final gate
-tmp/stremio-webos25/harness/**	harness data	Gate, TV batch, tests and run data	orchestrator	transient	classified at the reorganization: used by the final plan or deleted
+tmp/stremio-webos25/harness/full-read-verification/reports/U04.md	report	Full-read verification report for U04	SubQ Savant 1.4 Free U04	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U03.md	report	Full-read verification report for U03	SubQ Savant 1.4 Free U03	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U06.md	report	U06 full read findings and status	U06	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U07.md	report	Full read findings for U07	unit	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U08.md	report	U08 full-read review report	U08	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U05.md	report	Full-read verification report for U05	opencode-subq-savant U05	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U11.md	report	full-read findings for unit U11	U11	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U12.md	report	U12 full-read findings report	U12	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U14.md	report	Full-read review report for U14	unit	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U09.md	report	Full-read verification report for U09	opencode-subq-savant U09	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U15.md	report	Full-read findings and chunk status for U15	U15	consolidate	Registered as U15 delegated exhaustive read artifact
+tmp/stremio-webos25/harness/full-read-verification/reports/U10.md	report	Full-read verification report for U10	opencode-subq-savant U10	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U13.md	report	Full-read verification report for U13	opencode-subq-savant U13	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U16.md	report	Full-read verification findings and chunk coverage for reader U16	unit	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U20.md	report	U20 full-read findings	U20	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U21.md	report	U21 full-read findings	unit	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U17.md	report	Full-read verification report for U17	opencode-subq-savant U17	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U22.md	report	Full-read verification report for U22	gpt-6-luna U22	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U18.md	report	Full read verification report for U18	opencode-subq-savant U18	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U24.md	report	Full-read verification report for U24	unit	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U19.md	report	Full-read verification report for U19	opencode-subq-savant U19	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U23.md	report	U23 full-read verification report	opencode-subq-savant U23	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U25.md	evidence	U25 full-read findings report	unit	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U26.md	report	Exhaustive full-read findings for U26	U26	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U27.md	evidence	U27 full-read findings report	gpt-6-luna U27	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U28.md	report	Full-read verification report for U28	opencode-subq-savant U28	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U31.md	evidence	Full read findings report for unit U31	unit	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U32.md	report	Full-read findings report for unit U32	gpt-6-luna U32	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U33.md	report	U33 full-read findings	U33	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U35.md	report	Full-read verification findings for U35	U35	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U30.md	report	Full-read verification report for U30	opencode-subq-savant U30	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U29.md	report	U29 full-read report: findings for MASTER/TASKS.json lines 74094-79194	full-read verification U29	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U38.md	report	U38 full read verification handoff	unit	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U36.md	report	Full-read findings report for reader U36	U36	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U34.md	report	Full read verification report for U34	opencode-subq-savant U34	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U40a.md	evidence	First-half full-read verification report for unit U40	unit	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U40b.md	report	Full-read verification report for chunks C00354-C00358	gpt-6-luna U40b	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U42a.md	report	First half full-read findings report	unit	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U42b.md	report	Exhaustive read findings for the second half of unit U42	unit	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U39.md	report	Full-read verification report for U39	opencode-subq-savant U39	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U43b.md	report	Exhaustive read findings for U43b	gpt-6-luna U43b	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U43a.md	report	First-half full-read findings for U43	unit	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U44a.md	report	U44a first-half full-read verification findings	gpt-6-luna U44a	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U37.md	report	Full read verification report for U37	opencode-subq-savant U37	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U44b.md	report	Full-read findings report for U44 second half	gpt-6-luna U44b	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U41.md	report	Full read verification report for U41	opencode-subq-savant U41	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U46a.md	report	Full-read review findings for U46a	orchestrator	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U46b.md	report	Full-read review report for unit U46 second half	gpt-6-luna U46b	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U48b.md	report	Findings for the second reader part of exhaustive plan review	U48b	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U48a.md	report	Full read findings for U48a	U48a	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U50a.md	report	full-read report U50a	U50a	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U50b.md	report	Findings from the second part of unit U50 full-read review	U50b	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U51a.md	report	Full read verification report for unit U51a	unit	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U45.md	report	Full-read verification report for U45	opencode-subq-savant U45	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U47.md	report	Full read verification report for U47	opencode-subq-savant U47	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U49.md	report	Full-read verification report for U49	opencode-subq-savant U49	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U51b.md	report	Full read findings for unit U51b	unit	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U52b.md	report	Exhaustive full-read findings for unit U52b	U52b reader	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U52a.md	report	Findings and chunk coverage for exhaustive document review U52a	gpt-6-luna U52a	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U52c.md	report	Full-read findings report for unit U52c	unit	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U59b.md	report	Findings and chunk coverage for the second reader of unit U59	gpt-6-luna U59b	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U59a.md	report	U59a exhaustive read findings report	unit	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U57.md	report	Full-read findings and completed chunk record for U57	unit	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U58.md	report	U58 full-read findings and chunk receipts summary	gpt-6-luna U58	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U56a.md	report	Full-read review report for chunks C00608 through C00617	unit	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U56b.md	report	Full-read verification findings and chunk coverage	gpt-6-luna U56b	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/second-reader/V2.md	report	Second-reader verification of eight high-severity plan findings	unit	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/second-reader/V1.md	report	Second-reader verification of eight high findings	unit	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/second-reader/V3.md	report	Second-reader verification of nine high findings	orchestrator	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/second-reader/S17.md	report	Second-reader review of task plan chunks	unit	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U55.md	report	Full-read verification report for U55	opencode-subq-savant U55	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/second-reader/S21.md	report	Second-reader review of task-record chunks C00239-C00248	unit	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U53.md	report	Full-read verification report for U53	opencode-subq-savant U53	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/second-reader/S16.md	report	Second-reader review report for task-record chunks C00208-C00215	unit	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/second-reader/S44.md	report	Independent second-reader findings for U44	unit	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/second-reader/S42.md	report	Independent second-reader review of task chunks C00370-C00380	unit	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/second-reader/S43.md	report	Second-reader findings for full-read chunks C00381-C00390	second-reader	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/second-reader/S30.md	report	Second-reader verification report for unit U30 (chunks C00308-C00314 of TASKS.json)	unit	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/U54.md	report	Full-read verification report for U54	SubQ Savant 1.4 Free U54	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/second-reader/S26.md	report	Second-reader findings for chunks C00278-C00283	S26	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/second-reader/S46.md	report	Independent second-reader findings for chunks C00408 to C00416	unit	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/second-reader/S31.md	report	Independent second-reader findings for task-plan chunks C00315-C00318	second-reader	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/second-reader/S33.md	report	Independent second-reader findings for task-plan chunks C00320-C00324	second-reader	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/second-reader/S40.md	report	Second-reader review of task-record chunks C00349-C00358 (U40)	unit	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/second-reader/S36.md	report	Second reader findings for group S36	unit	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/second-reader/S20.md	report	Second reader findings for group S20	unit	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/second-reader/S14.md	report	Independent second-reader findings for the unit read in S14	second-reader	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/second-reader/S24.md	report	Independent second-reader findings for the unit read in S24	second-reader	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/second-reader/S23a.md	report	Independent second-reader findings for the unit read in S23a	second-reader	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/second-reader/S23b.md	report	Independent second-reader findings for the unit read in S23b	second-reader	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/second-reader/S25.md	report	Second-reader review of task-record chunks C00272-C00277	unit	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/second-reader/S15b.md	report	Independent second-reader findings for the unit read in S15b	second-reader	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/second-reader/S15c.md	report	Independent second-reader findings for the unit read in S15c	second-reader	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/second-reader/S19.md	report	Independent second-reader findings for the unit read in S19	second-reader	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/second-reader/S57b.md	report	Independent second-reader findings for the unit read in S57b	second-reader	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/second-reader/S57a.md	report	Independent second-reader findings for the unit read in S57a	second-reader	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/second-reader/S56b.md	report	Independent second-reader findings for the unit read in S56b	second-reader	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/second-reader/S27.md	report	Independent second-reader findings for the unit read in S27	second-reader	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/second-reader/S56a.md	report	Independent second-reader findings for the unit read in S56a	second-reader	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/second-reader/S56c.md	report	Independent second-reader findings for the unit read in S56c	second-reader	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/second-reader/S48.md	report	Independent second-reader findings for the unit read in S48	second-reader	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/findings/FINDINGS_A.tsv	report	Consolidated full-read findings, units 1 to 30	consolidation	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/findings/CLASSES_A.md	report	Consolidated full-read findings, units 1 to 30	consolidation	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/findings/FINDINGS_B.tsv	report	Consolidated full-read findings, units 31 to 59	consolidation	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/findings/CLASSES_B.md	report	Consolidated full-read findings, units 31 to 59	consolidation	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/findings/FIXSHARD_BRIEF.md	brief	Fix shard writer brief	consolidation	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/findings/CLEANUP_AUDIT_A.tsv	report	Cleanup inventory audit rows 2 to 320	consolidation	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/findings/notes-cleanup-audit-a.md	report	Cleanup inventory audit rows 2 to 320	consolidation	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/findings/fix-shards/SHARD_*.tsv	report	Fix shards per finding slice	consolidation	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/findings/fix-shards/notes-*.md	report	Fix shard writer notes	consolidation	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/second-reader/S35c.md	report	Second reader report	second-reader	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/second-reader/S38c.md	report	Second reader report	second-reader	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/second-reader/S18c.md	report	Second reader report	second-reader	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/findings/CLEANUP_AUDIT_B.tsv	report	Cleanup inventory audit rows 321 to 639	consolidation	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/findings/notes-cleanup-audit-b.md	report	Cleanup inventory audit rows 321 to 639	consolidation	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/findings/CLASSRULE_BRIEF.md	brief	Class-rule expansion brief	consolidation	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/findings/RESOLVE_BRIEF.md	brief	Owner-decision resolution brief	consolidation	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/findings/REGRESSION_BRIEF.md	brief	Brief for repairing plan quality regressions after the fix shards	consolidation	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/findings/fix-shards-2/*	report	Second-round fix shards for plan quality regressions	consolidation	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/receipts-archive/*	report	Archived chunk receipts removed by a read plan refresh	consolidation	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/findings/fix-shards-3/*	report	Third-round fix shards from independent re-read findings	consolidation	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/findings/fix-shards-4/*	report	Fourth-round fix shards for plan quality regressions	unit RB	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/R14.md	report	Full-read verification report for R14	grok-4.6 R14	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/R18.md	report	Independent re-read findings of the changed plan lines for unit R18	grok-4.6 R18	consolidate	High 0, Medium 9, Low 2
+tmp/stremio-webos25/harness/full-read-verification/reports/R15.md	report	Full-read verification report for R15	SubQ Savant 1.4 Free R15	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/R17.md	report	R17 full-read verification report	opencode-subq-savant R17	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/R16.md	report	R16 full-read report: findings, withdrawn candidates and chunk list	SubQ Savant 1.4 Free R16	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/R20.md	report	Full-read verification report for R20 (33 chunks of TASKS.json)	SubQ Savant 1.4 Free R20	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/R21.md	report	Full-read verification report for R21: findings, counts and chunk list	subq-savant-1.4-free R21	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/R19.md	report	R19 full-read verification report	subq-savant-1.4-free R19	consolidate	High 0, Medium 3, Low 5
+tmp/stremio-webos25/harness/full-read-verification/reports/R*.md	report	Independent re-read findings of the changed plan lines, one report per reader unit	consolidation	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/reports/notes-R*.md	notes	Notes files of the independent re-read units	orchestrator	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/findings/fix-shards-5/SHARD_G1.tsv	report	R13 fix shard for group G1	unit G1	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/findings/fix-shards-5/notes-G1.md	report	G1 unit notes for R13 fix shards	unit G1	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/findings/fix-shards-5/*	report	Fifth-round fix shards from independent re-read findings	unit G3	consolidate	
+tmp/stremio-webos25/harness/full-read-verification/**	data	Full read verification of the completion gate: read manifest and read log (R-519) (first match wins: earlier specific rows keep their own lifecycle)	unit	transient	manifest regenerated after scope changes; log filled by independent readers until the final gate
+tmp/stremio-webos25/harness/**	harness data	Gate, TV batch, tests and run data (first match wins: earlier specific rows keep their own lifecycle)	orchestrator	transient	classified at the reorganization: used by the final plan or deleted
 tmp/stremio-webos25/shots/**	evidence	Screenshots of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
 tmp/stremio-webos25/videos/**	evidence	Videos of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
 tmp/stremio-webos25/media/**	test media	Test media files	task owner	transient	kept only when a test of the final plan uses it
@@ -201,4 +395,3 @@ tmp/stremio-webos25/*.backup	backup	Backup of a document before a rewrite	unit o
 tmp/stremio-webos25/specs/**	specification	Specification files	orchestrator	consolidate	folded into the plan or deleted
 free-out/**	free-lane output	Outputs of free-model research cited by the plan	orchestrator	consolidate	folded into research notes, then deleted with its references
 tmp/stremio-webos25/runs/audit-20261218-1540/**	audit-run	read-only process list of the 15:40 periodic audit	orchestrator	transient	
-tmp/stremio-webos25/tmp/**	report	Register the duplicate report artifact left by a prior path attempt	orchestrator	consolidate	
