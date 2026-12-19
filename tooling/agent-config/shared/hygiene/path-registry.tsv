@@ -45,9 +45,18 @@ tmp/stremio-webos25/tools/plan-assembler/apply_fix_shards.py	tool	Applies fix sh
 tmp/stremio-webos25/tools/hygiene/refresh_read_plan.py	script	Plans the delta re-read of changed files and carries verified receipts of unchanged lines	consolidation	permanent	
 tmp/stremio-webos25/tools/plan-assembler/check_delegation_titles.py	tool	Pre-launch title naming verifier for task X-050	tooling owner	permanent	
 tmp/stremio-webos25/tools/standards/check_standards_registry.py	checker	Validate standards registry structure and linked docs (X-035)	X-035 worker	permanent	
+tmp/stremio-webos25/tools/ai-safety/fuzz_suite.py	script	Synthetic AI safety fuzz suite	unit	permanent	
+tmp/stremio-webos25/tools/check-brand-assets.cjs	evidence-tool	Brand asset package check for offline boot verification (NT-004)	NT-004	permanent	
+tmp/stremio-webos25/tools/test-boot-brand-assets.cjs	evidence-tool	Playwright boot verification for offline brand assets (NT-004)	NT-004	permanent	
+tmp/stremio-webos25/tools/ai-safety/fixtures/malformed_outputs.jsonl	fixture	Malformed structured output fixtures	unit	permanent	
+tmp/stremio-webos25/tools/ai-safety/fixtures/injection_prompts.jsonl	fixture	Prompt injection fixtures	unit	permanent	
+tmp/stremio-webos25/tools/ai-safety/fixtures/secret_patterns.txt	fixture	Synthetic secret scan patterns	unit	permanent	
+tmp/stremio-webos25/tools/docs-coverage/check_coverage.py	script (python)	Deterministic checker for the NT-006 provider documentation coverage record: coverage rows, provider areas, unread reasons, 100-read target, access-log credential scan, sha256 and digest citations (exit 0 pass, 1 fail, 2 missing input)	docs-coverage research unit	permanent	
 tmp/stremio-webos25/tools/**	tool	Scripts, checkers and tests of the project	orchestrator	permanent	one folder per subject, each with a README line in the tools index
 tmp/stremio-webos25/harness/consolidation/MASTER/NAMING_STANDARD.md	documentation	Canonical naming standard for task X-050	tooling owner	permanent	
 tmp/stremio-webos25/harness/consolidation/MASTER/records/version-agent_X-047.md	evidence	Agent configuration version inventory for X-047	orchestrator	permanent	Paths and verification findings only
+tmp/stremio-webos25/harness/consolidation/MASTER/records/probe-agent_X-044.md	record	Sanitized account-window probe and dispatch evidence for Probe agent account windows before dispatch (X-044)	Probe agent account windows before dispatch (X-044)	permanent	
+tmp/stremio-webos25/harness/consolidation/MASTER/records/keep-mac_X-045.md	documentation	Bounded Mac background job rule and acceptance evidence	X-045	permanent	
 tmp/stremio-webos25/harness/consolidation/MASTER/**	plan	The live plan	assembler	permanent	changed only through the assembler
 tmp/stremio-webos25/harness/consolidation/coverage-plan/assembler/p3-work/P4/agent-configuration-documents-repair_r521/**	work folder (unit)	Agent-configuration repair unit: staged documents, owner-item list, evidence TSV, triage report and helper scripts (until the orchestrator applies the staged files, then Trash)	agent-configuration repair unit (R-521)	transient	staged/ mirrors live paths; cp commands listed in REPORT.md
 tmp/stremio-webos25/harness/consolidation/coverage-plan/assembler/p3-work/P4/plan-coverage-for-owner-requests-of-2026-12-17_r523/review_ledger_rows.py	script (python)	Ledger evidence validator and writer for the owner chat ledger (worklist, match, status, save) (R-523) (Trash after the ledger unit consumes the evidence)	orchestrator	transient	R-523 unit; run with python3 -B -I
@@ -172,6 +181,8 @@ tmp/stremio-webos25/harness/registry/**	register	Path registry	orchestrator	perm
 tmp/stremio-webos25/harness/intake/**	worksheet	Intake worksheets of owner requests	orchestrator	delete	deleted when the request is closed and recorded in the plan
 tmp/stremio-webos25/harness/limits/**	snapshot	Limits snapshot and probe data	orchestrator	replace	rewritten in place by the limits check
 tmp/stremio-webos25/harness/audits/organization/**	audit receipt	Cleanup receipts ledger of the standing completion gate: eight areas, checklist verdict rows, scan command and counts (R-519, R-522, R-430, R-521)	orchestrator	permanent	cleanup-receipts.tsv created by repair round 6 agent configuration part A
+tmp/stremio-webos25/harness/audits/naming/bare-code-audit.tsv	audit	Bare-code audit rows for X-051: one row per code occurrence by artifact class with shown name flag	X-051 audit worker	consolidate	
+tmp/stremio-webos25/harness/audits/naming/bare-code-audit-manifest.sha256	audit	SHA-256 manifest of the 104 files scoped by the X-051 bare-code audit, first line the occurrence count	X-051 audit worker	consolidate	
 tmp/stremio-webos25/harness/audits/**	audit	Audit reports	orchestrator	consolidate	findings folded into the plan, reports deleted
 tmp/stremio-webos25/evidence/archive/**	evidence	Archived evidence	orchestrator	consolidate	kept only when a task of the final plan cites it, the rest deleted
 tmp/stremio-webos25/evidence/limit-check-readings_RQ-F17-110/limit-check-readings.log	evidence	Record limit-reader acceptance check output (X-035)	X-035 worker	permanent	
@@ -398,6 +409,18 @@ tmp/stremio-webos25/harness/implementation/notes-NFT-IMPROVE-01.md	note	Research
 tmp/stremio-webos25/harness/implementation/notes-DST-009.md	note	Worker continuation notes for the motion and audio reference research (DST-009)	DST-009 worker	transient	
 tmp/stremio-webos25/harness/implementation/notes-X-047.md	notes	Implementation notes for X-047	orchestrator	transient	
 tmp/stremio-webos25/harness/implementation/notes-limits-small-split.md	handoff notes	Implementation notes for limits reader small-function refactor	X-039 worker	transient	
+tmp/stremio-webos25/harness/implementation/notes-X-045.md	implementation-notes	Implementation handoff notes for Keep Mac background jobs bounded (X-045)	X-045	transient	
+tmp/stremio-webos25/harness/implementation/notes-X-051.md	note	Audit notes for the bare-code audit (X-051): scope, class mapping, commands, counts, acceptance results	X-051 audit worker	transient	
+tmp/stremio-webos25/harness/implementation/notes-NT-004.md	notes	Implementation notes for offline boot verification (NT-004)	NT-004	transient	
+tmp/stremio-webos25/harness/runs/test-agent_NT-012/hook-report.json	evidence	Synthetic SessionStart hook fixture output for compaction and startup	NT-012	permanent	
+tmp/stremio-webos25/harness/runs/test-agent_NT-012/hygiene-report.json	evidence	Commit hygiene fixture status and blocker	NT-012	permanent	
+tmp/stremio-webos25/harness/implementation/notes-NT-012.md	notes	Implementation handoff notes for NT-012	NT-012	permanent	
+tmp/stremio-webos25/harness/runs/read-each_NT-006/coverage.tsv	evidence (tsv)	NT-006 coverage record: one row per page listed in each provider index (provider, title, url, status, reason, depth, date), 5 provider areas	docs-coverage research unit	permanent	
+tmp/stremio-webos25/harness/runs/read-each_NT-006/digest.md	evidence (markdown)	NT-006 digest: one citation per read page with what it covers, read depth and a row of the R-440 project relation table	docs-coverage research unit	permanent	
+tmp/stremio-webos25/harness/runs/read-each_NT-006/coverage.sha256	checksum	sha256 of coverage.tsv for the NT-006 coverage record (shasum -a 256 -c)	docs-coverage research unit	permanent	
+tmp/stremio-webos25/harness/runs/read-each_NT-006/access-log.tsv	evidence (tsv)	NT-006 access log: URL and HTTP status of every documentation fetch, no credential-named or authenticated URL	docs-coverage research unit	permanent	
+tmp/stremio-webos25/harness/runs/verify-offline_NT-004/**	evidence	Offline boot verification evidence (NT-004)	NT-004	permanent	
+tmp/stremio-webos25/harness/implementation/notes-NT-006.md	note	NT-006 worker notes: owned files, provider order, index URLs, method, state after each step and handoff	docs-coverage research unit	transient	
 tmp/stremio-webos25/harness/**	harness data	Gate, TV batch, tests and run data (first match wins: earlier specific rows keep their own lifecycle)	orchestrator	transient	classified at the reorganization: used by the final plan or deleted
 tmp/stremio-webos25/shots/**	evidence	Screenshots of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
 tmp/stremio-webos25/videos/**	evidence	Videos of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
