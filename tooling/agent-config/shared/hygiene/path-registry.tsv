@@ -47,6 +47,7 @@ tmp/stremio-webos25/tools/plan-assembler/check_delegation_titles.py	tool	Pre-lau
 tmp/stremio-webos25/tools/standards/check_standards_registry.py	checker	Validate standards registry structure and linked docs (X-035)	X-035 worker	permanent	
 tmp/stremio-webos25/tools/**	tool	Scripts, checkers and tests of the project	orchestrator	permanent	one folder per subject, each with a README line in the tools index
 tmp/stremio-webos25/harness/consolidation/MASTER/NAMING_STANDARD.md	documentation	Canonical naming standard for task X-050	tooling owner	permanent	
+tmp/stremio-webos25/harness/consolidation/MASTER/records/version-agent_X-047.md	evidence	Agent configuration version inventory for X-047	orchestrator	permanent	Paths and verification findings only
 tmp/stremio-webos25/harness/consolidation/MASTER/**	plan	The live plan	assembler	permanent	changed only through the assembler
 tmp/stremio-webos25/harness/consolidation/coverage-plan/assembler/p3-work/P4/agent-configuration-documents-repair_r521/**	work folder (unit)	Agent-configuration repair unit: staged documents, owner-item list, evidence TSV, triage report and helper scripts (until the orchestrator applies the staged files, then Trash)	agent-configuration repair unit (R-521)	transient	staged/ mirrors live paths; cp commands listed in REPORT.md
 tmp/stremio-webos25/harness/consolidation/coverage-plan/assembler/p3-work/P4/plan-coverage-for-owner-requests-of-2026-12-17_r523/review_ledger_rows.py	script (python)	Ledger evidence validator and writer for the owner chat ledger (worklist, match, status, save) (R-523) (Trash after the ledger unit consumes the evidence)	orchestrator	transient	R-523 unit; run with python3 -B -I
@@ -163,6 +164,7 @@ tmp/stremio-webos25/harness/consolidation/multi-target/evidence/measure-client_M
 tmp/stremio-webos25/harness/consolidation/multi-target/evidence/measure-client_MT-001/fixture/fixture-server.mjs	fixture	Loopback-only MT-001 local fixture server	unit	permanent	
 tmp/stremio-webos25/harness/consolidation/multi-target/evidence/measure-client_MT-001/fixture/measure-run.mjs	fixture	MT-001 local fixture check	unit	permanent	
 tmp/stremio-webos25/harness/consolidation/multi-target/evidence/research-host_MT-011/ios-handoff-research.md	evidence	MT-011 research: host-free Linux handoff from booted iOS on A11 - iOS version comparison, handoff lanes, go/no-go, sources	research sub-agent (MT-011)	permanent	
+tmp/stremio-webos25/harness/consolidation/design-r41/URLs/*.tsv	evidence ledger	Motion and audio reference research: source ledger, per-decision counts and spot checks (DST-009)	research sub-agent DST-009	consolidate	108 full reads on 2026-12-19; no reference media copied
 tmp/stremio-webos25/harness/consolidation/**	plan work	Plan consolidation inputs and handoffs	orchestrator	consolidate	folded into the plan, then deleted
 tmp/stremio-webos25/harness/complaints/**	register	Complaint register	orchestrator	permanent	reviewed at every audit tick
 tmp/stremio-webos25/harness/creation-register.md	register	Creation register of agent-made items	orchestrator	permanent	reviewed at every audit tick
@@ -392,6 +394,9 @@ tmp/stremio-webos25/harness/implementation/notes-MT-003.md	evidence	Minimal addo
 tmp/stremio-webos25/harness/implementation/notes-X-039.md	notes	Implementation notes for safe provider limit readers	implementation	transient	
 tmp/stremio-webos25/harness/implementation/notes-IPT-006.md	note	Research notes for IPT-006 autonomous boot paths: source ledger, lane findings, status	research sub-agent (IPT-006)	transient	
 tmp/stremio-webos25/harness/implementation/notes-MT-001.md	notes	MT-001 implementation handoff notes	unit	transient	
+tmp/stremio-webos25/harness/implementation/notes-NFT-IMPROVE-01.md	note	Research notes for NFT-IMPROVE-01 (audit-method improvements): source ledger, findings, status	research sub-agent (NFT-IMPROVE-01)	transient	
+tmp/stremio-webos25/harness/implementation/notes-DST-009.md	note	Worker continuation notes for the motion and audio reference research (DST-009)	DST-009 worker	transient	
+tmp/stremio-webos25/harness/implementation/notes-X-047.md	notes	Implementation notes for X-047	orchestrator	transient	
 tmp/stremio-webos25/harness/**	harness data	Gate, TV batch, tests and run data (first match wins: earlier specific rows keep their own lifecycle)	orchestrator	transient	classified at the reorganization: used by the final plan or deleted
 tmp/stremio-webos25/shots/**	evidence	Screenshots of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
 tmp/stremio-webos25/videos/**	evidence	Videos of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
