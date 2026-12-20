@@ -366,7 +366,7 @@
                 showClient(url);
                 return;
             }
-            showRetry('Can\'t reach Cinder at ' + url);
+            showRetry('No answer from ' + url);
         });
     }
 
