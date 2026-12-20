@@ -11,7 +11,7 @@
 //
 // Env: GATEWAY_PORT (11483), GATEWAY_PORTS (11480,11481,11482), GATEWAY_DIR (folder of paired.json and pairing.json),
 //      GATEWAY_NAME (name sent to the TV at pairing), GATEWAY_PAIR_ATTEMPTS (3), GATEWAY_PAIR_LOCK_MS (300000),
-//      GATEWAY_MAX_CONNECTIONS (32), GATEWAY_PAIRED_MAX (32), GATEWAY_IDLE_MS (120000), GATEWAY_HANDSHAKE_MS (8000)
+//      GATEWAY_MAX_CONNECTIONS (32), GATEWAY_MAX_PER_SOURCE (4), GATEWAY_PAIRED_MAX (32), GATEWAY_IDLE_MS (120000), GATEWAY_HANDSHAKE_MS (8000)
 'use strict';
 
 const { execFileSync } = require('child_process');
@@ -28,11 +28,13 @@ const DIR = process.env.GATEWAY_DIR || __dirname;
 const MAX_PAIR_ATTEMPTS = parseInt(process.env.GATEWAY_PAIR_ATTEMPTS || '3', 10);
 const PAIR_LOCK_MS = parseInt(process.env.GATEWAY_PAIR_LOCK_MS || '300000', 10);
 const MAX_CONNECTIONS = parseInt(process.env.GATEWAY_MAX_CONNECTIONS || '32', 10);
+const MAX_PER_SOURCE = parseInt(process.env.GATEWAY_MAX_PER_SOURCE || '4', 10);
 const PAIRED_MAX = parseInt(process.env.GATEWAY_PAIRED_MAX || '32', 10);
 const IDLE_MS = parseInt(process.env.GATEWAY_IDLE_MS || '120000', 10);
 const HANDSHAKE_MS = parseInt(process.env.GATEWAY_HANDSHAKE_MS || '8000', 10);
 const PSK_HEX = /^[0-9a-f]{64}$/i;
 let liveConnections = 0;
+const liveBySource = new Map();
 const liveKeys = new Set();
 const PAIRED_FILE = path.join(DIR, 'paired.json');
 const PAIRING_FILE = path.join(DIR, 'pairing.json');
@@ -201,12 +203,19 @@ function onReady(raw, channel, port) {
 
 function onRaw(raw) {
     raw.on('error', () => { try { raw.destroy(); } catch (_) {} });
-    if (isPairLocked(raw.remoteAddress) || liveConnections >= MAX_CONNECTIONS) {
+    const src = String(raw.remoteAddress || 'unknown');
+    if (isPairLocked(src) || liveConnections >= MAX_CONNECTIONS || (liveBySource.get(src) || 0) >= MAX_PER_SOURCE) {
         raw.destroy();
         return;
     }
     liveConnections++;
-    raw.once('close', () => { liveConnections = Math.max(0, liveConnections - 1); });
+    liveBySource.set(src, (liveBySource.get(src) || 0) + 1);
+    raw.once('close', () => {
+        liveConnections = Math.max(0, liveConnections - 1);
+        const n = (liveBySource.get(src) || 1) - 1;
+        if (n <= 0) liveBySource.delete(src);
+        else liveBySource.set(src, n);
+    });
     raw.setTimeout(HANDSHAKE_MS, () => { raw.destroy(); });
     const lookup = (keyId) => {
         const psk = lookupPsk(keyId);

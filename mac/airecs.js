@@ -184,7 +184,7 @@ function send(res, status, body) {
     res.end(JSON.stringify(body));
 }
 
-http.createServer((req, res) => {
+const server = http.createServer((req, res) => {
     // POST /recommend builds rows; GET /health says which model answers
     res.on('error', () => {});
     if (req.method === 'GET' && req.url === '/health') return send(res, 200, { ok: true, model: MODEL });
@@ -197,4 +197,9 @@ http.createServer((req, res) => {
         if (res.destroyed || res.writableEnded) return;
         send(res, err.status || 502, { error: err.message });
     });
-}).listen(PORT, BIND, () => log(`AI recommendations on ${BIND}:${PORT} with ${MODEL}`));
+});
+server.on('error', (err) => {
+    log('listen failed:', err.code || err.message);
+    process.exit(err.code === 'EADDRINUSE' ? 2 : 1);
+});
+server.listen(PORT, BIND, () => log(`AI recommendations on ${BIND}:${PORT} with ${MODEL}`));

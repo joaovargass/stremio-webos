@@ -135,25 +135,34 @@ function ifaceIpv6(list) {
     return null;
 }
 
+function joinOnAddress(socket, name, list, prev) {
+    const addr = ifaceIpv6(list);
+    if (!addr) {
+        log('group not joined on', name, prev.message);
+        return;
+    }
+    try {
+        socket.addMembership(GROUP6, addr);
+    } catch (err) {
+        log('group not joined on', name, err.message);
+    }
+}
+
+function joinOnInterface(socket, name, list) {
+    // Zone-id join first; fall back to the interface address when the kernel rejects it
+    try {
+        socket.addMembership(GROUP6, '::%' + name);
+    } catch (err) {
+        if (err.code === 'EADDRINUSE') return;
+        joinOnAddress(socket, name, list, err);
+    }
+}
+
 function joinGroup6(socket) {
     // The IPv6 group is joined on every interface with IPv6, since a computer can sit on several networks at once
     for (const [name, list] of Object.entries(os.networkInterfaces())) {
         if (!(list || []).some((net) => !net.internal && (net.family === 6 || net.family === 'IPv6'))) continue;
-        try {
-            socket.addMembership(GROUP6, '::%' + name);
-        } catch (err) {
-            if (err.code === 'EADDRINUSE') continue;
-            const addr = ifaceIpv6(list);
-            if (!addr) {
-                log('group not joined on', name, err.message);
-                continue;
-            }
-            try {
-                socket.addMembership(GROUP6, addr);
-            } catch (err2) {
-                log('group not joined on', name, err2.message);
-            }
-        }
+        joinOnInterface(socket, name, list);
     }
 }
 
