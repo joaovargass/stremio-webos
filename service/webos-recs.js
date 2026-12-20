@@ -31,7 +31,7 @@
     function evidence(item, now) {
         // Implicit feedback: finished titles count fully, rewatches more, a title left almost at once counts against
         var share = engagement(item);
-        var last = Date.parse(item.state.lastWatched) || now;
+        var last = window.__twkShared.parseStoredMs(item.state.lastWatched, now);
         var decay = Math.pow(0.5, (now - last) / ((config.halfLifeDays || 60) * DAY_MS));
         var abandoned = share < 0.1 && now - last > 2 * DAY_MS;
         var weight = abandoned ? -(weights.abandoned || 0.3) : share + (weights.rewatch || 0.5) * Math.max(0, (item.state.timesWatched || 0) - 1);
@@ -170,7 +170,11 @@
 
     function buildFromHistory() {
         var now = Date.now();
-        var items = historyItems().sort(function (a, b) { return (Date.parse(b.state.lastWatched) || 0) - (Date.parse(a.state.lastWatched) || 0); }).slice(0, config.historyLimit || 120);
+        var parseMs = window.__twkShared.parseStoredMs;
+        var items = historyItems().sort(function (a, b) {
+            return parseMs(b.state.lastWatched) - parseMs(a.state.lastWatched)
+                || String(a._id || '').localeCompare(String(b._id || ''));
+        }).slice(0, config.historyLimit || 120);
         return inBatches(items, 4, function (item) { return store.metaOf(item.type, item._id); }).then(function (metas) {
             var profile = buildProfile(items.map(function (item) { return evidence(item, now); }), metas);
             profile.history = items.map(function (item, i) { return { item: item, meta: metas[i] }; });

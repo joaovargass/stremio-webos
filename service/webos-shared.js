@@ -194,17 +194,65 @@
         return (hours ? hours + ':' + pad(minutes) : minutes) + ':' + pad(total % 60);
     }
 
+    function fetchWithTimeout(target, init, timeoutMs) {
+        // AbortController (Chrome 66+) cancels on timeout; older engines race fetch against the same timer
+        var ms = timeoutMs || (tweaks.doctor || {}).requestTimeoutMs || 4000;
+        var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        var timer;
+        var options = init ? Object.assign({}, init) : {};
+        if (controller) options.signal = controller.signal;
+        timer = setTimeout(function () { if (controller) controller.abort(); }, ms);
+        var pending = fetch(target, options);
+        if (!controller) {
+            pending = Promise.race([
+                pending,
+                new Promise(function (_resolve, reject) {
+                    setTimeout(function () { reject(new Error('timeout')); }, ms);
+                })
+            ]);
+        }
+        function clearTimer(value) {
+            clearTimeout(timer);
+            return value;
+        }
+        return pending.then(clearTimer, function (err) {
+            clearTimeout(timer);
+            throw err;
+        });
+    }
+
     function fetchJson(target, timeoutMs) {
         // JSON or null on any failure; a server holding the request (a torrent without metadata) must not freeze the caller
-        var controller = typeof AbortController !== 'undefined' ? new AbortController() : null; // Chromium before 66 has none: no timeout abort there
-        var timer = setTimeout(function () { if (controller) controller.abort(); }, timeoutMs || (tweaks.doctor || {}).requestTimeoutMs || 4000);
-        return fetch(target, controller ? { signal: controller.signal } : {})
+        return fetchWithTimeout(target, {}, timeoutMs)
             .then(function (response) { return response.json(); })
-            .catch(function () { return null; })
-            .then(function (body) {
-                clearTimeout(timer);
-                return body;
-            });
+            .catch(function () { return null; });
+    }
+
+    var storageWriteWarned = false;
+
+    function logStorageWriteFailure() {
+        if (storageWriteWarned) return;
+        storageWriteWarned = true;
+        if (window.__twkDebug && window.__twkDebug.action) {
+            window.__twkDebug.action('storage', 'verbose', 'Page storage could not save; the change may be lost after restart');
+        }
+    }
+
+    function parseStoredMs(value, fallback) {
+        // Epoch ms or strict ISO-8601 UTC only; other strings fall back so sort and decay stay deterministic on Chromium 63
+        var fb = fallback != null ? fallback : 0;
+        if (value == null || value === '') return fb;
+        if (typeof value === 'number' && isFinite(value)) return value;
+        var text = String(value).trim();
+        if (/^\d+(\.\d+)?$/.test(text)) {
+            var num = Number(text);
+            return isFinite(num) ? num : fb;
+        }
+        if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/i.test(text)) {
+            var parsed = Date.parse(text);
+            return isFinite(parsed) ? parsed : fb;
+        }
+        return fb;
     }
 
     function whenCoreReady(callback) {
@@ -326,6 +374,9 @@
         timeOfDay: timeOfDay,
         duration: duration,
         fetchJson: fetchJson,
+        fetchWithTimeout: fetchWithTimeout,
+        parseStoredMs: parseStoredMs,
+        logStorageWriteFailure: logStorageWriteFailure,
         whenCoreReady: whenCoreReady,
         savedRate: savedRate,
         learnedRate: learnedRate,

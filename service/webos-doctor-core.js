@@ -65,7 +65,9 @@
         learnedRate.n++;
         if (Date.now() - slot.savedAt < 30000) return;
         slot.savedAt = Date.now();
-        try { localStorage.setItem(slot.key, JSON.stringify(learnedRate)); } catch (_e) {}
+        try { localStorage.setItem(slot.key, JSON.stringify(learnedRate)); } catch (_e) {
+            shared.logStorageWriteFailure();
+        }
     }
 
     function toast(text, hideAfterMs) {
@@ -179,6 +181,7 @@
             if (localStorage.getItem(core.HINT_KEY)) return;
             localStorage.setItem(core.HINT_KEY, '1');
         } catch (_e) {
+            shared.logStorageWriteFailure();
             return;
         }
         toast(core.t('doctor.firstRun'), 9000);

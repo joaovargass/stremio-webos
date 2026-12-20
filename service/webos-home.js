@@ -42,7 +42,10 @@
         var library = window.__twkProfiles.library();
         var items = Object.keys(library.items || {}).map(function (key) { return library.items[key]; }).filter(function (item) {
             return item && !item.removed && !item.temp && /^tt\d+/.test(item._id);
-        }).sort(function (a, b) { return (Date.parse(b._mtime) || 0) - (Date.parse(a._mtime) || 0); });
+        }).sort(function (a, b) {
+            return shared.parseStoredMs(b._mtime) - shared.parseStoredMs(a._mtime)
+                || String(a._id || '').localeCompare(String(b._id || ''));
+        });
         return Promise.all(items.map(function (item) { return window.__twkRecs.metaOf(item.type, item._id); })).then(function (metas) {
             var entries = metas.filter(Boolean).map(function (meta) { return { meta: meta }; });
             var rows = [];
@@ -246,7 +249,7 @@
     Screen.prototype.stopTrailer = function () {
         // Remove the trailer at once, so its sound never outlives the billboard
         clearTimeout(this.timers.fade);
-        if (this.trailerListener) window.removeEventListener('message', this.trailerListener);
+        if (this.trailerListener) this.trailerListener();
         this.trailer.classList.remove('twk-visible');
         this.trailer.textContent = '';
     };

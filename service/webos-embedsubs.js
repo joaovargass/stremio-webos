@@ -103,20 +103,16 @@
         var from = Math.max(0, at - (cfg.behindMs || 15000));
         var to = at + (cfg.aheadMs || 600000);
         s.loading = true;
-        var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-        var timer = setTimeout(function () { if (controller) controller.abort(); }, (cfg.timeoutMs || 40000) + 5000);
         var query = 'media=' + encodeURIComponent(video.src) + '&track=' + s.track + '&from=' + Math.round(from) + '&to=' + Math.round(to);
-        fetch('/__tweaks/embedsubs?' + query, controller ? { signal: controller.signal } : {}).then(function (r) {
+        shared.fetchWithTimeout('/__tweaks/embedsubs?' + query, {}, (cfg.timeoutMs || 40000) + 5000).then(function (r) {
             return r.json().then(function (body) {
                 if (!r.ok) throw new Error(body.error || 'status ' + r.status);
                 return body;
             });
         }).then(function (body) {
-            clearTimeout(timer);
             if (session !== s) return;
             applyEmbedsubsBody(s, video, cfg, body, replace);
         }, function (err) {
-            clearTimeout(timer);
             if (session !== s) return;
             applyEmbedsubsError(s, cfg, err);
         });
@@ -145,7 +141,27 @@
         draw(session.cues.filter(function (c) { return c.s <= now && c.e > now; }).map(function (c) { return c.t; }).join('\n'));
     }
 
-    setInterval(tick, TICK_MS);
+    var tickTimer = null;
+
+    function stopTick() {
+        if (!tickTimer) return;
+        clearInterval(tickTimer);
+        tickTimer = null;
+    }
+
+    function ensureTick() {
+        if (tickTimer) return;
+        tickTimer = setInterval(tick, TICK_MS);
+    }
+
+    function onRouteChange() {
+        if (shared.onPlayer()) ensureTick();
+        else { stopTick(); clear(); }
+    }
+
+    window.addEventListener('hashchange', onRouteChange);
+    window.addEventListener('historyChange', onRouteChange);
+    if (shared.onPlayer()) ensureTick();
     window.addEventListener('twk-setting-changed', function (e) {
         if (/^subtitles\.embedded/.test(e.detail.key)) clear();
     });

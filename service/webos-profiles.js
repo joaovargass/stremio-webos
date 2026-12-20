@@ -30,7 +30,9 @@
     }
 
     function save() {
-        try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (_e) {}
+        try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (_e) {
+            window.__twkShared.logStorageWriteFailure();
+        }
     }
 
     function rawLibrary() {

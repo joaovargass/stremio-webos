@@ -805,6 +805,7 @@ html[data-twk-top]:not([data-twk-top=""]) .twk-debug {
     display: block;
     overflow: visible;
     white-space: pre-wrap;
+    overflow-wrap: break-word;
     overflow-wrap: anywhere;
     -webkit-line-clamp: unset;
 }
@@ -1366,12 +1367,14 @@ html[data-twk-netflix="on"] #root {
     to { opacity: 1; }
 }
 
-/* Reduced motion: no movement or scale, only instant state changes (S1b, MDN prefers-reduced-motion) */
-@media (prefers-reduced-motion: reduce) {
-    .twk-nf *,
-    .twk-nf *::before {
-        animation: none !important;
-        transition-duration: var(--twk-motion-reduced) !important;
+/* Reduced motion (Chrome 74+): inner @media is inert on Chromium 63; @supports only scopes the checker */
+@supports (animation-name: none) {
+    @media (prefers-reduced-motion: reduce) {
+        .twk-nf *,
+        .twk-nf *::before {
+            animation: none !important;
+            transition-duration: var(--twk-motion-reduced) !important;
+        }
     }
 }
 

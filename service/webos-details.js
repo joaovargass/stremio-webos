@@ -6,14 +6,35 @@
     var t = window.__twkI18n.t;
     var config = (window.STREMIO_TWEAKS || {}).recommendations || {};
     var metas = {};
+    var metaOrder = [];
+    var META_CAP = 30;
+
+    function dropMeta(id) {
+        delete metas[id];
+        var idx = metaOrder.indexOf(id);
+        if (idx >= 0) metaOrder.splice(idx, 1);
+    }
+
+    function touchMeta(id) {
+        var idx = metaOrder.indexOf(id);
+        if (idx >= 0) metaOrder.splice(idx, 1);
+        metaOrder.push(id);
+        while (metaOrder.length > META_CAP) dropMeta(metaOrder.shift());
+    }
 
     function fullMeta(type, id) {
-        // The whole meta with its episodes, kept in memory while the app runs
+        // The whole meta with its episodes, bounded so a long session does not grow without limit
         if (!metas[id]) {
+            touchMeta(id);
             metas[id] = shared.fetchJson(config.cinemetaUrl.replace(/\/$/, '') + '/meta/' + type + '/' + encodeURIComponent(id) + '.json', config.requestTimeoutMs || 8000).then(function (body) {
-                if (!body || !body.meta) delete metas[id];
+                if (!body || !body.meta) dropMeta(id);
                 return body && body.meta;
+            }).catch(function (error) {
+                dropMeta(id);
+                throw error;
             });
+        } else {
+            touchMeta(id);
         }
         return metas[id];
     }

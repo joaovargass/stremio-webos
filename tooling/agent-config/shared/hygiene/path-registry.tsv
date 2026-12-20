@@ -142,6 +142,7 @@ tmp/stremio-webos25/tools/target-sims/chromium_engine_state.mjs	script	Chromium 
 tmp/stremio-webos25/tools/target-sims/chromium_engine_http.mjs	script	Chromium 63 launcher CDP HTTP helpers	unit	permanent	
 tmp/stremio-webos25/tools/target-sims/chromium_engine_identity.mjs	script	Chromium 63 launcher process identity probes	unit	permanent	
 tmp/stremio-webos25/tools/target-sims/chromium_engine_lifecycle.mjs	script	Chromium 63 launcher start and stop lifecycle	unit	permanent	
+tmp/stremio-webos25/tools/target-sims/chromium_engine_spawn.mjs	script	Chromium engine spawn screenshot and session bring-up helpers	unit	permanent	
 tmp/stremio-webos25/tools/target-sims/**	code	headless Chromium 63 engine launcher and M63 behavior probe	unit	permanent	
 tmp/stremio-webos25/tools/save-restore/save_restore_common.mjs	module	shared save restore helpers	unit	permanent	
 tmp/stremio-webos25/tools/plan-assembler/tests/check-master/test_apply_fix_shards.py	test	shard applier tests	unit	permanent	
@@ -984,6 +985,13 @@ tmp/stremio-webos25/harness/implementation/profile-checker-fixes2-notes.md	notes
 tmp/stremio-webos25/harness/implementation/lg-engines-evidence.md	evidence	LG Chromium engine download launch and webOS CLI packaging evidence	unit	consolidate	
 tmp/stremio-webos25/harness/implementation/launcher-backup_lg-engines/**	notes	pre-edit backup of Chromium engine launcher modules	unit	transient	
 tmp/stremio-webos25/harness/implementation/profile-checker-fixes2-evidence.md	evidence	profile checker second-pass review-fix evidence	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/engine-modules-fixes-notes.md	notes	implementation notes for engine-modules review fixes EM-001 to EM-022	unit	transient	
+tmp/stremio-webos25/harness/implementation/m63-fixes-notes.md	notes	M63 fixes implementation unit notes	unit	transient	
+tmp/stremio-webos25/harness/implementation/m63-fixes-evidence.md	evidence	M63 review fixes verification	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/engine-modules-fixes-evidence.md	evidence	engine-modules review fixes EM-001 to EM-022 evidence table and Chromium 68 launch outputs	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/product-lg-run-notes.md	notes	LG product engine run worker notes	unit	transient	
+tmp/stremio-webos25/harness/implementation/product-lg-evidence.md	evidence	LG Chromium 68-108 product page CDP evidence	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/build-tools-fixes-notes.md	notes	Implementation notes for build tools review fixes BT-001 through BT-020	unit	transient	
 tmp/stremio-webos25/harness/**	harness data	Gate, TV batch, tests and run data (first match wins: earlier specific rows keep their own lifecycle)	orchestrator	transient	classified at the reorganization: used by the final plan or deleted
 tmp/stremio-webos25/shots/**	evidence	Screenshots of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
 tmp/stremio-webos25/videos/**	evidence	Videos of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted

@@ -102,16 +102,12 @@
         var torrent = shared.sourceTorrent(video.currentSrc);
         var media = torrent ? torrent[0] : video.currentSrc;
         var query = 'media=' + encodeURIComponent(media) + '&sub=' + encodeURIComponent(track.url) + '&at=' + Math.floor(video.currentTime);
-        var controller = typeof AbortController !== 'undefined' ? new AbortController() : null; // Chromium before 66 has none: no timeout abort there
-        var timer = setTimeout(function () { if (controller) controller.abort(); }, config.syncTimeoutMs || 600000);
-        fetch('/__tweaks/subsync?' + query, controller ? { method: 'POST', signal: controller.signal } : { method: 'POST' }).then(function (resp) {
-            clearTimeout(timer);
+        shared.fetchWithTimeout('/__tweaks/subsync?' + query, { method: 'POST' }, config.syncTimeoutMs || 600000).then(function (resp) {
             if (resp.status === 502 || resp.status === 503) return { status: 503, body: null };
             return resp.json().then(function (body) { return { status: resp.status, body: body }; });
         }).then(function (r) {
             handleSyncReply(r, key, track, manual);
         }).catch(function (err) {
-            clearTimeout(timer);
             busy = false;
             delete done[key];
             if (manual) shared.notify(t('subsync.failed'), 4000);
