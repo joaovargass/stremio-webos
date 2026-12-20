@@ -994,6 +994,15 @@ tmp/stremio-webos25/harness/implementation/product-lg-evidence.md	evidence	LG Ch
 tmp/stremio-webos25/harness/implementation/build-tools-fixes-notes.md	notes	Implementation notes for build tools review fixes BT-001 through BT-020	unit	transient	
 tmp/stremio-webos25/harness/implementation/tv-fixes-b-notes.md	notes	Notes of the TV service network and security fixes unit	unit	transient	
 tmp/stremio-webos25/harness/implementation/build-tools-fixes-evidence.md	evidence	Evidence table for build tools review fixes BT-001 through BT-020 and the stub suite	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/tv-fixes-a-notes.md	notes	Notes of the TV service read-ahead and subtitle fixes unit	unit	transient	
+tmp/stremio-webos25/harness/implementation/tv-fixes-a-evidence.md	evidence	Evidence of the TV service read-ahead and subtitle fixes unit	unit	transient	
+tmp/stremio-webos25/harness/implementation/tv-fixes-b-evidence.md	evidence	Evidence of the TV service network and security fixes unit	unit	transient	
+tmp/stremio-webos25/harness/implementation/lg-ipk-proof-notes.md	notes	Notes of the LG IPK package proof unit	unit	transient	
+tmp/stremio-webos25/harness/implementation/lg-ipk-proof-evidence.md	evidence	Evidence of the LG IPK package proof unit	unit	transient	
+tmp/stremio-webos25/harness/implementation/mac-fixes-notes.md	notes	Notes of the Mac helper services fixes unit	unit	transient	
+tmp/stremio-webos25/harness/implementation/mac-fixes-evidence.md	evidence	Evidence of the Mac helper services fixes unit	unit	transient	
+tmp/stremio-webos25/harness/implementation/product-rerun-notes.md	notes	Notes of the product pages rerun unit	unit	transient	
+tmp/stremio-webos25/harness/implementation/product-rerun-evidence.md	evidence	Evidence of the product pages rerun unit	unit	transient	
 tmp/stremio-webos25/harness/**	harness data	Gate, TV batch, tests and run data (first match wins: earlier specific rows keep their own lifecycle)	orchestrator	transient	classified at the reorganization: used by the final plan or deleted
 tmp/stremio-webos25/shots/**	evidence	Screenshots of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
 tmp/stremio-webos25/videos/**	evidence	Videos of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
@@ -1016,6 +1025,7 @@ tmp/stremio-webos25/research/samsung-simulation-runbook.md	research	Samsung Chro
 tmp/stremio-webos25/research/web-targets-runbook.md	documentation	runbook for the official Stremio web client and modern desktop engines	unit	permanent	
 tmp/stremio-webos25/research/mac-app-runbook.md	runbook	rebuild mac Tauri Stremio shell proof	unit	consolidate	
 tmp/stremio-webos25/research/lg-simulation-runbook.md	runbook	LG Chromium engines and webOS CLI simulation runbook	unit	consolidate	
+tmp/stremio-webos25/research/samsung-thin-shell-research.md	research	Samsung Tizen thin shell research: hosted start page limits, key registration, packaging, M63 gaps	unit	consolidate	
 tmp/stremio-webos25/research/**	research	Saved research notes	orchestrator	consolidate	kept where a decision of the final plan cites it, merged by topic
 tmp/stremio-webos25/opus/**	audit	Earlier audit documents	orchestrator	consolidate	findings folded into the plan, documents deleted
 tmp/stremio-webos25/rubric/**	rubric	Gate rubrics	orchestrator	permanent	used by the gate
