@@ -5,6 +5,9 @@
 (function () {
     var config = (window.STREMIO_TWEAKS || {}).recommendations || {};
     var weights = config.weights || {};
+    function wgt(key, fallback) {
+        return weights[key] !== undefined ? weights[key] : fallback;
+    }
     var store = window.__twkRecsStore;
     var t = window.__twkI18n.t;
     var DAY_MS = 86400000;
@@ -34,7 +37,7 @@
         var last = window.__twkShared.parseStoredMs(item.state.lastWatched, now);
         var decay = Math.pow(0.5, (now - last) / ((config.halfLifeDays || 60) * DAY_MS));
         var abandoned = share < 0.1 && now - last > 2 * DAY_MS;
-        var weight = abandoned ? -(weights.abandoned || 0.3) : share + (weights.rewatch || 0.5) * Math.max(0, (item.state.timesWatched || 0) - 1);
+        var weight = abandoned ? -wgt('abandoned', 0.3) : share + wgt('rewatch', 0.5) * Math.max(0, (item.state.timesWatched || 0) - 1);
         return { id: item._id, type: item.type, name: item.name, share: share, last: last, weight: weight * decay };
     }
 
@@ -98,9 +101,9 @@
         var fresh = meta.year && meta.year >= new Date().getFullYear() - 1 ? 1 : 0;
         var fatigue = Math.max(0, (store.count(meta.id) || 0) - (config.fatigueAfter || 6));
         var sameFranchise = (profile.franchises[franchise(meta.name).toLowerCase()] || 0) > 0 ? 1 : 0;
-        return (weights.franchise || 2) * sameFranchise + (weights.genre || 3) * genres + (weights.people || 1.5) * people + (weights.type || 0.5) * type + (weights.decade || 0.3) * decade +
-            (weights.rating || 0.6) * rating + (weights.popularity || 0.4) * popularity + (weights.fresh || 0.3) * fresh +
-            (weights.explore || 0.15) * dailyNoise(meta.id) - (weights.fatigue || 0.1) * fatigue;
+        return wgt('franchise', 2) * sameFranchise + wgt('genre', 3) * genres + wgt('people', 1.5) * people + wgt('type', 0.5) * type + wgt('decade', 0.3) * decade +
+            wgt('rating', 0.6) * rating + wgt('popularity', 0.4) * popularity + wgt('fresh', 0.3) * fresh +
+            wgt('explore', 0.15) * dailyNoise(meta.id) - wgt('fatigue', 0.1) * fatigue;
     }
 
     function similarity(a, b) {
@@ -349,6 +352,7 @@
         }).filter(function (row) { return row.items.length >= (config.minRowItems || 4); });
         cache[period] = { slot: slot, requested: slot, at: Date.now(), model: answer.model, rows: rows };
         store.writeJson(AI_KEY, cache);
+        window.dispatchEvent(new CustomEvent('twk-recs-updated'));
     }
 
     function aiRows() {
@@ -385,9 +389,12 @@
         });
     }
 
+    window.addEventListener('twk-profile-changed', function () { profileCache = null; });
+
     window.__twkRecs = {
         pageFor: pageFor, quickPage: quickPage, rankResults: rankResults,
         noteShown: store.noteShown, noteOpened: store.noteOpened, metaOf: store.metaOf,
-        catalog: store.catalog, genreName: genreName, similarity: similarity, compact: store.compact
+        catalog: store.catalog, genreName: genreName, similarity: similarity, compact: store.compact,
+        score: score
     };
 })();

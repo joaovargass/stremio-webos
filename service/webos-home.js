@@ -11,9 +11,16 @@
     var YOUTUBE = 'https://www.youtube-nocookie.com/embed/';
     var trailer = window.__twkHomeTrailer;
 
-    function readJson(key) {
-        // Page storage the core keeps, or nothing when it is unavailable
-        try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch (_e) { return null; }
+    function bindPageRefresh(screen) {
+        function onPageRefresh() {
+            if (screen.name === 'details' || screen.name === 'mylist') return;
+            loadPage(screen.name, screen.params, false).then(function (page) {
+                if (screen.alive) screen.setPage(page);
+            }).catch(function () {});
+        }
+        screen.onPageRefresh = onPageRefresh;
+        window.addEventListener('twk-recs-updated', onPageRefresh);
+        window.addEventListener('twk-profile-changed', onPageRefresh);
     }
 
     function continueEntry(item) {
@@ -91,6 +98,7 @@
         this.row = 0;
         this.cols = {};
         this.page = { billboard: [], rows: [] };
+        this.heroMetaId = null;
         this.timers = {};
         this.alive = true;
         this.build(container);
@@ -113,8 +121,7 @@
         // Draw a page, keeping the viewer's place when it replaces a quicker one
         var self = this;
         var first = !this.page.rows.length && !this.page.billboard.length;
-        clearTimeout(this.timers.meta);
-        this.timers.meta = 0;
+        trailer.clearSlideTimers(this.timers);
         this.page = page;
         page.onButtons = function () { if (!self.alive) return; self.renderButtons(); self.paint(); };
         this.renderButtons();
@@ -125,7 +132,9 @@
         this.row = Math.min(this.row, Math.max(0, page.rows.length - 1));
         if (first || this.mode === 'billboard' || !page.rows.length) {
             this.mode = page.billboard.length ? 'billboard' : 'rows';
-            this.showSlide(first ? 0 : Math.min(this.slide, page.billboard.length - 1));
+            if (first) this.slide = 0;
+            else if (page.billboard.length) this.slide = Math.min(this.slide, page.billboard.length - 1);
+            trailer.syncBillboardHero(this, first, element);
         }
         this.paint();
     };
@@ -151,6 +160,7 @@
         var screen = this;
         this.onProfilesOpen = function () { screen.focusChanged(false); };
         window.addEventListener('twk-profiles-open', this.onProfilesOpen);
+        bindPageRefresh(screen);
     };
 
     Screen.prototype.renderButtons = function () {
@@ -202,19 +212,18 @@
     };
 
     Screen.prototype.showSlide = function (index) {
-        // Put one billboard title on screen and plan its trailer
         var titles = this.page.billboard;
-        if (!titles.length) return this.showMeta(null);
-        this.slide = (index + titles.length) % titles.length;
-        this.stopTrailer();
-        this.showMeta(titles[this.slide]);
-        this.dots.textContent = '';
-        for (var i = 0; i < titles.length; i++) this.dots.appendChild(element('span', 'twk-nf-dot' + (i === this.slide ? ' twk-nf-dot-on' : '')));
-        this.planSlide();
+        if (!titles.length) {
+            this.heroMetaId = null;
+            return this.showMeta(null);
+        }
+        var next = (index + titles.length) % titles.length;
+        var slideChanged = next !== this.slide;
+        this.slide = next;
+        trailer.syncBillboardHero(this, slideChanged, element);
     };
 
     Screen.prototype.planSlide = function () {
-        // While the billboard has the focus its trailer starts after a pause, and the carousel moves on later
         var self = this;
         clearTimeout(this.timers.trailer);
         clearTimeout(this.timers.next);
@@ -226,7 +235,6 @@
     };
 
     Screen.prototype.sendTrailer = function (command) {
-        // The embedded player takes commands as messages; only the sound is ever sent
         var frame = this.trailer.firstChild;
         if (frame && frame.contentWindow) frame.contentWindow.postMessage(JSON.stringify({ event: 'command', func: command, args: [] }), '*');
     };
@@ -247,7 +255,6 @@
     };
 
     Screen.prototype.stopTrailer = function () {
-        // Remove the trailer at once, so its sound never outlives the billboard
         clearTimeout(this.timers.fade);
         if (this.trailerListener) this.trailerListener();
         this.trailer.classList.remove('twk-visible');
@@ -255,7 +262,6 @@
     };
 
     Screen.prototype.showMeta = function (meta) {
-        // The large title area: art, logo or name, one line of facts and the synopsis
         this.art.style.backgroundImage = meta && meta.background ? shared.cssUrl(meta.background) : '';
         this.logo.style.display = meta && meta.logo ? '' : 'none';
         if (meta && meta.logo) this.logo.src = meta.logo;
@@ -352,13 +358,11 @@
     };
 
     Screen.prototype.setButton = function (index) {
-        // Move between Play and More info
         this.button = index;
         this.paint();
     };
 
     Screen.prototype.toBillboard = function () {
-        // Back to the top: the current billboard title again, with its trailer plan
         if (!this.page.billboard.length) return;
         this.mode = 'billboard';
         clearTimeout(this.timers.meta);
@@ -367,7 +371,6 @@
     };
 
     Screen.prototype.focusChanged = function (active) {
-        // The menu took or gave back the focus: the trailer stops while the menu is open
         this.active = active;
         if (!active) {
             this.stopTrailer();
@@ -385,6 +388,8 @@
         this.alive = false;
         if (this.page) { this.page.dead = true; clearTimeout(this.page.pending); }
         window.removeEventListener('twk-profiles-open', this.onProfilesOpen);
+        window.removeEventListener('twk-recs-updated', this.onPageRefresh);
+        window.removeEventListener('twk-profile-changed', this.onPageRefresh);
         Object.keys(timers).forEach(function (key) { clearTimeout(timers[key]); });
         this.stopTrailer();
     };

@@ -55,7 +55,6 @@
             entry.appendChild(icon(item.id));
             item.label = entry.appendChild(element('span', 'twk-nf-menu-label'));
             item.node = entry;
-            entry.addEventListener('mouseenter', function () { setMenuFocus(i, true); });
             entry.addEventListener('click', function (e) { e.stopPropagation(); choose(i); });
         });
         content = root.appendChild(element('main', 'twk-nf-content'));
