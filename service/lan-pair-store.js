@@ -1,0 +1,229 @@
+// Device-token file and pairing window for /__tweaks LAN claim.
+// Tokens are SHA-256 hashed at rest; the window file is lan-pairing.json.
+var crypto = require('crypto');
+var fs = require('fs');
+var path = require('path');
+var secure = require('./securechannel');
+var state = require('./state');
+
+var liveWindow = null;
+
+function servers() {
+    return state.tweaks.servers || {};
+}
+
+function pairSettings() {
+    return servers().secureLink || {};
+}
+
+function windowMs() {
+    return pairSettings().pairWindowMs || 300000;
+}
+
+function windowFailLimit() {
+    return pairSettings().pairWindowFailLimit || 10;
+}
+
+function dataDir() {
+    if (process.env.GATEWAY_DIR) return process.env.GATEWAY_DIR;
+    if (process.env.CINDER_TWEAKS) return path.dirname(process.env.CINDER_TWEAKS);
+    return process.env.APP_PATH || __dirname;
+}
+
+function devicesPath() {
+    return path.join(dataDir(), 'lan-devices.json');
+}
+
+function windowPath() {
+    return path.join(dataDir(), 'lan-pairing.json');
+}
+
+function writePrivate(file, value) {
+    var dir = path.dirname(file);
+    var temp = path.join(dir, '.' + path.basename(file) + '.' + process.pid + '.' + crypto.randomBytes(6).toString('hex') + '.tmp');
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    try {
+        fs.writeFileSync(temp, JSON.stringify(value), { mode: 0o600 });
+        fs.renameSync(temp, file);
+        fs.chmodSync(file, 0o600);
+    } catch (err) {
+        try { fs.unlinkSync(temp); } catch (_) {}
+        throw err;
+    }
+}
+
+function readJson(file, fallback) {
+    try {
+        return JSON.parse(fs.readFileSync(file, 'utf8'));
+    } catch (_) {
+        return fallback;
+    }
+}
+
+function loadDevices() {
+    var store = readJson(devicesPath(), { devices: {} });
+    if (!store || typeof store !== 'object' || !store.devices || typeof store.devices !== 'object') {
+        return { devices: {} };
+    }
+    return store;
+}
+
+function saveDevices(store) {
+    writePrivate(devicesPath(), store);
+}
+
+function rawToken(token) {
+    if (!/^[0-9a-f]{64}$/.test(String(token || ''))) return null;
+    var raw = Buffer.from(String(token), 'hex');
+    return raw.length === 32 ? raw : null;
+}
+
+function tokenIdOf(raw) {
+    return crypto.createHash('sha256').update(raw).digest().slice(0, 8).toString('hex');
+}
+
+function tokenHashOf(raw) {
+    return crypto.createHash('sha256').update(raw).digest();
+}
+
+function hashesEqual(storedHex, raw) {
+    if (!storedHex || typeof storedHex !== 'string') return false;
+    var got;
+    try { got = Buffer.from(storedHex, 'hex'); } catch (_) { return false; }
+    var want = tokenHashOf(raw);
+    if (got.length !== want.length) return false;
+    return crypto.timingSafeEqual(got, want);
+}
+
+function idleExpired(row) {
+    var days = (servers().lanPair || {}).idleDays || 0;
+    if (!days) return false;
+    var last = Date.parse(row.lastUsed || row.pairedAt || '');
+    return !isFinite(last) || Date.now() - last > days * 86400000;
+}
+
+function randomPairCode() {
+    var n = secure.PAIR_CODE_DIGITS;
+    var out = '';
+    while (out.length < n) {
+        var byte = crypto.randomBytes(1)[0];
+        if (byte >= 250) continue;
+        out += String(byte % 10);
+    }
+    if (out.charAt(0) === '0') out = '1' + out.slice(1);
+    return out;
+}
+
+function codesEqual(left, right) {
+    var a = Buffer.from(String(left || ''));
+    var b = Buffer.from(String(right || ''));
+    if (a.length !== b.length) return false;
+    return crypto.timingSafeEqual(a, b);
+}
+
+function persistWindow(window) {
+    liveWindow = window;
+    writePrivate(windowPath(), {
+        code: window.code,
+        expiresAt: window.expiresAt,
+        attempts: window.attempts
+    });
+}
+
+function closeWindow() {
+    liveWindow = null;
+    try { fs.unlinkSync(windowPath()); } catch (_) {}
+}
+
+function readWindow() {
+    var now = Date.now();
+    if (liveWindow && now <= liveWindow.expiresAt) return liveWindow;
+    var file = readJson(windowPath(), null);
+    if (!file || !secure.pairCodeOk(file.code) || now > Number(file.expiresAt)) {
+        liveWindow = null;
+        return null;
+    }
+    liveWindow = {
+        code: String(file.code),
+        expiresAt: Number(file.expiresAt),
+        attempts: Number(file.attempts) || 0
+    };
+    return liveWindow;
+}
+
+function openWindow() {
+    var window = {
+        code: randomPairCode(),
+        expiresAt: Date.now() + windowMs(),
+        attempts: 0
+    };
+    persistWindow(window);
+    return { code: window.code, expiresAt: window.expiresAt };
+}
+
+function noteWindowFail(window) {
+    window.attempts++;
+    if (window.attempts >= windowFailLimit()) closeWindow();
+    else persistWindow(window);
+}
+
+function claimDevice(code, name) {
+    var window = readWindow();
+    if (!window) return null;
+    if (window.attempts >= windowFailLimit()) {
+        closeWindow();
+        return null;
+    }
+    if (!secure.pairCodeOk(code) || !codesEqual(code, window.code)) {
+        noteWindowFail(window);
+        return null;
+    }
+    var raw = crypto.randomBytes(32);
+    var store = loadDevices();
+    store.devices[tokenIdOf(raw)] = {
+        tokenHash: tokenHashOf(raw).toString('hex'),
+        name: String(name || '').slice(0, 80),
+        pairedAt: new Date().toISOString(),
+        lastUsed: new Date().toISOString()
+    };
+    saveDevices(store);
+    closeWindow();
+    return raw.toString('hex');
+}
+
+function matchToken(token) {
+    var raw = rawToken(token);
+    if (!raw) return false;
+    var store = loadDevices();
+    var row = store.devices[tokenIdOf(raw)];
+    if (!row || idleExpired(row) || !hashesEqual(row.tokenHash, raw)) return false;
+    row.lastUsed = new Date().toISOString();
+    try { saveDevices(store); } catch (_) {}
+    return true;
+}
+
+function revokeDevice(token) {
+    var raw = rawToken(token);
+    if (!raw) return false;
+    var store = loadDevices();
+    var id = tokenIdOf(raw);
+    var row = store.devices[id];
+    if (!row || !hashesEqual(row.tokenHash, raw)) return false;
+    delete store.devices[id];
+    saveDevices(store);
+    return true;
+}
+
+function forgetAll() {
+    saveDevices({ devices: {} });
+    closeWindow();
+}
+
+module.exports = {
+    openWindow: openWindow,
+    claimDevice: claimDevice,
+    revokeDevice: revokeDevice,
+    forgetAll: forgetAll,
+    matchToken: matchToken,
+    rawToken: rawToken
+};

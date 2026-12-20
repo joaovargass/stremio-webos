@@ -20,6 +20,7 @@ var path = require('path');
 var Service = loadServiceModule();
 var state = require('./state');
 var control = require('./control');
+var lanPair = require('./lan-pair');
 var staticFiles = require('./static');
 var routing = require('./routing');
 var torrents = require('./torrents');
@@ -49,8 +50,16 @@ service.register('start', function(message) {
 function dispatchRequest(req, res) {
     var urlPath = req.url.split('?')[0];
     if (urlPath.indexOf('/__tweaks/') === 0) {
-        var postOnly = urlPath === '/__tweaks/route' || urlPath === '/__tweaks/warm' || urlPath === '/__tweaks/mirror' || urlPath === '/__tweaks/forget' || urlPath === '/__tweaks/subsync' || urlPath === '/__tweaks/pair/keys' || urlPath === '/__tweaks/overrides' || (urlPath === '/__tweaks/ai' && req.method !== 'GET');
+        if (urlPath === '/__tweaks/lan-pair/claim') return lanPair.serveClaim(req, res);
+        if (urlPath === '/__tweaks/lan-pair/revoke') return lanPair.serveRevoke(req, res);
+        var postOnly = urlPath === '/__tweaks/route' || urlPath === '/__tweaks/warm' || urlPath === '/__tweaks/mirror' || urlPath === '/__tweaks/forget' || urlPath === '/__tweaks/subsync' || urlPath === '/__tweaks/pair/keys' || urlPath === '/__tweaks/overrides' || urlPath === '/__tweaks/lan-pair/window' || (urlPath === '/__tweaks/ai' && req.method !== 'GET');
         if (!control.tweaksAllowed(req, res, postOnly)) return;
+        if (urlPath === '/__tweaks/lan-pair/window') {
+            if (!lanPair.loopbackOnly(req, res)) return;
+            var opened = lanPair.openWindow();
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            return res.end(JSON.stringify({ code: opened.code, expiresAt: opened.expiresAt }));
+        }
         if (urlPath === '/__tweaks/status') return diagnostics.serveStatus(req.url, res);
         if (urlPath === '/__tweaks/route') return routing.serveRoute(req, res);
         if (urlPath === '/__tweaks/warm') return torrents.serveWarm(req, res);

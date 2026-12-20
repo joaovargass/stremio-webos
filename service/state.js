@@ -16,7 +16,11 @@ var DEFAULT_TWEAKS = {
         probePath: 'stats.json',
         probeTimeoutMs: 10000,
         recheckIntervalMs: 30000,
-        secureLink: {}
+        secureLink: {},
+        bindLan: false,
+        bindHost: '0.0.0.0',
+        lanPair: { idleDays: 0 },
+        publicOrigins: []
     }
 };
 
@@ -49,6 +53,10 @@ function loadTweaks() {
     if (!Array.isArray(tweaks.servers.candidates) || !tweaks.servers.candidates.length) tweaks.servers.candidates = DEFAULT_TWEAKS.servers.candidates.slice();
     if (!tweaks.servers.secureLink) tweaks.servers.secureLink = {};
     if (!tweaks.servers.coreUrl) tweaks.servers.coreUrl = DEFAULT_TWEAKS.servers.coreUrl;
+    if (typeof tweaks.servers.bindLan !== 'boolean') tweaks.servers.bindLan = false;
+    if (!tweaks.servers.bindHost) tweaks.servers.bindHost = '0.0.0.0';
+    if (!tweaks.servers.lanPair) tweaks.servers.lanPair = { idleDays: 0 };
+    if (!Array.isArray(tweaks.servers.publicOrigins)) tweaks.servers.publicOrigins = [];
     return tweaks;
 }
 

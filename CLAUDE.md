@@ -31,6 +31,8 @@ samsung/              # Tizen 5.0 TV web widget — local shell, remote client i
 
 service/              # webOS service
   launch.js           # Entry: wires modules and handles incoming Luna requests for the streaming service
+  lan-pair.js         # Host/Origin/peer/token policy for /__tweaks (claim and revoke routes)
+  lan-pair-store.js   # Hashed LAN device tokens and pairing window file for lan-pair.js
   node-host.js        # Plain Node Service stand-in when webos-service is absent (Mac / home server)
   ai-routes.js        # GET/POST /__tweaks/ai — starts and polls the computer AI recommendation jobs (daily/weekly)
   app-cache.js        # On-disk Stremio cache folder, pruning, and torrent profile pushed to the TV server at start
@@ -111,6 +113,7 @@ mac/                  # Optional dedicated streaming server for a Mac on the sam
   devmode-keepalive.sh # Resets the 1000 h Dev Mode session daily
   gateway.js          # Secure gateway for the TV link, port 11483
   pair.sh             # Pairing helper: accepts the TV's PAIR_CODE_DIGITS code (10, from securechannel.js)
+  lan-pair.sh         # Opens a LAN /__tweaks pairing window (writes lan-pairing.json, not pairing.json)
   ffsubsync-requirements.txt # Python dependencies of the sync service
   server.js.sha256    # Checksum of the downloaded desktop server.js, verified before it is patched
 

@@ -13,6 +13,12 @@
         "warmIdleMinutes": 3,
         "keepTorrentFolders": 30,
         "useLan": true,
+        "bindLan": false,
+        "bindHost": "0.0.0.0",
+        "lanPair": {
+            "idleDays": 0
+        },
+        "publicOrigins": [],
         "discover": {
             "enabled": true,
             "query": "stremio-lan?",

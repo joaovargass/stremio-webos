@@ -15,23 +15,6 @@ function proxyTimeoutMs() {
     return (state.tweaks.servers || {}).proxyTimeoutMs || 120000;
 }
 
-function isLoopbackPeer(addr) {
-    return net.isLoopbackPeer(addr);
-}
-
-function controlHostOk(req) {
-    var host = String(req.headers.host || '').toLowerCase();
-    var port = String(state.proxyUrl.port);
-    return host === '127.0.0.1:' + port || host === 'localhost:' + port;
-}
-
-function controlOriginOk(req) {
-    var origin = req.headers.origin;
-    if (!origin) return true;
-    var port = String(state.proxyUrl.port);
-    return origin === 'http://127.0.0.1:' + port || origin === 'http://localhost:' + port;
-}
-
 function forbid(res) {
     res.writeHead(403, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ error: 'forbidden' }));
@@ -39,11 +22,7 @@ function forbid(res) {
 }
 
 function tweaksAllowed(req, res, postOnly) {
-    if (!isLoopbackPeer(req.socket && req.socket.remoteAddress)) return forbid(res);
-    if (!controlHostOk(req)) return forbid(res);
-    if (!controlOriginOk(req)) return forbid(res);
-    if (postOnly && req.method !== 'POST') return forbid(res);
-    return true;
+    return lanPair.tweaksAllowed(req, res, postOnly);
 }
 
 function hostKey(hostname, port, protocol) {
@@ -283,3 +262,6 @@ module.exports = {
     servePair: servePair,
     servePairKeys: servePairKeys
 };
+
+// After exports so lan-pair.js can use forbid and readBody at load.
+var lanPair = require('./lan-pair');
