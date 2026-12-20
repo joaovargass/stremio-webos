@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import os
 import shutil
 import sys
 from pathlib import Path
@@ -65,14 +66,14 @@ def _named(path: Path, plan: str) -> bool:
 def _free_trash_path(name: str) -> Path:
     """Return a Trash path that does not already exist."""
     target = TRASH / name
-    if not target.exists():
+    if not os.path.lexists(str(target)):
         return target
     stamp = dt.datetime.now(dt.UTC).strftime("%Y%m%dT%H%M%S")
     index = 0
     while True:
         suffix = stamp if index == 0 else f"{stamp}__{index}"
         candidate = TRASH / f"{name}__{suffix}"
-        if not candidate.exists():
+        if not os.path.lexists(str(candidate)):
             return candidate
         index += 1
 
@@ -94,6 +95,9 @@ def run(apply: bool) -> int:
     plan, found = _plan_text()
     if not found:
         print("WARN: live plan folder has no readable REQUIREMENTS, TASKS or README")
+        if apply:
+            print("FAIL: refuse --apply when the live plan is unreadable")
+            return -1
     count = 0
     for _ in range(10):
         batch = [path for path in _empty_folders() if not _named(path, plan)]
@@ -117,7 +121,7 @@ def main() -> int:
     args = parser.parse_args()
     total = run(args.apply)
     print(f"total: {total}")
-    return 0
+    return 2 if total < 0 else 0
 
 
 if __name__ == "__main__":

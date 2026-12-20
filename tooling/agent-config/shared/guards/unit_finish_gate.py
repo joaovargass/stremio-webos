@@ -57,6 +57,7 @@ REPORT_PATHS = (
     re.compile(r"DELIVERABLE\s*:\s*`?([^\s`]+\.(?:md|txt|tsv|json))"),
     re.compile(r"REPORT(?: FILE)?(?:\s*\([^)]*\))?\s*:\s*`?([^\s`]+\.(?:md|txt|tsv))"),
 )
+REPORT_TAIL_BYTES = 65536
 _HOOK_LOG = None
 
 
@@ -175,34 +176,47 @@ def _messages(rollout: Path) -> list[tuple[str, str]]:
     return found
 
 
+def _contained_path(path: Path) -> Path | None:
+    """Return the resolved path when it stays inside PROJECT or TASK_ROOT."""
+    # Resolve first so a symlink inside the project cannot point at a credentials file.
+    try:
+        resolved = path.resolve()
+    except OSError:
+        return None
+    if _inside(resolved, PROJECT) or _inside(resolved, TASK_ROOT):
+        return resolved
+    return None
+
+
 def _report_path(brief: str, cwd: Path) -> Path | None:
-    """Return the deliverable path the brief names, resolved against the project."""
+    """Return the deliverable path the brief names, when it stays in the project."""
     for pattern in REPORT_PATHS:
         match = pattern.search(brief)
         if not match:
             continue
         raw = Path(match.group(1))
-        candidates = (
-            [raw]
-            if raw.is_absolute()
-            else [TASK_ROOT / raw, cwd / raw, PROJECT / raw]
-        )
-        existing = [item for item in candidates if item.is_file()]
-        with_parent = [item for item in candidates if item.parent.is_dir()]
-        return (existing or with_parent or candidates)[0]
+        candidates = [raw] if raw.is_absolute() else [TASK_ROOT / raw, cwd / raw, PROJECT / raw]
+        contained = [item for item in (_contained_path(path) for path in candidates) if item]
+        existing = [item for item in contained if item.is_file()]
+        with_parent = [item for item in contained if item.parent.is_dir()]
+        picked = existing or with_parent or contained
+        if picked:
+            return picked[0]
     return None
 
 
 def _last_line(path: Path) -> str:
-    """Return the last non-empty line of a text file, or an empty string."""
+    """Return the last non-empty line of a text file, reading at most the tail."""
+    # Only the tail is needed for the verdict line; a huge file must not be loaded whole.
     try:
-        lines = [
-            line.strip()
-            for line in path.read_text(encoding="utf-8").splitlines()
-            if line.strip()
-        ]
+        with path.open("rb") as handle:
+            handle.seek(0, os.SEEK_END)
+            size = handle.tell()
+            handle.seek(max(0, size - REPORT_TAIL_BYTES))
+            data = handle.read().decode("utf-8", errors="replace")
     except (OSError, UnicodeDecodeError):
         return ""
+    lines = [line.strip() for line in data.splitlines() if line.strip()]
     return lines[-1] if lines else ""
 
 

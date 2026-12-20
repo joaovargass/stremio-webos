@@ -34,7 +34,7 @@ def to_regex(pattern: str) -> re.Pattern[str]:
     index = 0
     while index < len(pattern):
         if pattern.startswith("**/", index):
-            out += ".+/"
+            out += "(?:.*/)?"
             index += 3
         elif pattern.startswith("**", index):
             out += ".*"

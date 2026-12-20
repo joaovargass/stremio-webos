@@ -107,6 +107,28 @@ tmp/stremio-webos25/tools/naming/naming_paths.py	source	Path confinement helpers
 tmp/stremio-webos25/tools/ai-safety/fixtures/expected_tool_allowlist.json	data	Expected AI tool allowlist fixture for fuzz_suite	unit	permanent	
 tmp/stremio-webos25/tools/ai-safety/fuzz_suite_helpers.py	script	fuzz_suite I/O and timeout helpers	unit	permanent	
 tmp/stremio-webos25/tools/guards/subagent_cap_pool.py	source	Shared free and paid pool classification for the subagent cap hook	unit	permanent	
+tmp/stremio-webos25/tools/naming/naming_test_helpers.py	test	Naming checker test split from test_check_naming.py	test-split worker	permanent	
+tmp/stremio-webos25/tools/naming/test_check_naming_prose.py	test	Naming checker test split from test_check_naming.py	test-split worker	permanent	
+tmp/stremio-webos25/tools/naming/test_check_naming_tables.py	test	Naming checker test split from test_check_naming.py	test-split worker	permanent	
+tmp/stremio-webos25/tools/naming/test_check_naming_registry.py	test	Naming checker test split from test_check_naming.py	test-split worker	permanent	
+tmp/stremio-webos25/tools/naming/test_check_naming_process.py	test	Naming checker test split from test_check_naming.py	test-split worker	permanent	
+tmp/stremio-webos25/tools/naming/test_check_naming_cli.py	test	Naming checker test split from test_check_naming.py	test-split worker	permanent	
+tmp/stremio-webos25/tools/plan-assembler/tests/check-master/check_master_test_helpers.py	test	P2 checker test split from test_check_master.py	test-split worker	permanent	
+tmp/stremio-webos25/tools/plan-assembler/tests/check-master/test_check_master_consistency.py	test	P2 checker test split from test_check_master.py	test-split worker	permanent	
+tmp/stremio-webos25/tools/plan-assembler/tests/check-master/test_check_master_publish.py	test	P2 checker test split from test_check_master.py	test-split worker	permanent	
+tmp/stremio-webos25/tools/plan-assembler/tests/check-master/test_check_master_markers.py	test	P2 checker test split from test_check_master.py	test-split worker	permanent	
+tmp/stremio-webos25/tools/plan-assembler/tests/check-master/test_check_master_ledger.py	test	P2 checker test split from test_check_master.py	test-split worker	permanent	
+tmp/stremio-webos25/tools/plan-assembler/tests/check-master/test_check_master_ready.py	test	P2 checker test split from test_check_master.py	test-split worker	permanent	
+tmp/stremio-webos25/tools/plan-assembler/tests/plan-quality-b/plan_quality_rules_k_helpers.py	test	Plan quality Q33-Q44 test split from test_check_plan_quality_rules_k.py	test-split worker	permanent	
+tmp/stremio-webos25/tools/plan-assembler/tests/plan-quality-b/test_check_plan_quality_rules_k_local_paths.py	test	Plan quality Q33-Q44 test split from test_check_plan_quality_rules_k.py	test-split worker	permanent	
+tmp/stremio-webos25/tools/plan-assembler/tests/plan-quality-b/test_check_plan_quality_rules_k_owner_quotes.py	test	Plan quality Q33-Q44 test split from test_check_plan_quality_rules_k.py	test-split worker	permanent	
+tmp/stremio-webos25/tools/plan-assembler/tests/plan-quality-b/test_check_plan_quality_rules_k_names.py	test	Plan quality Q33-Q44 test split from test_check_plan_quality_rules_k.py	test-split worker	permanent	
+tmp/stremio-webos25/tools/plan-assembler/tests/plan-quality-b/test_check_plan_quality_rules_k_citations.py	test	Plan quality Q33-Q44 test split from test_check_plan_quality_rules_k.py	test-split worker	permanent	
+tmp/stremio-webos25/tools/plan-assembler/tests/plan-quality-a/plan_quality_rules_e_helpers.py	test	Plan quality test split under 400 lines	test-split worker	permanent	
+tmp/stremio-webos25/tools/plan-assembler/tests/plan-quality-a/test_check_plan_quality_rules_e_namespace.py	test	Plan quality test split under 400 lines	test-split worker	permanent	
+tmp/stremio-webos25/tools/plan-assembler/tests/plan-quality-a/test_check_plan_quality_rules_e_acceptance.py	test	Plan quality test split under 400 lines	test-split worker	permanent	
+tmp/stremio-webos25/tools/plan-assembler/tests/plan-quality-a/test_check_plan_quality_rules_f_schema.py	test	Plan quality test split under 400 lines	test-split worker	permanent	
+tmp/stremio-webos25/tools/plan-assembler/tests/plan-quality-a/test_check_plan_quality_rules_f_waves.py	test	Plan quality test split under 400 lines	test-split worker	permanent	
 tmp/stremio-webos25/tools/**	tool	Scripts, checkers and tests of the project	orchestrator	permanent	one folder per subject, each with a README line in the tools index
 tmp/stremio-webos25/harness/consolidation/MASTER/NAMING_STANDARD.md	documentation	Canonical naming standard for task X-050	tooling owner	permanent	
 tmp/stremio-webos25/harness/consolidation/MASTER/records/version-agent_X-047.md	evidence	Agent configuration version inventory for X-047	orchestrator	permanent	Paths and verification findings only
@@ -876,6 +898,15 @@ tmp/stremio-webos25/harness/implementation/node-review-fixes-evidence.md	report	
 tmp/stremio-webos25/harness/implementation/notes-agentcfg-fixes.md	notes	Implementation notes for agentcfg script fixes unit	unit	transient	
 tmp/stremio-webos25/harness/implementation/agentcfg-fixes-evidence.md	evidence	Per-finding evidence for agentcfg script review fixes	unit	consolidate	
 tmp/stremio-webos25/harness/implementation/notes-test-split.md	notes	Implementation notes for splitting Python test files over 400 lines	test-split worker	transient	
+tmp/stremio-webos25/harness/implementation/test-split-evidence.md	evidence	Proof of splitting Python test files over 400 lines	test-split worker	transient	
+tmp/stremio-webos25/harness/implementation/notes-state-tools-fixes-2.md	note	Implementation notes for state tools re-review fixes	state-tools-fixes-2 unit	transient	
+tmp/stremio-webos25/harness/implementation/state-tools-fixes-2-evidence.md	report	Evidence for state tools re-review fixes per finding	state-tools-fixes-2 unit	transient	
+tmp/stremio-webos25/harness/implementation/docs-claims-fixes-notes.md	notes	Notes of the README and guide claim fixes	unit	transient	
+tmp/stremio-webos25/harness/implementation/docs-claims-fixes-evidence.md	evidence	Evidence for README and guide claim fixes	unit	transient	
+tmp/stremio-webos25/harness/implementation/guard-fixes-2-notes.md	notes	Notes of the guard fixes round 2	unit	transient	
+tmp/stremio-webos25/harness/implementation/limits-hygiene-fixes-2-notes.md	notes	Notes of the limits and hygiene fixes round 2	unit	transient	
+tmp/stremio-webos25/harness/implementation/guard-fixes-2-evidence.md	evidence	Evidence of the guard fixes round 2	unit	transient	
+tmp/stremio-webos25/harness/implementation/limits-hygiene-fixes-2-evidence.md	evidence	Evidence of limits and hygiene fixes round 2	unit	transient	
 tmp/stremio-webos25/harness/**	harness data	Gate, TV batch, tests and run data (first match wins: earlier specific rows keep their own lifecycle)	orchestrator	transient	classified at the reorganization: used by the final plan or deleted
 tmp/stremio-webos25/shots/**	evidence	Screenshots of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
 tmp/stremio-webos25/videos/**	evidence	Videos of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted

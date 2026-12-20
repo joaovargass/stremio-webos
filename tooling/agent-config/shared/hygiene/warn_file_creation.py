@@ -72,10 +72,14 @@ def main() -> int:
     tool_input = event.get("tool_input", {})
     if not isinstance(tool_input, dict):
         return 0
-    # Write carries file_path, Bash carries command
-    found = _path_warning(tool_input.get("file_path", "")) or _bash_warning(
-        tool_input.get("command", "")
-    )
+    # Write carries file_path, Bash carries command; non-strings are ignored so the hook stays exit 0
+    file_path = tool_input.get("file_path")
+    command = tool_input.get("command")
+    found = None
+    if isinstance(file_path, str):
+        found = _path_warning(file_path)
+    if not found and isinstance(command, str):
+        found = _bash_warning(command)
     if found:
         context = f"{found}. {REMINDER}"
         answer = {"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": context}}

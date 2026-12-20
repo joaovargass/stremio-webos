@@ -62,17 +62,29 @@ def model_from_mapping(mapping: object) -> str:
     return ""
 
 
-def payload_model(payload_json: object) -> str:
-    """Return the model id from a T3 thread payload object or JSON text."""
+def _loaded_mapping(payload_json: object) -> dict:
+    """Return a dict from a T3 payload object or JSON text, or an empty mapping."""
+    # SQL payload_json is text; a live child also arrives as an already-parsed object.
     if isinstance(payload_json, dict):
-        return model_from_mapping(payload_json)
+        return payload_json
     if not isinstance(payload_json, str) or not payload_json.strip():
-        return ""
+        return {}
     try:
         loaded = json.loads(payload_json)
     except ValueError:
-        return ""
-    return model_from_mapping(loaded)
+        return {}
+    return loaded if isinstance(loaded, dict) else {}
+
+
+def payload_model(payload_json: object) -> str:
+    """Return the model id from a T3 thread payload object or JSON text."""
+    return model_from_mapping(_loaded_mapping(payload_json))
+
+
+def payload_provider(payload_json: object, fallback: object = None) -> str:
+    """Return a provider instance id from a T3 thread payload, else the SQL fallback."""
+    # The SQL column can be a provider type; the payload holds the instance id.
+    return provider_from_mapping(_loaded_mapping(payload_json), fallback)
 
 
 def provider_from_mapping(mapping: object, fallback: object = None) -> str:
@@ -118,3 +130,28 @@ def target_is_free(target: object) -> bool:
     if not isinstance(target, dict):
         return False
     return is_free_unit(provider_from_mapping(target), model_from_mapping(target))
+
+
+def target_is_paid(target: object) -> bool:
+    """Return whether a target names a paid instance or a paid model route."""
+    # Unknown targets stay out of the audit pool; count_new treats them as paid.
+    if not isinstance(target, dict):
+        return False
+    provider = provider_from_mapping(target)
+    model = model_from_mapping(target)
+    if provider in PAID_INSTANCES:
+        return True
+    if not model:
+        return False
+    return not is_free_unit(provider, model)
+
+
+def merged_target(entry: object, defaults: object) -> dict:
+    """Return target fields from defaults overlaid by the entry's own target."""
+    # A batch item may name only the model while the call carries the provider.
+    base: dict = {}
+    if isinstance(defaults, dict) and isinstance(defaults.get("target"), dict):
+        base = dict(defaults["target"])
+    if isinstance(entry, dict) and isinstance(entry.get("target"), dict):
+        base.update(entry["target"])
+    return base

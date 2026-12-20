@@ -16,17 +16,16 @@ sys.path.insert(0, str(_HERE.parent / "agent-hooks"))  # noqa: E402
 
 import hook_log  # noqa: E402
 import subagent_cap_policy as _policy  # noqa: E402
+import subagent_cap_pool as _pool  # noqa: E402
 import subagent_cap_reserve as _reserve  # noqa: E402
 import subagent_cap_state as _state  # noqa: E402
 
 JSONDict = _state.JSONDict
 SESSION_RE = _state.SESSION_RE
-StateError = _state.StateError
 UnusableError = _state.UnusableError
 now_utc = _state.now_utc
 t3_children = _state.t3_children
 native_children = _state.native_children
-Child = _state.Child
 CAP_TOOLS = _policy.CAP_TOOLS
 DELEGATE_TOOL = _policy.DELEGATE_TOOL
 SEND_TOOL = _policy.SEND_TOOL
@@ -40,16 +39,37 @@ AUDIT_TITLE_MESSAGE = (
 )
 
 
+def _denial_host(event: dict) -> str:
+    """Return the provider instance of the denied launch, or empty."""
+    # Batch entries store the target on the first task when the top level has none.
+    tool_input = event.get("tool_input")
+    if not isinstance(tool_input, dict):
+        return ""
+    target = tool_input.get("target")
+    if isinstance(target, dict):
+        return _pool.provider_from_mapping(target)[:40]
+    tasks = tool_input.get("tasks")
+    if isinstance(tasks, list) and tasks and isinstance(tasks[0], dict):
+        nested = tasks[0].get("target")
+        if isinstance(nested, dict):
+            return _pool.provider_from_mapping(nested)[:40]
+    return ""
+
+
 def log_denial(payload: object, message: str) -> None:
     """Append a redacted denial record without changing the denial on failure."""
     event = payload if isinstance(payload, dict) else {}
     tool_name = event.get("tool_name")
-    match = re.search(r"has (\d+) live paid and (\d+) live free.*adds (\d+) paid and (\d+) free", message)
+    match = re.search(
+        r"has (\d+) live paid and (\d+) live free and (\d+) live audit"
+        r".*adds (\d+) paid and (\d+) free and (\d+) audit",
+        message,
+    )
     if match:
         rule = "subagent cap"
         target = (
-            f"{match.group(1)} paid + {match.group(2)} free live, "
-            f"{match.group(3)} paid + {match.group(4)} free requested"
+            f"{match.group(1)} paid + {match.group(2)} free + {match.group(3)} audit live, "
+            f"{match.group(4)} paid + {match.group(5)} free + {match.group(6)} audit requested"
         )
     elif message.startswith("Unit size:"):
         rule = "brief sizing markers and opening role line"
@@ -66,7 +86,7 @@ def log_denial(payload: object, message: str) -> None:
     )
     record = {
         "ts": dt.datetime.now().astimezone().isoformat(timespec="seconds"),
-        "host": "claude",
+        "host": _denial_host(event),
         "tool": tool_name if isinstance(tool_name, str) else "",
         "rule": rule,
         "target": target[:120],
@@ -117,8 +137,9 @@ def judge(payload: object) -> tuple[int, str]:
     try:
         with _reserve.locked_ledger(session_id, now.timestamp()) as ledger:
             return decide(tool_name, tool_input, session_id, requested, now, ledger)
-    except OSError:
-        return decide(tool_name, tool_input, session_id, requested, now, None)
+    except OSError as exc:
+        # An unreserved decide can admit a fourth paid child at the cap; deny and let the caller retry.
+        return 2, f"Subagent cap: denied, the reservation lock could not be taken ({exc})."
 
 
 def decide(

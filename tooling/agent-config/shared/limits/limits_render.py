@@ -246,11 +246,10 @@ def _update_account_rows(lines: list[str], data: dict) -> None:
             key = "primary" if "plus plan" in account else "secondary"
             window = windows.get(key)
             length, used, reset = window_text(window)
-            state = (
-                "window reopened, use unmeasured"
-                if window and used == "?"
-                else f"{used}, resets {reset}"
-            )
+            if window and used == "?":
+                state = window.get("state", reset)
+            else:
+                state = f"{used}, resets {reset}"
             lines[index] = (
                 f"| {account} | {length} | {state} | newest limit_id: codex entry in ~/.codex/sessions |"
             )

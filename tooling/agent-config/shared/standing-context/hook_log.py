@@ -34,7 +34,7 @@ MAX_SHARDS = 10
 DECISIONS = ("allow", "deny", "observe", "error", "skip")
 NAME_PATTERN = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 SECRET_RE = re.compile(
-    r"(?i)(sk-[A-Za-z0-9]+|Bearer\s+\S+|api[_-]?key\s*[=:]\s*\S+|token\s*[=:]\s*\S+)"
+    r"(?i)(sk-[A-Za-z0-9_-]+|Bearer\s+\S+|api[_-]?key\s*[=:]\s*\S+|token\s*[=:]\s*\S+)"
 )
 
 
@@ -71,6 +71,31 @@ def _reason_text(reason: object) -> str:
     """Return a one-line reason with common secret shapes redacted."""
     text = " ".join(str(reason).split())[:200]
     return SECRET_RE.sub("[redacted]", text)
+
+
+def _write_current(current: Path, record: dict) -> None:
+    """Rotate when full, then append one JSON line to current.jsonl."""
+    # Rotation happens before the append so the new line always lands in current.jsonl.
+    if current.exists() and current.stat().st_size >= ROTATE_BYTES:
+        _rotate(current)
+    with current.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+
+def _append_locked(folder: Path, record: dict) -> None:
+    """Append one record under the folder lock, then prune old shards."""
+    # Prune under the same lock so two writers cannot drop each other's new shard.
+    current = folder / "current.jsonl"
+    with (folder / ".lock").open("a+") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            _write_current(current, record)
+        finally:
+            try:
+                _prune_shards(current.parent)
+            except OSError:
+                pass
+            fcntl.flock(lock, fcntl.LOCK_UN)
 
 
 def log_invocation(
@@ -118,20 +143,7 @@ def log_invocation(
             record["session"] = str(session)[:120]
         folder = LOGS_DIR / name
         folder.mkdir(parents=True, exist_ok=True)
-        current = folder / "current.jsonl"
-        with (folder / ".lock").open("a+") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)
-            try:
-                if current.exists() and current.stat().st_size >= ROTATE_BYTES:
-                    _rotate(current)
-                with current.open("a", encoding="utf-8") as handle:
-                    handle.write(json.dumps(record, ensure_ascii=False) + "\n")
-            finally:
-                try:
-                    _prune_shards(current.parent)
-                except OSError:
-                    pass
-                fcntl.flock(lock, fcntl.LOCK_UN)
+        _append_locked(folder, record)
         return True
     except (OSError, TypeError, ValueError):
         return False

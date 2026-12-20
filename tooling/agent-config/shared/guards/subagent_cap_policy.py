@@ -16,6 +16,8 @@ UnusableError = _state.UnusableError
 restart_pool = _state.restart_pool
 has_audit_title = _pool.has_audit_title
 target_is_free = _pool.target_is_free
+target_is_paid = _pool.target_is_paid
+merged_target = _pool.merged_target
 CAP = 3
 FREE_CAP = 3
 AUDIT_CAP = 6
@@ -26,17 +28,15 @@ BRIEF_MIN_CHARS = 800
 BRIEF_MARKERS = ("CONTEXT BUDGET", "WORK SIZE", "NOTES FILE", "RECONTEXTUALIZE", "DELIVERABLE:")
 ROLE_LINE = "ROLE: delegated worker"
 SEND_TOOL = "mcp__t3-code__t3_thread_send"
-CAP_TOOLS = frozenset(
-    {"Agent", "Task", "mcp__t3-code__delegate_task", "mcp__t3-code__create_threads", SEND_TOOL}
-)
+CAP_TOOLS = frozenset({"Agent", "Task", "mcp__t3-code__delegate_task", SEND_TOOL})
 
 
 def is_audit_call(entry: JSONDict, defaults: JSONDict) -> bool:
-    """Return whether a delegate_task entry is a read-only audit on a paid provider."""
-    target = entry.get("target") or defaults.get("target")
+    """Return whether a delegate_task entry is a read-only audit with positive paid evidence."""
+    target = merged_target(entry, defaults)
     role = entry.get("role") or defaults.get("role")
     title = entry.get("title") or defaults.get("title")
-    return role in AUDIT_ROLES and has_audit_title(title) and not target_is_free(target)
+    return role in AUDIT_ROLES and has_audit_title(title) and target_is_paid(target)
 
 
 def _task_entries(tool_input: JSONDict) -> list[JSONDict]:
@@ -61,20 +61,12 @@ def count_new(tool_name: str, tool_input: JSONDict) -> tuple[int, int, int]:
         return 1, 0, 0
     if tool_name == "mcp__t3-code__delegate_task":
         entries = _task_entries(tool_input)
-        free = sum(
-            1 for entry in entries if target_is_free(entry.get("target") or tool_input.get("target"))
-        )
+        free = sum(1 for entry in entries if target_is_free(merged_target(entry, tool_input)))
         audit = sum(1 for entry in entries if is_audit_call(entry, tool_input))
         return len(entries) - free - audit, free, audit
     if tool_name == SEND_TOOL:
         return restart_pool(tool_input.get("threadId"))
-    # Every new thread of create_threads counts as a paid child of this chat.
-    threads = tool_input.get("threads")
-    if not isinstance(threads, list) or not threads:
-        raise UnusableError("create_threads needs a non-empty threads list")
-    if any(not isinstance(entry, dict) for entry in threads):
-        raise UnusableError("every create_threads batch entry must be an object")
-    return len(threads), 0, 0
+    raise UnusableError("tool is not a capped child launch")
 
 
 def briefs_of(tool_input: JSONDict) -> list[str]:
@@ -92,8 +84,8 @@ def audit_title_mismatch(tool_input: JSONDict) -> bool:
     for entry in entries:
         title = entry.get("title") or tool_input.get("title")
         role = entry.get("role") or tool_input.get("role")
-        target = entry.get("target") or tool_input.get("target")
-        if has_audit_title(title) and role not in AUDIT_ROLES and not target_is_free(target):
+        target = merged_target(entry, tool_input)
+        if has_audit_title(title) and role not in AUDIT_ROLES and target_is_paid(target):
             return True
     return False
 

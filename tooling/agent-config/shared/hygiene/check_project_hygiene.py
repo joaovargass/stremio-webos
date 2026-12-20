@@ -230,8 +230,10 @@ def first_version_documents() -> list[str]:
     # Hit lines carry the rule name after the file and line; the count line is not a hit
     rules = (" history-wording: ", " dead-path: ", " retired-number: ")
     hits = [line for line in done.stdout.splitlines() if any(rule in line for rule in rules)]
-    return hits + ([f"document checker exited {done.returncode}: {done.stderr.strip()}"]
-                   if done.returncode else [])
+    stderr = done.stderr.strip()
+    if done.returncode not in (0, 1) or stderr:
+        return hits + [f"document checker exited {done.returncode}: {stderr}"]
+    return hits
 
 
 def main() -> int:

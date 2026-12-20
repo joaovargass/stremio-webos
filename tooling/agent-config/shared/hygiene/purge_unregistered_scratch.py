@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import os
 import re
 import shutil
 import sys
@@ -49,14 +50,14 @@ def _register_names(text: str) -> set[str]:
 def _free_trash_path(name: str) -> Path:
     """Return a Trash path that does not already exist."""
     target = TRASH / name
-    if not target.exists():
+    if not os.path.lexists(str(target)):
         return target
     stamp = dt.datetime.now(dt.UTC).strftime("%Y%m%dT%H%M%S")
     index = 0
     while True:
         suffix = stamp if index == 0 else f"{stamp}__{index}"
         candidate = TRASH / f"{name}__{suffix}"
-        if not candidate.exists():
+        if not os.path.lexists(str(candidate)):
             return candidate
         index += 1
 

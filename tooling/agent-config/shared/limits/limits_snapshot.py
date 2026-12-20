@@ -63,6 +63,7 @@ from limits_providers import (  # noqa: E402
     load_config,
     local_usage,
     opencode_go_usage,
+    parse_datetime,
 )
 from limits_render import lanes_line, live_counts, markdown, summary_line, update_snapshot  # noqa: E402
 from limits_selftest import selftest  # noqa: E402
@@ -122,6 +123,8 @@ def _run_mode(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
         route, model, status = args.record_probe
         if status not in {"ok", "failed", "limit-hit"}:
             parser.error("--record-probe STATUS must be ok, failed or limit-hit")
+        if args.probed_at and parse_datetime(args.probed_at) is None:
+            parser.error("invalid --probed-at timestamp")
         record_probe(config, route, model, status, args.reason, args.probed_at)
         return 0
     if not any((args.json, args.md, args.line, args.write, args.probe, args.lanes)):

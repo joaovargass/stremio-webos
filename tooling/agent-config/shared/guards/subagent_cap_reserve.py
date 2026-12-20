@@ -115,7 +115,10 @@ class Ledger:
         age = self._row_age(row)
         if age is None:
             return False
-        # A backward clock jump yields a negative age; keep the keyed launch.
+        # A reboot resets monotonic time; a stamp from the previous boot looks far in the future.
+        if age < -RESERVATION_TTL_SECONDS:
+            return False
+        # A small backward clock jump yields a negative age; keep the keyed launch.
         if age < 0:
             return True
         return age <= RESERVATION_TTL_SECONDS

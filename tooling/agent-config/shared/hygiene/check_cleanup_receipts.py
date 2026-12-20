@@ -25,7 +25,7 @@ import sys
 from pathlib import Path
 
 TOOLS_DIR = Path(__file__).resolve().parent
-PROJECT = TOOLS_DIR.parents[5]
+PROJECT = Path(__file__).resolve().parents[5]
 LEDGER = PROJECT / "tmp" / "stremio-webos25" / "harness" / "audits" / "organization" / "cleanup-receipts.tsv"
 CHECKLIST = (
     PROJECT

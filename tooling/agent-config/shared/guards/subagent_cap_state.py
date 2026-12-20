@@ -26,6 +26,7 @@ TERMINAL_STATUSES = frozenset(
     {"completed", "failed", "interrupted", "cancelled", "killed", "stopped", "errored"}
 )
 DEFAULT_STALE_SECONDS = 7200.0
+CLOCK_SKEW_SECONDS = 60.0
 SESSION_RE = re.compile(r"^[A-Za-z0-9-]{8,64}$")
 AGENT_FILE_RE = re.compile(r"^agent-([A-Za-z0-9_-]+)\.(meta\.json|jsonl)$")
 T3_PARENT_PREFIX = "import:claudeAgent:"
@@ -140,13 +141,16 @@ def parse_time(value: object) -> dt.datetime | None:
 
 
 def is_fresh(seen_at: dt.datetime | None, now: dt.datetime, child_id: str = "") -> bool:
-    """Return True when a child was seen within the stale window; future stamps are stale."""
+    """Return True when a child was seen within the stale window, allowing small clock skew."""
     if seen_at is None:
         return False
     age = (now - seen_at).total_seconds()
-    if age < 0:
+    # Stamps a little ahead of now are NTP skew; only far-future values are dropped.
+    if age < -CLOCK_SKEW_SECONDS:
         log_stale(f"future timestamp for {child_id} seen_at={seen_at.isoformat()} now={now.isoformat()}")
         return False
+    if age < 0:
+        age = 0.0
     return age <= stale_seconds()
 
 
@@ -205,6 +209,7 @@ def _child_from_row(
         return None
     counted.add(child_id)
     model = payload_model(payload_json)
+    provider = _pool.payload_provider(payload_json, provider)
     free = is_free_unit(provider, model)
     return Child(
         child_id,
@@ -259,7 +264,9 @@ def restart_pool(thread_id: object) -> tuple[int, int, int]:
         raise StateError(f"T3 state unreadable: {exc}") from exc
     if not rows:
         return 0, 0, 0
-    free = any(is_free_unit(row[0], payload_model(row[2])) for row in rows)
+    free = any(
+        is_free_unit(_pool.payload_provider(row[2], row[0]), payload_model(row[2])) for row in rows
+    )
     audit = any(has_audit_title(row[1]) for row in rows)
     if free:
         return 0, 1, 0
