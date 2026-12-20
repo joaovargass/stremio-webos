@@ -9,7 +9,7 @@
 // (about 0.9 for a matching subtitle, about 0.2 for an unrelated one). Only Node built-ins are used.
 //
 // Env: SUBSYNC_PORT (11481), BIND_HOST (127.0.0.1), FFMPEG_BIN, FFS_BIN, SUBSYNC_WINDOW_S (240), SUBSYNC_LEAD_S (60), SUBSYNC_MAX_OFFSET_S (60),
-// SUBSYNC_FETCH_TIMEOUT_MS (30000), SUBSYNC_QUEUE_MAX (4), SUBSYNC_MAX_SUB_BYTES (4194304), SUBSYNC_ALLOWED_HOSTS
+// SUBSYNC_FETCH_TIMEOUT_MS (30000), SUBSYNC_QUEUE_MAX (4), SUBSYNC_MAX_SUB_BYTES (4194304), SUBSYNC_ALLOWED_HOSTS, SUBSYNC_MAX_AT_S (604800)
 'use strict';
 
 const http = require('http');
@@ -17,7 +17,8 @@ const fs = require('fs');
 const os = require('os');
 const net = require('net');
 const path = require('path');
-const { execFile } = require('child_process');
+const { spawn } = require('child_process');
+const dns = require('dns');
 
 const PORT = parseInt(process.env.SUBSYNC_PORT || '11481', 10);
 const BIND = process.env.BIND_HOST || '127.0.0.1';
@@ -39,7 +40,6 @@ const TIME = /(?:(\d+):)?(\d{1,2}):(\d{2})[,.](\d{1,3})/;
 const cache = new Map();
 let queue = Promise.resolve();
 let pending = 0;
-
 function log(...args) {
     // Timestamped lines for the launchd log
     console.log(new Date().toISOString(), ...args);
@@ -86,18 +86,30 @@ function writeSrt(file, cues) {
 }
 
 function run(bin, args, timeoutMs, signal) {
-    // Run a tool, resolve with its combined output and reject with its stderr on failure
+    // Run a tool in its own process group so ffmpeg grandchildren die with ffsubsync
     return new Promise((resolve, reject) => {
-        const child = execFile(bin, args, { timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
-            if (signal) signal.removeEventListener('abort', onAbort);
-            if (err) {
-                const tail = String(stderr || err.message).slice(-400);
-                log(path.basename(bin), 'failed:', tail);
-                return reject(signal && signal.aborted ? new Error('aborted') : new Error(`${path.basename(bin)} failed`));
+        const child = spawn(bin, args, { detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+        let out = '';
+        let err = '';
+        const timer = setTimeout(onAbort, timeoutMs);
+        const stop = () => { clearTimeout(timer); if (signal) signal.removeEventListener('abort', onAbort); };
+        function onAbort() {
+            try { process.kill(-child.pid, 'SIGKILL'); } catch (_) {
+                try { child.kill('SIGKILL'); } catch (e) {}
             }
-            resolve(`${stdout}\n${stderr}`);
+        }
+        child.stdout.on('data', (d) => { out += d; });
+        child.stderr.on('data', (d) => { err += d; });
+        child.on('error', (e) => { stop(); reject(e); });
+        child.on('close', (code) => {
+            stop();
+            if (signal && signal.aborted) return reject(new Error('aborted'));
+            if (code) {
+                log(path.basename(bin), 'failed:', String(err).slice(-400));
+                return reject(new Error(`${path.basename(bin)} failed`));
+            }
+            resolve(`${out}\n${err}`);
         });
-        function onAbort() { child.kill('SIGKILL'); }
         if (!signal) return;
         if (signal.aborted) onAbort();
         else signal.addEventListener('abort', onAbort);
@@ -223,6 +235,18 @@ function allowedUrl(raw) {
     return false;
 }
 
+async function pinnedTarget(raw) {
+    if (!allowedUrl(raw)) return null;
+    const parsed = new URL(raw);
+    const host = hostOf(parsed.hostname);
+    if (net.isIP(host)) return { href: parsed.href, host };
+    const { address } = await dns.promises.lookup(host);
+    const probe = address.includes(':') ? `http://[${address}]/` : `http://${address}/`;
+    if (!allowedUrl(probe)) return null;
+    parsed.hostname = address;
+    return { href: parsed.href, host };
+}
+
 function logUrl(raw) {
     try {
         const parsed = new URL(raw);
@@ -242,7 +266,7 @@ async function readCapped(resp, max) {
         if (step.done) break;
         size += step.value.byteLength;
         if (size > max) {
-            reader.cancel();
+            await reader.cancel();
             throw new Error('subtitle too large');
         }
         chunks.push(Buffer.from(step.value));
@@ -255,27 +279,30 @@ function fetchSignal(signal) {
     return signal ? AbortSignal.any([signal, timeout]) : timeout;
 }
 
+async function fetchPinned(raw, extra, signal) {
+    const pin = await pinnedTarget(raw);
+    if (!pin) throw new Error('url not allowed');
+    return fetch(pin.href, Object.assign({
+        signal: fetchSignal(signal),
+        redirect: 'error'
+    }, extra || {}));
+}
+
 async function subtitleText(sub, signal) {
     // Download the subtitle, time-limited since jobs run one at a time; when the TV converter fails, read the original file it wraps
-    if (!allowedUrl(sub)) throw new Error('subtitle url not allowed');
-    const opts = { signal: fetchSignal(signal), redirect: 'error' };
-    const resp = await fetch(sub, opts);
+    const opts = {};
+    const resp = await fetchPinned(sub, opts, signal);
     if (resp.ok) return readCapped(resp, MAX_SUB_BYTES);
     let from = null;
     try { from = new URL(sub).searchParams.get('from'); } catch (_) {}
     if (!from || !allowedUrl(from)) throw new Error(`subtitle download failed: ${resp.status}`);
-    const direct = await fetch(from, opts);
+    const direct = await fetchPinned(from, opts, signal);
     if (!direct.ok) throw new Error(`subtitle download failed: ${resp.status}, original ${direct.status}`);
     return readCapped(direct, MAX_SUB_BYTES);
 }
 
 async function preflightMedia(media, signal) {
-    const resp = await fetch(media, {
-        method: 'GET',
-        headers: { Range: 'bytes=0-0' },
-        redirect: 'error',
-        signal: fetchSignal(signal)
-    });
+    const resp = await fetchPinned(media, { method: 'GET', headers: { Range: 'bytes=0-0' } }, signal);
     if (!resp.ok && resp.status !== 206) {
         if (resp.body && typeof resp.body.cancel === 'function') resp.body.cancel();
         throw new Error(`media preflight failed: ${resp.status}`);
@@ -289,7 +316,8 @@ function ffmpegCut(media, winStart) {
 
 async function sync(media, sub, at, signal) {
     // Align the subtitle cues of a window ending shortly after the playback position to the speech in it
-    if (!allowedUrl(media)) throw new Error('media url not allowed');
+    const pin = await pinnedTarget(media);
+    if (!pin) throw new Error('media url not allowed');
     await preflightMedia(media, signal);
     const started = Date.now();
     // Mostly behind the playhead: those bytes are cached on the server, so the cut is fast and downloads nothing new
@@ -298,7 +326,7 @@ async function sync(media, sub, at, signal) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'subsync-'));
     try {
         const wav = path.join(dir, 'audio.wav');
-        await run(FFMPEG, ffmpegCut(media, winStart).concat(wav), 240000, signal);
+        await run(FFMPEG, ffmpegCut(pin.href, winStart).concat(wav), 240000, signal);
         const audioS = Math.max(0, (fs.statSync(wav).size - 44) / 2 / 16000);
         const cues = all.filter((c) => c.start >= winStart && c.end <= winStart + audioS)
             .map((c) => ({ start: c.start - winStart, end: c.end - winStart, text: c.text || '...' }));
@@ -309,10 +337,11 @@ async function sync(media, sub, at, signal) {
         const halfWav = path.join(dir, 'half.wav');
         await run(FFMPEG, ['-nostdin', '-loglevel', 'error', '-protocol_whitelist', PROTOCOLS_LOCAL, '-ss', String(halfS), '-i', wav, '-c', 'copy', halfWav], 60000, signal);
         const halfCues = cues.filter((c) => c.start >= halfS).map((c) => ({ start: c.start - halfS, end: c.end - halfS, text: c.text }));
-        const half = await align(dir, 'half', halfWav, halfCues, signal);
+        let half = null;
+        try { half = await align(dir, 'half', halfWav, halfCues, signal); } catch (_) { half = null; }
         const offset = offsetAt(full.line, at0);
-        const disagreement = Math.abs(offset - offsetAt(half.line, at0 - halfS));
-        const confidence = disagreement > AGREE_S ? 0 : full.score / Math.max(1, audioS * 100);
+        const disagreement = half ? Math.abs(offset - offsetAt(half.line, at0 - halfS)) : 0;
+        const confidence = !half || disagreement > AGREE_S ? 0 : full.score / Math.max(1, audioS * 100);
         return {
             offsetMs: Math.round(offset * 1000), scale: Number(full.line.slope.toFixed(5)), confidence: Number(confidence.toFixed(3)),
             disagreementMs: Math.round(disagreement * 1000), cues: full.cues, spreadMs: Math.round(full.spread * 1000), tookMs: Date.now() - started

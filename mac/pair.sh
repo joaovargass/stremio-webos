@@ -25,7 +25,19 @@ fi
 DEST="${GATEWAY_DIR:-$HOME/Library/Application Support/stremio-lan-server}"
 umask 077
 mkdir -p "$DEST"
+if [ -f "$DEST/pairing.json" ]; then
+    set +e
+    "$NODE_BIN" -e 'try{const j=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); process.exit(Date.now()<j.expiresAt?3:0)}catch(e){process.exit(0)}' "$DEST/pairing.json"
+    st=$?
+    set -e
+    if [ "$st" -eq 3 ]; then
+        echo "ERROR: a pairing window is already open" >&2
+        exit 1
+    fi
+fi
 tmp="$DEST/.pairing.json.$$.$RANDOM.tmp"
+trap 'rm -f "$tmp"' EXIT
 printf '{"code":"%s","expiresAt":%s,"attempts":0}\n' "$CODE" "$(( ($(date +%s) + 300) * 1000 ))" > "$tmp"
 mv "$tmp" "$DEST/pairing.json"
+trap - EXIT
 echo "Pairing open for 5 minutes. Confirm on the TV."

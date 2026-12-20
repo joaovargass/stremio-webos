@@ -10,7 +10,8 @@
 // kept in paired.json (mode 600).
 //
 // Env: GATEWAY_PORT (11483), GATEWAY_PORTS (11480,11481,11482), GATEWAY_DIR (folder of paired.json and pairing.json),
-//      GATEWAY_NAME (name sent to the TV at pairing), GATEWAY_PAIR_ATTEMPTS (3)
+//      GATEWAY_NAME (name sent to the TV at pairing), GATEWAY_PAIR_ATTEMPTS (3), GATEWAY_PAIR_LOCK_MS (300000),
+//      GATEWAY_MAX_CONNECTIONS (32), GATEWAY_PAIRED_MAX (32), GATEWAY_IDLE_MS (120000), GATEWAY_HANDSHAKE_MS (8000)
 'use strict';
 
 const { execFileSync } = require('child_process');
@@ -25,9 +26,14 @@ const PORT = parseInt(process.env.GATEWAY_PORT || '11483', 10);
 const ALLOWED = (process.env.GATEWAY_PORTS || '11480,11481,11482').split(',').map((p) => parseInt(p, 10));
 const DIR = process.env.GATEWAY_DIR || __dirname;
 const MAX_PAIR_ATTEMPTS = parseInt(process.env.GATEWAY_PAIR_ATTEMPTS || '3', 10);
+const PAIR_LOCK_MS = parseInt(process.env.GATEWAY_PAIR_LOCK_MS || '300000', 10);
 const MAX_CONNECTIONS = parseInt(process.env.GATEWAY_MAX_CONNECTIONS || '32', 10);
 const PAIRED_MAX = parseInt(process.env.GATEWAY_PAIRED_MAX || '32', 10);
+const IDLE_MS = parseInt(process.env.GATEWAY_IDLE_MS || '120000', 10);
+const HANDSHAKE_MS = parseInt(process.env.GATEWAY_HANDSHAKE_MS || '8000', 10);
+const PSK_HEX = /^[0-9a-f]{64}$/i;
 let liveConnections = 0;
+const liveKeys = new Set();
 const PAIRED_FILE = path.join(DIR, 'paired.json');
 const PAIRING_FILE = path.join(DIR, 'pairing.json');
 const pairFails = new Map();
@@ -81,8 +87,13 @@ function withPairingLock(fn) {
 }
 
 function lookupPsk(keyId) {
-    const entry = readJson(PAIRED_FILE, {})[keyId.toString('hex')];
-    return entry ? Buffer.from(entry.psk, 'hex') : null;
+    const hex = keyId.toString('hex');
+    const paired = readJson(PAIRED_FILE, {});
+    const entry = paired[hex];
+    if (!entry || typeof entry.psk !== 'string' || !PSK_HEX.test(entry.psk)) return null;
+    entry.lastUsed = new Date().toISOString();
+    try { writePrivate(PAIRED_FILE, paired); } catch (_) {}
+    return Buffer.from(entry.psk, 'hex');
 }
 
 function pairingCode() {
@@ -92,22 +103,52 @@ function pairingCode() {
     return window.code;
 }
 
+function evictFailSlot() {
+    if (pairFails.size < 512) return;
+    pairFails.delete(pairFails.keys().next().value);
+}
+
+function isPairLocked(addr) {
+    const key = String(addr || 'unknown');
+    const rec = pairFails.get(key);
+    if (!rec) return false;
+    if (Date.now() > rec.until) {
+        pairFails.delete(key);
+        return false;
+    }
+    return rec.n >= MAX_PAIR_ATTEMPTS;
+}
+
 function bumpFailedAttempt(addr) {
-    // Wrong codes count per source so one LAN host cannot close the window for the TV
+    // Wrong codes count per source so one LAN host cannot close the window for the TV; the cap locks that source out
     if (!pairingCode()) return;
     const key = String(addr || 'unknown');
-    const n = (pairFails.get(key) || 0) + 1;
-    if (!pairFails.has(key) && pairFails.size >= 512) pairFails.delete(pairFails.keys().next().value);
-    pairFails.set(key, n);
-    if (n >= MAX_PAIR_ATTEMPTS) log('pairing attempts exhausted for one source');
+    let rec = pairFails.get(key);
+    if (!rec || Date.now() > rec.until) rec = { n: 0, until: Date.now() + PAIR_LOCK_MS };
+    rec.n += 1;
+    rec.until = Date.now() + PAIR_LOCK_MS;
+    if (!pairFails.has(key)) evictFailSlot();
+    pairFails.set(key, rec);
+    if (rec.n >= MAX_PAIR_ATTEMPTS) log('pairing attempts exhausted for one source; locked out');
+}
+
+function usedAt(entry) {
+    return String((entry && (entry.lastUsed || entry.pairedAt)) || '');
 }
 
 function trimPaired(paired) {
     const keys = Object.keys(paired);
     if (keys.length <= PAIRED_MAX) return paired;
-    keys.sort((a, b) => String(paired[a].pairedAt || '').localeCompare(String(paired[b].pairedAt || '')));
+    keys.sort((a, b) => usedAt(paired[a]).localeCompare(usedAt(paired[b])));
     const kept = {};
-    for (const key of keys.slice(keys.length - PAIRED_MAX)) kept[key] = paired[key];
+    let drop = keys.length - PAIRED_MAX;
+    for (const key of keys) {
+        if (drop > 0 && !liveKeys.has(key)) {
+            drop -= 1;
+            continue;
+        }
+        kept[key] = paired[key];
+    }
     return kept;
 }
 
@@ -136,25 +177,51 @@ function onPair() {
 function forward(channel, port) {
     // The channel and the local service are one pipe; either side closing ends both
     const local = net.connect(port, '127.0.0.1');
-    const end = () => { channel.destroy(); local.destroy(); };
-    local.on('error', end);
-    local.on('close', end);
-    channel.on('error', end);
-    channel.on('close', end);
+    const abort = () => { channel.destroy(); local.destroy(); };
+    if (IDLE_MS > 0) {
+        channel.setTimeout(IDLE_MS, abort);
+        local.setTimeout(IDLE_MS, abort);
+    }
+    local.on('error', abort);
+    local.on('close', abort);
+    channel.on('error', abort);
+    channel.on('close', abort);
     channel.pipe(local);
     local.pipe(channel);
 }
 
+function onReady(raw, channel, port) {
+    const hex = raw._keyHex;
+    if (hex) {
+        liveKeys.add(hex);
+        channel.once('close', () => liveKeys.delete(hex));
+    }
+    forward(channel, port);
+}
+
 function onRaw(raw) {
     raw.on('error', () => { try { raw.destroy(); } catch (_) {} });
-    if (liveConnections >= MAX_CONNECTIONS) {
+    if (isPairLocked(raw.remoteAddress) || liveConnections >= MAX_CONNECTIONS) {
         raw.destroy();
         return;
     }
     liveConnections++;
     raw.once('close', () => { liveConnections = Math.max(0, liveConnections - 1); });
+    raw.setTimeout(HANDSHAKE_MS, () => { raw.destroy(); });
+    const lookup = (keyId) => {
+        const psk = lookupPsk(keyId);
+        if (psk) raw._keyHex = keyId.toString('hex');
+        return psk;
+    };
     const onPairFailed = () => withPairingLock(() => bumpFailedAttempt(raw.remoteAddress));
-    secure.accept(raw, { lookupPsk, pairingCode, onPair, onPairFailed, allowedPorts: ALLOWED }, forward);
+    secure.accept(raw, { lookupPsk: lookup, pairingCode, onPair, onPairFailed, allowedPorts: ALLOWED }, (channel, port) => {
+        onReady(raw, channel, port);
+    });
 }
 
-net.createServer(onRaw).listen(PORT, () => log(`secure gateway on :${PORT} for ports ${ALLOWED.join(', ')}`));
+const server = net.createServer(onRaw);
+server.on('error', (err) => {
+    log(err.code === 'EADDRINUSE' ? `port ${PORT} already in use` : err.message);
+    process.exit(1);
+});
+server.listen(PORT, () => log(`secure gateway on :${PORT} for ports ${ALLOWED.join(', ')}`));

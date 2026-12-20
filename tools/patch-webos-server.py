@@ -16,6 +16,7 @@ Usage: python3 tools/patch-webos-server.py path/to/server.js
 
 import os
 import sys
+import tempfile
 
 # Per-file piece map for the player timeline: for each of N equal parts of the file, the share of pieces already
 # downloaded, how many connected peers hold them on average (a wire keeps its peer's pieces as a plain array of
@@ -91,10 +92,25 @@ def patch(path: str) -> None:
             f"ERROR: expected 1 occurrence of {old[:50]!r}, found {old_count} (new count {new_count})"
         )
     directory = os.path.dirname(os.path.abspath(path)) or "."
-    tmp_path = os.path.join(directory, f".{os.path.basename(path)}.tmp")
-    with open(tmp_path, "w", encoding="utf-8", errors="surrogateescape") as handle:
-        handle.write(source)
-    os.replace(tmp_path, path)
+    handle = None
+    tmp_path = None
+    try:
+        handle, tmp_path = tempfile.mkstemp(
+            prefix=f".{os.path.basename(path)}.", suffix=".tmp", dir=directory
+        )
+        with os.fdopen(handle, "w", encoding="utf-8", errors="surrogateescape") as out:
+            handle = None
+            out.write(source)
+        os.replace(tmp_path, path)
+        tmp_path = None
+    finally:
+        if handle is not None:
+            os.close(handle)
+        if tmp_path is not None:
+            try:
+                os.remove(tmp_path)
+            except OSError:
+                pass
     print(f"server.js patched: {applied} of {len(PATCHES)} changes applied now")
 
 

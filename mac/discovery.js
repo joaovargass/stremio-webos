@@ -6,7 +6,8 @@
 // the ports of the streaming server, of the subtitle sync service and of the AI recommendation service, and with
 // the addresses of this computer the TV can reach. The answer carries no secret. Only Node built-ins are used.
 //
-// Env: DISCOVERY_PORT (11479), DISCOVERY_GROUP6 (ff02::114), STREMIO_PORT (11480), SUBSYNC_PORT (11481), AI_PORT (11482), GATEWAY_PORT (11483)
+// Env: DISCOVERY_PORT (11479), DISCOVERY_GROUP6 (ff02::114), STREMIO_PORT (11480), SUBSYNC_PORT (11481), AI_PORT (11482), GATEWAY_PORT (11483),
+//      DISCOVERY_RATE_MS (1000), DISCOVERY_MAX_REPLY_FACTOR (24)
 'use strict';
 
 const { execFileSync } = require('child_process');
@@ -66,16 +67,33 @@ function reachableAddresses(peer) {
     return found;
 }
 
+function ipv4PrivateUnicast(host) {
+    const p = host.split('.').map(Number);
+    if (p.length !== 4 || p.some((n) => n < 0 || n > 255 || !Number.isInteger(n))) return false;
+    if (p[0] === 0 || p[0] >= 224) return false;
+    if (p[0] === 127 || p[0] === 10) return true;
+    if (p[0] === 192 && p[1] === 168) return true;
+    return p[0] === 172 && p[1] >= 16 && p[1] <= 31;
+}
+
+function isPrivateUnicast(addr) {
+    const host = String(addr || '').replace(/^\[|\]$/g, '');
+    if (!host) return false;
+    if (!host.includes(':')) return ipv4PrivateUnicast(host);
+    const lower = host.toLowerCase();
+    if (lower.startsWith('::ffff:')) return ipv4PrivateUnicast(lower.slice(7));
+    if (lower === '::1' || lower.startsWith('fc') || lower.startsWith('fd') || /^fe80:/.test(lower)) return true;
+    return false;
+}
+
 function rateLimited(addr) {
     const now = Date.now();
     const prev = lastReply.get(addr) || 0;
     if (now - prev < RATE_MS) return true;
     lastReply.set(addr, now);
-    if (lastReply.size > 512) {
-        for (const [key, at] of lastReply) {
-            if (now - at > RATE_MS * 4) lastReply.delete(key);
-        }
-    }
+    if (lastReply.size <= 512) return false;
+    const ordered = [...lastReply.entries()].sort((a, b) => a[1] - b[1]);
+    for (let i = 0; i < lastReply.size - 512; i++) lastReply.delete(ordered[i][0]);
     return false;
 }
 
@@ -100,6 +118,7 @@ function answer(socket, message, rinfo) {
     if (message.toString('utf8') !== QUERY) return;
     if (rateLimited(rinfo.address)) return;
     const body = replyBody(rinfo.address);
+    if (Buffer.byteLength(body) > Buffer.byteLength(QUERY) && !isPrivateUnicast(rinfo.address)) return;
     socket.send(body, rinfo.port, rinfo.address, (err) => {
         if (err) log('answer failed', rinfo.address, err.message);
     });
@@ -140,13 +159,17 @@ function joinGroup6(socket) {
 
 function start() {
     // One socket per address family; each keeps working when the other is missing on this network
+    const onSockError = (label) => (err) => {
+        log(label, err.message);
+        if (err.code === 'EADDRINUSE') process.exit(1);
+    };
     const udp4 = dgram.createSocket({ type: 'udp4', reuseAddr: true });
     udp4.on('message', (message, rinfo) => answer(udp4, message, rinfo));
-    udp4.on('error', (err) => log('IPv4 socket error', err.message));
+    udp4.on('error', onSockError('IPv4 socket error'));
     udp4.bind(PORT, () => log(`discovery listening on udp4 :${PORT}`));
     const udp6 = dgram.createSocket({ type: 'udp6', reuseAddr: true, ipv6Only: true });
     udp6.on('message', (message, rinfo) => answer(udp6, message, rinfo));
-    udp6.on('error', (err) => log('IPv6 socket error', err.message));
+    udp6.on('error', onSockError('IPv6 socket error'));
     udp6.bind(PORT, () => {
         joinGroup6(udp6);
         // Networks come and go (a hotspot, the home router), so new interfaces join the group too

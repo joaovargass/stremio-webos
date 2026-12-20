@@ -11,7 +11,7 @@
 # served is not interrupted.
 #
 # Requires: Homebrew node@22 and ffmpeg, curl, python3.
-# Usage: ./mac/install.sh   (env: SERVER_VERSION, STREMIO_PORT, SUBSYNC_PORT, AI_PORT, OLLAMA_MODEL, DISCOVERY_PORT, CACHE_BYTES)
+# Usage: ./mac/install.sh   (env: SERVER_VERSION, STREMIO_PORT, SUBSYNC_PORT, AI_PORT, GATEWAY_PORT, OLLAMA_MODEL, DISCOVERY_PORT, CACHE_BYTES, NODE_BIN, FFMPEG_DIR, PYTHON_BIN)
 #
 set -euo pipefail
 
@@ -41,12 +41,26 @@ require_digits() {
         ''|*[!0-9]*) echo "ERROR: $1 must be a non-negative integer" >&2; exit 1 ;;
     esac
 }
-require_digits STREMIO_PORT "$STREMIO_PORT"
-require_digits SUBSYNC_PORT "$SUBSYNC_PORT"
-require_digits AI_PORT "$AI_PORT"
-require_digits GATEWAY_PORT "$GATEWAY_PORT"
-require_digits DISCOVERY_PORT "$DISCOVERY_PORT"
+require_port() {
+    require_digits "$1" "$2"
+    if [ "$2" -lt 1 ] || [ "$2" -gt 65535 ]; then
+        echo "ERROR: $1 must be 1-65535" >&2
+        exit 1
+    fi
+}
+require_path() {
+    case "$2" in
+        ''|*[[:space:]]*|*[\'\"\$\`\\]*) echo "ERROR: $1 has empty, space, or shell characters" >&2; exit 1 ;;
+    esac
+}
+require_port STREMIO_PORT "$STREMIO_PORT"
+require_port SUBSYNC_PORT "$SUBSYNC_PORT"
+require_port AI_PORT "$AI_PORT"
+require_port GATEWAY_PORT "$GATEWAY_PORT"
+require_port DISCOVERY_PORT "$DISCOVERY_PORT"
 require_digits CACHE_BYTES "$CACHE_BYTES"
+require_path NODE_BIN "$NODE_BIN"
+require_path FFMPEG_DIR "$FFMPEG_DIR"
 case "$OLLAMA_MODEL" in
     *[!A-Za-z0-9._:-]*|'') echo "ERROR: OLLAMA_MODEL has invalid characters" >&2; exit 1 ;;
 esac
@@ -75,7 +89,7 @@ install_file() {
 }
 
 echo "==> Downloading Stremio server v$SERVER_VERSION (desktop build)"
-curl -fsSL -o "$STAGE/server.js" "https://dl.strem.io/server/v$SERVER_VERSION/desktop/server.js"
+curl -fsSL --proto '=https' --retry 3 --connect-timeout 15 --max-time 60 -o "$STAGE/server.js" "https://dl.strem.io/server/v$SERVER_VERSION/desktop/server.js"
 CHECKSUM_FILE="$HERE/server.js.sha256"
 if [ ! -s "$CHECKSUM_FILE" ]; then
     echo "ERROR: missing checksum file $CHECKSUM_FILE"
@@ -110,19 +124,36 @@ install_file "$HERE/devmode-keepalive.sh" "$DEST/devmode-keepalive.sh" >/dev/nul
 echo "==> Installing ffsubsync into $VENV"
 REQ_FILE="$HERE/ffsubsync-requirements.txt"
 [ -s "$REQ_FILE" ] || { echo "ERROR: missing $REQ_FILE"; exit 1; }
-[ -x "$VENV/bin/python" ] || python3 -m venv "$VENV"
-"$VENV/bin/pip" install --quiet --require-hashes -r "$REQ_FILE"
+PYTHON_BIN="${PYTHON_BIN:-}"
+if [ -z "$PYTHON_BIN" ]; then
+    if command -v python3.14 >/dev/null 2>&1; then PYTHON_BIN="$(command -v python3.14)"
+    else PYTHON_BIN="$(command -v python3)"
+    fi
+fi
+require_path PYTHON_BIN "$PYTHON_BIN"
+PY_MM="$("$PYTHON_BIN" -c 'import sys; print("%d.%d" % sys.version_info[:2])')"
+if [ "$PY_MM" != "3.14" ]; then
+    echo "ERROR: ffsubsync hashes are for CPython 3.14 (this is $PY_MM). Set PYTHON_BIN to python3.14 or regenerate mac/ffsubsync-requirements.txt" >&2
+    exit 1
+fi
+[ -x "$VENV/bin/python" ] || "$PYTHON_BIN" -m venv "$VENV"
+REQ_HASH="$(shasum -a 256 "$REQ_FILE" | awk '{ print $1 }')"
+REQ_STAMP="$VENV/.req-$REQ_HASH"
+if [ ! -f "$REQ_STAMP" ]; then
+    "$VENV/bin/pip" install --quiet --require-hashes -r "$REQ_FILE"
+    touch "$REQ_STAMP"
+fi
 
-cat > "$DEST/install.env" <<EOF
-STREMIO_PORT=$STREMIO_PORT
-SUBSYNC_PORT=$SUBSYNC_PORT
-AI_PORT=$AI_PORT
-GATEWAY_PORT=$GATEWAY_PORT
-DISCOVERY_PORT=$DISCOVERY_PORT
-OLLAMA_MODEL=$OLLAMA_MODEL
-NODE_BIN=$NODE_BIN
-FFMPEG_DIR=$FFMPEG_DIR
-EOF
+{
+    printf "STREMIO_PORT='%s'\n" "$STREMIO_PORT"
+    printf "SUBSYNC_PORT='%s'\n" "$SUBSYNC_PORT"
+    printf "AI_PORT='%s'\n" "$AI_PORT"
+    printf "GATEWAY_PORT='%s'\n" "$GATEWAY_PORT"
+    printf "DISCOVERY_PORT='%s'\n" "$DISCOVERY_PORT"
+    printf "OLLAMA_MODEL='%s'\n" "$OLLAMA_MODEL"
+    printf "NODE_BIN='%s'\n" "$NODE_BIN"
+    printf "FFMPEG_DIR='%s'\n" "$FFMPEG_DIR"
+} > "$DEST/install.env"
 
 echo "==> Writing launchd agents (from services/*.plist templates)"
 RENDER="$HERE/../services/render-plist.sh"
@@ -164,7 +195,7 @@ if [ "$SERVER_RESTARTED" = 1 ]; then
     echo "==> Waiting for the server on :$STREMIO_PORT"
     SERVER_READY=0
     for _ in $(seq 1 30); do
-        if curl -fs -o /dev/null "http://127.0.0.1:$STREMIO_PORT/settings"; then
+        if curl -fs --connect-timeout 2 --max-time 2 -o /dev/null "http://127.0.0.1:$STREMIO_PORT/settings"; then
             SERVER_READY=1
             break
         fi
@@ -174,10 +205,13 @@ if [ "$SERVER_RESTARTED" = 1 ]; then
         echo "WARNING: server not ready on :$STREMIO_PORT after 30s; skipping torrent profile and cache settings" >&2
     else
         echo "==> Applying the Fast torrent profile (soft limit = hard limit, so the cache fills ahead) and disk cache"
-        curl -fsS -X POST -H 'Content-Type: application/json' \
+        if curl -fsS --connect-timeout 2 --max-time 5 -X POST -H 'Content-Type: application/json' \
             -d "{\"btDownloadSpeedHardLimit\":39321600,\"btDownloadSpeedSoftLimit\":39321600,\"btHandshakeTimeout\":20000,\"btMaxConnections\":200,\"btMinPeersForStable\":10,\"btRequestTimeout\":4000,\"cacheSize\":$CACHE_BYTES}" \
-            "http://127.0.0.1:$STREMIO_PORT/settings"
-        echo
+            "http://127.0.0.1:$STREMIO_PORT/settings"; then
+            echo
+        else
+            echo "WARNING: could not apply torrent profile and cache settings" >&2
+        fi
     fi
 fi
 if [ "$BOOTSTRAP_FAILED" = 1 ]; then

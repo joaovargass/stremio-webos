@@ -1,13 +1,18 @@
 DEVICE ?= tv
 SERVER_VERSION = 4.20.17
 # Owner: set after downloading dl.strem.io/server/v$(SERVER_VERSION)/webos/server.js once (bytes before patch-webos-server.py).
+# Empty is refused unless ALLOW_UNVERIFIED=1.
 SERVER_DOWNLOAD_SHA256 ?=
 VIDAA_REF = 208d437e5138adff0865443a2a88c4fcee84ece6
 # Owner: sha256 of the $(VIDAA_REPO) tarball (one curl -fsS --proto '=https' -o vidaa.tar.gz … && shasum -a 256).
 VIDAA_SHA256 ?=
+ALLOW_UNVERIFIED ?=
 VIDAA_REPO = https://github.com/NoobyGains/stremio-vidaa-tv/archive/$(VIDAA_REF).tar.gz
 TWEAKS = tweaks.json webos-ui.css webos-skin.css webos-shared.js webos-icons.js webos-i18n.js webos-i18n-pt.js webos-profiles.js webos-evidence.js webos-recs-store.js webos-recs.js webos-enhance-rank.js webos-enhance.js webos-retry.js webos-subs.js webos-subsync.js webos-embedsubs.js webos-doctor-core.js webos-doctor-switch.js webos-doctor.js webos-sources-cards.js webos-sources.js webos-settings.js webos-diag.js webos-details.js webos-home-trailer.js webos-home.js webos-search.js webos-layer.js webos-debug.js webos-logview.js
 APP_ID := $(shell python3 -c "import json; print(json.load(open('app/appinfo.json'))['id'])")
+ifeq ($(strip $(APP_ID)),)
+$(error app/appinfo.json is missing a non-empty id)
+endif
 PATCH_DEPS := $(wildcard patches/*.patch)
 SERVER_STAMP = service/.server-$(SERVER_VERSION).stamp
 
@@ -16,17 +21,22 @@ SERVER_STAMP = service/.server-$(SERVER_VERSION).stamp
 $(SERVER_STAMP): Makefile tools/patch-webos-server.py
 	@echo "==> Downloading Stremio server v$(SERVER_VERSION)..."
 	@set -e; \
+	if [ -z "$(SERVER_DOWNLOAD_SHA256)" ] && [ "$(ALLOW_UNVERIFIED)" != 1 ]; then \
+		echo "ERROR: SERVER_DOWNLOAD_SHA256 is empty; set it or pass ALLOW_UNVERIFIED=1" >&2; exit 1; \
+	fi; \
 	tmpd=$$(mktemp -d); \
 	trap 'rm -rf "$$tmpd"' EXIT; \
 	curl -fsS --retry 3 --proto '=https' -o "$$tmpd/raw.js" "https://dl.strem.io/server/v$(SERVER_VERSION)/webos/server.js"; \
-	if [ -n "$(SERVER_DOWNLOAD_SHA256)" ]; then echo "$(SERVER_DOWNLOAD_SHA256)  $$tmpd/raw.js" | shasum -a 256 -c -; fi; \
+	if [ -n "$(SERVER_DOWNLOAD_SHA256)" ]; then echo "$(SERVER_DOWNLOAD_SHA256)  $$tmpd/raw.js" | shasum -a 256 -c -; \
+	else echo "WARNING: SERVER_DOWNLOAD_SHA256 empty, ALLOW_UNVERIFIED=1" >&2; fi; \
 	cp "$$tmpd/raw.js" "$$tmpd/server.js"; \
 	python3 tools/patch-webos-server.py "$$tmpd/server.js"; \
 	mv "$$tmpd/server.js" service/server.js; \
 	touch $@
 
 service/server.js: $(SERVER_STAMP)
-	@:
+	@if [ ! -s service/server.js ]; then rm -f "$(SERVER_STAMP)"; $(MAKE) "$(SERVER_STAMP)"; fi
+	@test -s service/server.js
 
 service/bin/.ffmpeg-built: tools/build-ffmpeg.sh
 	@./tools/build-ffmpeg.sh
@@ -44,42 +54,56 @@ lint-css:
 service/www/.build-$(VIDAA_REF).stamp: $(SERVER_STAMP) $(PATCH_DEPS) service/index.html tools/apply-palette.py tools/apply-brand.py Makefile $(addprefix service/,$(TWEAKS))
 	@echo "==> Downloading Vidaa frontend..."
 	@set -e; \
+	if [ -z "$(VIDAA_SHA256)" ] && [ "$(ALLOW_UNVERIFIED)" != 1 ]; then \
+		echo "ERROR: VIDAA_SHA256 is empty; set it or pass ALLOW_UNVERIFIED=1" >&2; exit 1; \
+	fi; \
 	VERSION=$$(python3 -c "import json; print(json.load(open('app/appinfo.json'))['version'])"); \
 	test -n "$$VERSION"; \
 	tmpd=$$(mktemp -d); \
 	trap 'rm -rf "$$tmpd"' EXIT; \
-	if [ -n "$(VIDAA_SHA256)" ]; then \
-		curl -fsS --retry 3 --proto '=https' -o "$$tmpd/vidaa.tar.gz" "$(VIDAA_REPO)"; \
-		echo "$(VIDAA_SHA256)  $$tmpd/vidaa.tar.gz" | shasum -a 256 -c -; \
-		mkdir -p "$$tmpd/extract" && tar xzf "$$tmpd/vidaa.tar.gz" --strip-components=1 -C "$$tmpd/extract"; \
-	else \
-		mkdir -p "$$tmpd/extract"; \
-		curl -fsS --retry 3 --proto '=https' "$(VIDAA_REPO)" | tar xz --strip-components=1 -C "$$tmpd/extract"; \
-	fi; \
+	curl -fsS --retry 3 --proto '=https' -o "$$tmpd/vidaa.tar.gz" "$(VIDAA_REPO)"; \
+	if [ -n "$(VIDAA_SHA256)" ]; then echo "$(VIDAA_SHA256)  $$tmpd/vidaa.tar.gz" | shasum -a 256 -c -; \
+	else echo "WARNING: VIDAA_SHA256 empty, ALLOW_UNVERIFIED=1" >&2; fi; \
+	mkdir -p "$$tmpd/extract"; \
+	tar xzf "$$tmpd/vidaa.tar.gz" --no-same-owner --strip-components=1 -C "$$tmpd/extract"; \
 	echo "==> Building service/www/..."; \
-	rm -rf service/www && mkdir -p service/www; \
-	cp service/www-rule.md service/www/AGENTS.md; \
-	cp "$$tmpd/extract"/*.js "$$tmpd/extract"/*.wasm "$$tmpd/extract"/*.ttf "$$tmpd/extract"/*.png "$$tmpd/extract"/*.svg service/www/ 2>/dev/null || true; \
-	cp service/index.html service/www/index.html; \
-	for f in $(TWEAKS); do cp "service/$$f" "service/www/$$f" || exit 1; done; \
-	for p in patches/*.patch; do \
-		echo "    Applying $$(basename $$p)..."; \
-		patch --batch --forward --fuzz=0 -p0 -d service/www < "$$p" || { echo "FAILED $$p"; exit 1; }; \
+	www=$$tmpd/www; \
+	mkdir -p "$$www"; \
+	cp service/www-rule.md "$$www/AGENTS.md"; \
+	for pat in '*.js' '*.wasm' '*.ttf' '*.png' '*.svg'; do \
+		found=0; \
+		for f in $$tmpd/extract/$$pat; do \
+			[ -e "$$f" ] || continue; \
+			cp "$$f" "$$www/" || exit 1; \
+			found=1; \
+		done; \
+		[ "$$found" = 1 ] || { echo "ERROR: Vidaa extract has no $$pat" >&2; exit 1; }; \
 	done; \
-	if find service/www -name '*.rej' -o -name '*.orig' | grep -q .; then \
-		echo "ERROR: patch left .rej or .orig files"; find service/www \( -name '*.rej' -o -name '*.orig' \); exit 1; \
+	cp service/index.html "$$www/index.html"; \
+	for f in $(TWEAKS); do cp "service/$$f" "$$www/$$f" || exit 1; done; \
+	for p in patches/*.patch; do \
+		[ -e "$$p" ] || continue; \
+		echo "    Applying $$(basename $$p)..."; \
+		patch --batch --forward --fuzz=0 -p0 -d "$$www" < "$$p" || { echo "FAILED $$p"; exit 1; }; \
+	done; \
+	if find "$$www" -name '*.rej' -o -name '*.orig' | grep -q .; then \
+		echo "ERROR: patch left .rej or .orig files"; find "$$www" \( -name '*.rej' -o -name '*.orig' \); exit 1; \
 	fi; \
 	APP_ID="$(APP_ID)"; \
-	for f in service/www/main.js service/www/service.js; do \
+	for f in "$$www/main.js" "$$www/service.js"; do \
 		if grep -q '__WEBOS_APP_ID__' "$$f" 2>/dev/null; then \
 			sed -i '' "s/__WEBOS_APP_ID__/$$APP_ID/g" "$$f" 2>/dev/null || sed -i "s/__WEBOS_APP_ID__/$$APP_ID/g" "$$f"; \
 		fi; \
 	done; \
-	python3 tools/apply-palette.py service/www; \
-	python3 tools/apply-brand.py service/www; \
+	python3 tools/apply-palette.py "$$www"; \
+	python3 tools/apply-brand.py "$$www"; \
+	rm -rf service/www.new; \
+	mv "$$www" service/www.new; \
+	rm -rf service/www; \
+	mv service/www.new service/www; \
 	touch $@
 
-build: service/www/.build-$(VIDAA_REF).stamp
+build: service/www/.build-$(VIDAA_REF).stamp service/server.js
 	@echo "==> Build complete"
 
 # Only the files the TV runs go into the package: no dotfiles, patch backups or files of the upstream repo tooling
@@ -101,22 +125,22 @@ deploy: package
 	IPK="$(APP_ID)_$${VERSION}_all.ipk"; \
 	ok=0; \
 	for i in 1 2 3 4 5; do \
-		if ares-install --device $(DEVICE) "$$IPK"; then ok=1; break; fi; \
+		if ares-install --device "$(DEVICE)" "$$IPK"; then ok=1; break; fi; \
 		sleep 3; \
 	done; \
 	test "$$ok" = 1; \
-	ares-launch --device $(DEVICE) $(APP_ID)
+	ares-launch --device "$(DEVICE)" "$(APP_ID)"
 
 launch:
-	@ares-launch --device $(DEVICE) $(APP_ID)
+	@ares-launch --device "$(DEVICE)" "$(APP_ID)"
 
 restart:
-	@-ares-launch --device $(DEVICE) --close $(APP_ID)
+	@-ares-launch --device "$(DEVICE)" --close "$(APP_ID)"
 	@sleep 1
-	@ares-launch --device $(DEVICE) $(APP_ID)
+	@ares-launch --device "$(DEVICE)" "$(APP_ID)"
 
 clean:
 	@set -e; \
 	VERSION=$$(python3 -c "import json; print(json.load(open('app/appinfo.json'))['version']) 2>/dev/null" || true); \
-	rm -rf service/www service/server.js service/bin service/.server-*.stamp service/www/.build-*.stamp; \
+	rm -rf service/www service/www.new service/server.js service/bin service/.server-*.stamp service/www/.build-*.stamp; \
 	if [ -n "$$VERSION" ]; then rm -f "$(APP_ID)_$${VERSION}_all.ipk"; fi

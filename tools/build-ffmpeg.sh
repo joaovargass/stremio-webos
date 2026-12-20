@@ -23,34 +23,39 @@ DOCKER_NETWORK="${DOCKER_NETWORK:-bridge}"
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 mkdir -p "$HERE/service/bin"
 
-docker run --rm --platform linux/arm64 --network "$DOCKER_NETWORK" -v "$HERE/service/bin:/out" alpine:3.20 sh -euxo pipefail -c "
+export FFMPEG_VERSION FFMPEG_SHA256 X264_COMMIT FFMPEG_MIRRORS X264_REPOS
+
+docker run --rm --platform linux/arm64 --network "$DOCKER_NETWORK" \
+  -e FFMPEG_VERSION -e FFMPEG_SHA256 -e X264_COMMIT -e FFMPEG_MIRRORS -e X264_REPOS \
+  -v "$HERE/service/bin:/out" alpine:3.20 sh -euxo pipefail -c '
 apk add --no-cache build-base pkgconf git xz nasm perl linux-headers bash mbedtls-dev mbedtls-static
 cd /tmp
 for repo in $X264_REPOS
 do
-    if git clone --filter=blob:none \$repo x264
+    if git clone --filter=blob:none "$repo" x264
     then
         break
     fi
     rm -rf x264
 done
 cd x264
-if [ -n "$X264_COMMIT" ]; then git checkout --quiet "$X264_COMMIT"; fi
+git rev-parse HEAD > /out/.x264-commit
+if [ -n "$X264_COMMIT" ]; then git checkout --quiet "$X264_COMMIT"; git rev-parse HEAD > /out/.x264-commit; fi
 ./configure --prefix=/usr/local --enable-static --disable-cli --disable-opencl --enable-pic
-make -j\$(nproc) install
+make -j$(nproc) install
 cd /tmp
 for mirror in $FFMPEG_MIRRORS
 do
     rm -f ffmpeg-$FFMPEG_VERSION.tar.xz
-    if wget -q -T 60 \$mirror/ffmpeg-$FFMPEG_VERSION.tar.xz
+    if wget -q -T 60 "$mirror/ffmpeg-$FFMPEG_VERSION.tar.xz"
     then
-        if echo '$FFMPEG_SHA256  ffmpeg-$FFMPEG_VERSION.tar.xz' | sha256sum -c -
+        if echo "$FFMPEG_SHA256  ffmpeg-$FFMPEG_VERSION.tar.xz" | sha256sum -c -
         then
             break
         fi
     fi
 done
-echo '$FFMPEG_SHA256  ffmpeg-$FFMPEG_VERSION.tar.xz' | sha256sum -c -
+echo "$FFMPEG_SHA256  ffmpeg-$FFMPEG_VERSION.tar.xz" | sha256sum -c -
 tar xJf ffmpeg-$FFMPEG_VERSION.tar.xz
 cd ffmpeg-$FFMPEG_VERSION
 PKG_CONFIG_PATH=/usr/local/lib/pkgconfig ./configure \
@@ -66,9 +71,9 @@ PKG_CONFIG_PATH=/usr/local/lib/pkgconfig ./configure \
   --enable-bsf=h264_mp4toannexb,hevc_mp4toannexb,aac_adtstoasc,extract_extradata,dca_core,truehd_core \
   --enable-filter=aresample,aformat,anull,null,scale,format,fps,setpts,asetpts,pan,copy,apad,setparams,tpad,aselect \
   --enable-swresample --enable-swscale
-make -j\$(nproc)
+make -j$(nproc)
 strip ffmpeg ffprobe
 cp ffmpeg ffprobe /out/
 ls -la /out
 ./ffmpeg -hide_banner -version | head -3
-"
+'

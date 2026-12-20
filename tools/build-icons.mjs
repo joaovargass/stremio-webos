@@ -42,12 +42,23 @@ const FILLED = new Set(['play', 'pause', 'next', 'skip-back', 'skip-forward', 's
 const STROKE = { fill: 'none', stroke: 'currentcolor', 'stroke-width': 'var(--twk-icon-stroke, 3px)', 'vector-effect': 'non-scaling-stroke', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' };
 
 // svgo leaves rounded rectangles alone, so they are drawn as a path with arcs first
+function rectNumber(value, label, attrs) {
+    if (value == null || value === '') throw new Error(`rect missing ${label}: ${attrs}`);
+    if (!/^-?\d+(\.\d+)?$/.test(String(value).trim())) throw new Error(`rect ${label} is not a number: ${attrs}`);
+    return Number(value);
+}
+
 function roundedRects(svg) {
     return svg.replace(/<rect\b([^>]*)\/>/g, (whole, attrs) => {
-        const a = Object.fromEntries([...attrs.matchAll(/([\w-]+)="([^"]*)"/g)].map((m) => [m[1], parseFloat(m[2])]));
-        const { x = 0, y = 0, width: w, height: h } = a;
-        const rx = Math.min(a.rx ?? a.ry ?? 0, w / 2);
-        const ry = Math.min(a.ry ?? a.rx ?? 0, h / 2);
+        const a = Object.fromEntries([...attrs.matchAll(/([\w-]+)="([^"]*)"/g)].map((m) => [m[1], m[2]]));
+        const x = a.x == null || a.x === '' ? 0 : rectNumber(a.x, 'x', attrs);
+        const y = a.y == null || a.y === '' ? 0 : rectNumber(a.y, 'y', attrs);
+        const w = rectNumber(a.width, 'width', attrs);
+        const h = rectNumber(a.height, 'height', attrs);
+        const rawRx = a.rx == null || a.rx === '' ? a.ry : a.rx;
+        const rawRy = a.ry == null || a.ry === '' ? a.rx : a.ry;
+        const rx = Math.min(rawRx == null || rawRx === '' ? 0 : rectNumber(rawRx, 'rx', attrs), w / 2);
+        const ry = Math.min(rawRy == null || rawRy === '' ? 0 : rectNumber(rawRy, 'ry', attrs), h / 2);
         if (!rx && !ry) return whole;
         return `<path d="M${x + rx} ${y}h${w - 2 * rx}a${rx} ${ry} 0 0 1 ${rx} ${ry}v${h - 2 * ry}a${rx} ${ry} 0 0 1 ${-rx} ${ry}h${-(w - 2 * rx)}a${rx} ${ry} 0 0 1 ${-rx} ${-ry}v${-(h - 2 * ry)}a${rx} ${ry} 0 0 1 ${rx} ${-ry}z"/>`;
     });

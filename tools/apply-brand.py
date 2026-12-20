@@ -12,20 +12,44 @@ from pathlib import Path
 
 NAME = 'Cinder'
 ROOT = Path(__file__).resolve().parent.parent
-www = Path(sys.argv[1])
-shutil.copy(ROOT / 'brand' / 'wordmark.png', www / 'logo.png')
-shutil.copy(ROOT / 'brand' / 'icon256.png', www / 'icon.png')
-
 # A word on its own: not part of an address (stremio.com), a handle (@stremio), an identifier (stremio-circle, STREMIO_TV) or a longer word
 WORD = re.compile(
     r'(?<![\w./@:#=$-])Stremio(?![\w@-]|\.(?:com|io|rocks|org|net|tv|dev|app)\b|/)'
 )
-files = sorted(www.glob('translations*.chunk.js')) + [www / n for n in ('details.chunk.js', 'home.chunk.js', 'library.chunk.js', 'player.chunk.js', 'discover.chunk.js', 'addons.chunk.js', 'login.chunk.js', 'search.chunk.js', 'main.js')]
-total = 0
-for path in files:
-    text = path.read_text(encoding='utf-8')
-    new, n = WORD.subn(NAME, text)
-    if n:
-        path.write_text(new, encoding='utf-8')
-        total += n
-print(f'brand applied: {NAME}, {total} texts')
+CHUNK_NAMES = (
+    'details.chunk.js',
+    'home.chunk.js',
+    'library.chunk.js',
+    'player.chunk.js',
+    'discover.chunk.js',
+    'addons.chunk.js',
+    'login.chunk.js',
+    'search.chunk.js',
+    'main.js',
+)
+
+
+def main() -> None:
+    # Copy artwork, then rename interface texts; skip a chunk that the tarball does not ship
+    if len(sys.argv) != 2:
+        print('Usage: apply-brand.py <www folder>', file=sys.stderr)
+        sys.exit(2)
+    www = Path(sys.argv[1])
+    shutil.copy(ROOT / 'brand' / 'wordmark.png', www / 'logo.png')
+    shutil.copy(ROOT / 'brand' / 'icon256.png', www / 'icon.png')
+    files = sorted(www.glob('translations*.chunk.js')) + [www / name for name in CHUNK_NAMES]
+    total = 0
+    for path in files:
+        if not path.is_file():
+            print(f'skip missing {path.name}', file=sys.stderr)
+            continue
+        text = path.read_text(encoding='utf-8')
+        new, n = WORD.subn(NAME, text)
+        if n:
+            path.write_text(new, encoding='utf-8')
+            total += n
+    print(f'brand applied: {NAME}, {total} texts')
+
+
+if __name__ == '__main__':
+    main()

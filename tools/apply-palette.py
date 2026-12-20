@@ -17,21 +17,31 @@ COLOURS = {
 FILES = ['main.js', 'player.chunk.js']
 
 
+def counted_text(www: Path, name: str) -> str:
+    # Count every colour first so a later file cannot leave an earlier one half-recoloured
+    path = www / name
+    if not path.is_file():
+        sys.exit(f"ERROR: missing {name}")
+    text = path.read_text(encoding="utf-8")
+    for old in COLOURS:
+        count = text.count(old)
+        if count != 1:
+            sys.exit(f"ERROR: expected 1 occurrence of {old!r} in {name}, found {count}")
+    return text
+
+
 def main() -> None:
+    # Validate every target, then write all of them
     if len(sys.argv) != 2:
         print("Usage: apply-palette.py <www folder>", file=sys.stderr)
         sys.exit(2)
     www = Path(sys.argv[1])
-    for name in FILES:
-        path = www / name
-        text = path.read_text(encoding='utf-8')
+    bodies = {name: counted_text(www, name) for name in FILES}
+    for name, text in bodies.items():
         for old, new in COLOURS.items():
-            count = text.count(old)
-            if count != 1:
-                sys.exit(f"ERROR: expected 1 occurrence of {old!r} in {name}, found {count}")
             text = text.replace(old, new)
-        path.write_text(text, encoding='utf-8')
-        print(f'palette applied: {name}')
+        (www / name).write_text(text, encoding="utf-8")
+        print(f"palette applied: {name}")
 
 
 if __name__ == '__main__':
