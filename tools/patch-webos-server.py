@@ -14,6 +14,7 @@ much data follows the playhead without a gap.
 Usage: python3 tools/patch-webos-server.py path/to/server.js
 """
 
+import os
 import sys
 
 # Per-file piece map for the player timeline: for each of N equal parts of the file, the share of pieces already
@@ -23,9 +24,10 @@ import sys
 PIECE_MAP = (
     "function getPieceMap(e,idx,n,at){"
     "if(!e||!e.torrent||!e.bitfield||!e.torrent.files[idx])return null;"
+    "if(!e.swarm||!e.selection||!Array.isArray(e.selection))return null;"
     "var file=e.torrent.files[idx],size=e.torrent.pieceLength,"
     "start=file.offset/size|0,end=(file.offset+file.length-1)/size|0,total=end-start+1,"
-    'count="0"===n?0:Math.max(1,Math.min(400,parseInt(n,10)||100,total)),wires=e.swarm.wires,parts=[],ahead=null;'
+    'count="0"===n?0:Math.max(1,Math.min(400,parseInt(n,10)||100,total)),wires=e.swarm.wires||[],parts=[],ahead=null;'
     'if(null!=at&&""!==at){var pos=file.offset+Math.max(0,Math.min(file.length-1,parseInt(at,10)||0)),p=pos/size|0;'
     "for(;p<=end&&e.bitfield.get(p);)p++;ahead=Math.max(0,Math.min(file.offset+file.length,p*size)-pos)}"
     "for(var b=0;b<count;b++){"
@@ -73,19 +75,31 @@ def patch(path: str) -> None:
         source = handle.read()
     applied = 0
     for old, new in PATCHES:
-        # A patch already in the file has its replacement in place; some replacements keep their anchor inside
-        if source.count(new) == 1:
+        old_count = source.count(old)
+        new_count = source.count(new)
+        if new_count == 1 and len(new) >= 80:
             continue
-        found = source.count(old)
-        # Each anchor must appear exactly once or the upstream bundle changed
-        if found != 1:
-            sys.exit(f"ERROR: expected 1 occurrence of {old[:50]!r}, found {found}")
-        source = source.replace(old, new)
-        applied += 1
-    with open(path, "w", encoding="utf-8", errors="surrogateescape") as handle:
+        if old_count == 0 and new_count == 1:
+            continue
+        if old_count == 1 and new_count == 0:
+            source = source.replace(old, new, 1)
+            applied += 1
+            continue
+        if old_count == 0 and new_count > 1:
+            sys.exit(f"ERROR: ambiguous already-applied patch near {old[:50]!r}")
+        sys.exit(
+            f"ERROR: expected 1 occurrence of {old[:50]!r}, found {old_count} (new count {new_count})"
+        )
+    directory = os.path.dirname(os.path.abspath(path)) or "."
+    tmp_path = os.path.join(directory, f".{os.path.basename(path)}.tmp")
+    with open(tmp_path, "w", encoding="utf-8", errors="surrogateescape") as handle:
         handle.write(source)
+    os.replace(tmp_path, path)
     print(f"server.js patched: {applied} of {len(PATCHES)} changes applied now")
 
 
 if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        print("Usage: python3 tools/patch-webos-server.py path/to/server.js", file=sys.stderr)
+        sys.exit(2)
     patch(sys.argv[1])

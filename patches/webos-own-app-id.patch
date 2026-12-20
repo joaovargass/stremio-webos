@@ -6,7 +6,7 @@
                          parameters: {
 -                            sourceId: "io.strem.tv",
 +                            // Toasts are posted under this app's own id
-+                            sourceId: "com.joaovargass.stremiodbg",
++                            sourceId: "__WEBOS_APP_ID__",
                              message: e
                          },
                          onSuccess: () => {},
@@ -18,7 +18,7 @@
                          if (globalThis.webOS) {
 -                            const t = "luna://io.strem.tv.server/";
 +                            // Start this app's own service; webOS denies starting the service of another app
-+                            const t = "luna://com.joaovargass.stremiodbg.server/";
++                            const t = "luna://__WEBOS_APP_ID__.server/";
                              globalThis.webOS.service.request(t, {
                                  method: "start",
                                  parameters: {},

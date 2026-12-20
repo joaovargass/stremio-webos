@@ -14,7 +14,7 @@ set -eu
 
 FFMPEG_VERSION="${FFMPEG_VERSION:-7.1.1}"
 FFMPEG_SHA256="${FFMPEG_SHA256:-733984395e0dbbe5c046abda2dc49a5544e7e0e1e2366bba849222ae9e3a03b1}"
-X264_BRANCH="${X264_BRANCH:-stable}"
+X264_COMMIT="${X264_COMMIT:-}"
 # Sources are tried in order, so one unreachable server does not stop the build; the checksum makes every mirror safe
 FFMPEG_MIRRORS="${FFMPEG_MIRRORS:-https://ffmpeg.org/releases https://distfiles.alpinelinux.org/distfiles/edge https://distfiles.alpinelinux.org/distfiles/v3.22}"
 X264_REPOS="${X264_REPOS:-https://github.com/mirror/x264.git https://code.videolan.org/videolan/x264.git}"
@@ -23,18 +23,19 @@ DOCKER_NETWORK="${DOCKER_NETWORK:-bridge}"
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 mkdir -p "$HERE/service/bin"
 
-docker run --rm --platform linux/arm64 --network "$DOCKER_NETWORK" -v "$HERE/service/bin:/out" alpine:3.20 sh -euxc "
+docker run --rm --platform linux/arm64 --network "$DOCKER_NETWORK" -v "$HERE/service/bin:/out" alpine:3.20 sh -euxo pipefail -c "
 apk add --no-cache build-base pkgconf git xz nasm perl linux-headers bash mbedtls-dev mbedtls-static
 cd /tmp
 for repo in $X264_REPOS
 do
-    if git clone --depth 1 -b $X264_BRANCH \$repo x264
+    if git clone --filter=blob:none \$repo x264
     then
         break
     fi
     rm -rf x264
 done
 cd x264
+if [ -n "$X264_COMMIT" ]; then git checkout --quiet "$X264_COMMIT"; fi
 ./configure --prefix=/usr/local --enable-static --disable-cli --disable-opencl --enable-pic
 make -j\$(nproc) install
 cd /tmp

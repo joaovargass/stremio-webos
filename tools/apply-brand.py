@@ -17,13 +17,15 @@ shutil.copy(ROOT / 'brand' / 'wordmark.png', www / 'logo.png')
 shutil.copy(ROOT / 'brand' / 'icon256.png', www / 'icon.png')
 
 # A word on its own: not part of an address (stremio.com), a handle (@stremio), an identifier (stremio-circle, STREMIO_TV) or a longer word
-WORD = re.compile(r'(?<![\w./@:#=$-])Stremio(?![\w@-]|\.(?:com|io|rocks|org)\b|/)')
+WORD = re.compile(
+    r'(?<![\w./@:#=$-])Stremio(?![\w@-]|\.(?:com|io|rocks|org|net|tv|dev|app)\b|/)'
+)
 files = sorted(www.glob('translations*.chunk.js')) + [www / n for n in ('details.chunk.js', 'home.chunk.js', 'library.chunk.js', 'player.chunk.js', 'discover.chunk.js', 'addons.chunk.js', 'login.chunk.js', 'search.chunk.js', 'main.js')]
 total = 0
 for path in files:
-    text = path.read_text()
+    text = path.read_text(encoding='utf-8')
     new, n = WORD.subn(NAME, text)
     if n:
-        path.write_text(new)
+        path.write_text(new, encoding='utf-8')
         total += n
 print(f'brand applied: {NAME}, {total} texts')
