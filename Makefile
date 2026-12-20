@@ -1,19 +1,26 @@
 DEVICE ?= tv
 SERVER_VERSION = 4.20.17
 # SHA-256 of dl.strem.io/server/v$(SERVER_VERSION)/webos/server.js as downloaded (before patch-webos-server.py).
-# An empty value is refused unless ALLOW_UNVERIFIED=1.
-SERVER_DOWNLOAD_SHA256 ?= ecef1b5a4f67f5fd94ffc0c39e7567d6a6efdd46849ea7a2da48ccc84bd49c1d
+# An empty value is refused unless ALLOW_UNVERIFIED=1. Environment values do not override these pins.
+SERVER_DOWNLOAD_SHA256 := ecef1b5a4f67f5fd94ffc0c39e7567d6a6efdd46849ea7a2da48ccc84bd49c1d
 VIDAA_REF = 208d437e5138adff0865443a2a88c4fcee84ece6
 # SHA-256 of the $(VIDAA_REPO) tarball after the redirect to codeload (curl -L), as saved by the recipe below.
-VIDAA_SHA256 ?= 1882d5aee965f7ee18353b5977ced335f05257751e83f4adc7516c5f74415bd2
+VIDAA_SHA256 := 1882d5aee965f7ee18353b5977ced335f05257751e83f4adc7516c5f74415bd2
 ALLOW_UNVERIFIED ?=
 VIDAA_REPO = https://github.com/NoobyGains/stremio-vidaa-tv/archive/$(VIDAA_REF).tar.gz
 TWEAKS = tweaks.json webos-ui.css webos-skin.css webos-shared.js webos-icons.js webos-i18n.js webos-i18n-pt.js webos-profiles.js webos-evidence.js webos-recs-store.js webos-recs.js webos-enhance-rank.js webos-enhance.js webos-retry.js webos-subs.js webos-subsync.js webos-embedsubs.js webos-doctor-core.js webos-doctor-switch.js webos-doctor.js webos-sources-cards.js webos-sources.js webos-settings.js webos-diag.js webos-details.js webos-home-trailer.js webos-home.js webos-search.js webos-layer.js webos-debug.js webos-logview.js
-APP_ID := $(shell python3 -c "import json; print(json.load(open('app/appinfo.json'))['id'])")
+APP_ID := $(shell python3 -c "import json; print(json.load(open('app/appinfo.json'))['id'])" 2>/dev/null)
+NEED_APP_ID := 1
+ifeq ($(MAKECMDGOALS),clean)
+NEED_APP_ID :=
+endif
+ifeq ($(NEED_APP_ID),1)
 ifeq ($(strip $(APP_ID)),)
 $(error app/appinfo.json is missing a non-empty id)
 endif
+endif
 PATCH_DEPS := $(wildcard patches/*.patch)
+BRAND_DEPS := $(wildcard brand/*.png)
 SERVER_STAMP = service/.server-$(SERVER_VERSION).stamp
 
 .PHONY: build package deploy launch restart clean ffmpeg lint-css check-profiles
@@ -21,16 +28,18 @@ SERVER_STAMP = service/.server-$(SERVER_VERSION).stamp
 $(SERVER_STAMP): Makefile tools/patch-webos-server.py
 	@echo "==> Downloading Stremio server v$(SERVER_VERSION)..."
 	@set -e; \
+	echo "SERVER_DOWNLOAD_SHA256=$(SERVER_DOWNLOAD_SHA256)"; \
 	if [ -z "$(SERVER_DOWNLOAD_SHA256)" ] && [ "$(ALLOW_UNVERIFIED)" != 1 ]; then \
 		echo "ERROR: SERVER_DOWNLOAD_SHA256 is empty; set it or pass ALLOW_UNVERIFIED=1" >&2; exit 1; \
 	fi; \
 	tmpd=$$(mktemp -d); \
 	trap 'rm -rf "$$tmpd"' EXIT; \
-	curl -fsS --retry 3 --proto '=https' -o "$$tmpd/raw.js" "https://dl.strem.io/server/v$(SERVER_VERSION)/webos/server.js"; \
+	curl -fsS --retry 3 --connect-timeout 15 --max-time 300 --proto '=https' -o "$$tmpd/raw.js" "https://dl.strem.io/server/v$(SERVER_VERSION)/webos/server.js"; \
 	if [ -n "$(SERVER_DOWNLOAD_SHA256)" ]; then echo "$(SERVER_DOWNLOAD_SHA256)  $$tmpd/raw.js" | shasum -a 256 -c -; \
 	else echo "WARNING: SERVER_DOWNLOAD_SHA256 empty, ALLOW_UNVERIFIED=1" >&2; fi; \
 	cp "$$tmpd/raw.js" "$$tmpd/server.js"; \
 	python3 tools/patch-webos-server.py "$$tmpd/server.js"; \
+	chmod 0644 "$$tmpd/server.js"; \
 	mv "$$tmpd/server.js" service/server.js; \
 	touch $@
 
@@ -40,10 +49,11 @@ service/server.js: $(SERVER_STAMP)
 
 service/bin/.ffmpeg-built: tools/build-ffmpeg.sh
 	@./tools/build-ffmpeg.sh
+	@test -x service/bin/ffmpeg && test -x service/bin/ffprobe
 	@touch $@
 
 service/bin/ffmpeg service/bin/ffprobe: service/bin/.ffmpeg-built
-	@:
+	@test -x "$@" || { rm -f service/bin/.ffmpeg-built; $(MAKE) service/bin/.ffmpeg-built; test -x "$@"; }
 
 ffmpeg: service/bin/ffmpeg service/bin/ffprobe
 
@@ -55,9 +65,10 @@ check-profiles:
 	@node tools/target-profiles/check_profiles.mjs --profile samsung-m63
 	@node tools/target-profiles/check_profiles.mjs --profile lg-chrome68
 
-service/www/.build-$(VIDAA_REF).stamp: $(SERVER_STAMP) $(PATCH_DEPS) service/index.html tools/apply-palette.py tools/apply-brand.py Makefile $(addprefix service/,$(TWEAKS))
+service/www/.build-$(VIDAA_REF).stamp: $(SERVER_STAMP) $(PATCH_DEPS) patches service/www-rule.md $(BRAND_DEPS) service/index.html tools/apply-palette.py tools/apply-brand.py Makefile $(addprefix service/,$(TWEAKS))
 	@echo "==> Downloading Vidaa frontend..."
 	@set -e; \
+	echo "VIDAA_SHA256=$(VIDAA_SHA256)"; \
 	if [ -z "$(VIDAA_SHA256)" ] && [ "$(ALLOW_UNVERIFIED)" != 1 ]; then \
 		echo "ERROR: VIDAA_SHA256 is empty; set it or pass ALLOW_UNVERIFIED=1" >&2; exit 1; \
 	fi; \
@@ -65,7 +76,7 @@ service/www/.build-$(VIDAA_REF).stamp: $(SERVER_STAMP) $(PATCH_DEPS) service/ind
 	test -n "$$VERSION"; \
 	tmpd=$$(mktemp -d); \
 	trap 'rm -rf "$$tmpd"' EXIT; \
-	curl -fsSL --retry 3 --proto '=https' --proto-redir '=https' -o "$$tmpd/vidaa.tar.gz" "$(VIDAA_REPO)"; \
+	curl -fsSL --retry 3 --connect-timeout 15 --max-time 300 --proto '=https' --proto-redir '=https' -o "$$tmpd/vidaa.tar.gz" "$(VIDAA_REPO)"; \
 	if [ -n "$(VIDAA_SHA256)" ]; then echo "$(VIDAA_SHA256)  $$tmpd/vidaa.tar.gz" | shasum -a 256 -c -; \
 	else echo "WARNING: VIDAA_SHA256 empty, ALLOW_UNVERIFIED=1" >&2; fi; \
 	mkdir -p "$$tmpd/extract"; \
@@ -104,10 +115,16 @@ service/www/.build-$(VIDAA_REF).stamp: $(SERVER_STAMP) $(PATCH_DEPS) service/ind
 	done; \
 	python3 tools/apply-palette.py "$$www"; \
 	python3 tools/apply-brand.py "$$www"; \
-	rm -rf service/www.new; \
-	mv "$$www" service/www.new; \
-	rm -rf service/www; \
-	mv service/www.new service/www; \
+	rm -rf service/.www.new; \
+	mv "$$www" service/.www.new; \
+	if [ -d service/www ]; then \
+		rm -rf service/.www.old; \
+		mv service/www service/.www.old; \
+		mv service/.www.new service/www || { mv service/.www.old service/www; exit 1; }; \
+		rm -rf service/.www.old; \
+	else \
+		mv service/.www.new service/www; \
+	fi; \
 	touch $@
 
 build: service/www/.build-$(VIDAA_REF).stamp service/server.js
@@ -123,6 +140,7 @@ package: build ffmpeg
 	staged=$$(mktemp -d); \
 	trap 'rm -rf "$$staged"' EXIT; \
 	rsync -a --exclude '.*' --exclude '*.orig' --exclude 'playwright.config.js' app service "$$staged"/; \
+	test "$$(stat -f %OLp "$$staged/service/server.js" 2>/dev/null || stat -c %a "$$staged/service/server.js")" = 644; \
 	ares-package --no-minify "$$staged"/app "$$staged"/service -o .; \
 	test -f "$$IPK"
 
@@ -148,6 +166,6 @@ restart:
 
 clean:
 	@set -e; \
-	VERSION=$$(python3 -c "import json; print(json.load(open('app/appinfo.json'))['version']) 2>/dev/null" || true); \
-	rm -rf service/www service/www.new service/server.js service/bin service/.server-*.stamp service/www/.build-*.stamp; \
-	if [ -n "$$VERSION" ]; then rm -f "$(APP_ID)_$${VERSION}_all.ipk"; fi
+	VERSION=$$(python3 -c "import json; print(json.load(open('app/appinfo.json'))['version'])" 2>/dev/null || true); \
+	rm -rf service/www service/www.new service/.www.new service/.www.old service/server.js service/bin service/.server-*.stamp service/www/.build-*.stamp; \
+	if [ -n "$$VERSION" ] && [ -n "$(APP_ID)" ]; then rm -f "$(APP_ID)_$${VERSION}_all.ipk"; fi

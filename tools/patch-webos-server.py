@@ -69,6 +69,14 @@ PATCHES = [
 ]
 
 
+def _already_applied(old: str, new: str, old_count: int, new_count: int) -> bool:
+    """Return True when this patch is present and no unpatched copy remains."""
+    # New text that contains the old needle is a wrap, not a second independent site
+    if old_count == 0 and new_count >= 1:
+        return True
+    return old_count >= 1 and new_count == 1 and old in new
+
+
 def patch(path: str) -> None:
     """Apply every patch exactly once, skipping applied ones and failing loudly on layout changes."""
     # Read as surrogate-escaped text so the minified bundle round-trips unchanged
@@ -78,13 +86,11 @@ def patch(path: str) -> None:
     for old, new in PATCHES:
         old_count = source.count(old)
         new_count = source.count(new)
-        if new_count == 1 and len(new) >= 80:
-            continue
-        if old_count == 0 and new_count == 1:
-            continue
         if old_count == 1 and new_count == 0:
             source = source.replace(old, new, 1)
             applied += 1
+            continue
+        if _already_applied(old, new, old_count, new_count):
             continue
         if old_count == 0 and new_count > 1:
             sys.exit(f"ERROR: ambiguous already-applied patch near {old[:50]!r}")
@@ -101,6 +107,8 @@ def patch(path: str) -> None:
         with os.fdopen(handle, "w", encoding="utf-8", errors="surrogateescape") as out:
             handle = None
             out.write(source)
+        # mkstemp is 0600; the packaged service must be world-readable on the TV
+        os.chmod(tmp_path, 0o644)
         os.replace(tmp_path, path)
         tmp_path = None
     finally:

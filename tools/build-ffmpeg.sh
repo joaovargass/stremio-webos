@@ -14,14 +14,20 @@ set -eu
 
 FFMPEG_VERSION="${FFMPEG_VERSION:-7.1.1}"
 FFMPEG_SHA256="${FFMPEG_SHA256:-733984395e0dbbe5c046abda2dc49a5544e7e0e1e2366bba849222ae9e3a03b1}"
-X264_COMMIT="${X264_COMMIT:-}"
+# Videolan x264 stable (git ls-remote refs/heads/stable; commit page HTTP 200)
+X264_COMMIT="${X264_COMMIT:-b35605ace3ddf7c1a5d67a2eb553f034aef41d55}"
 # Sources are tried in order, so one unreachable server does not stop the build; the checksum makes every mirror safe
 FFMPEG_MIRRORS="${FFMPEG_MIRRORS:-https://ffmpeg.org/releases https://distfiles.alpinelinux.org/distfiles/edge https://distfiles.alpinelinux.org/distfiles/v3.22}"
-X264_REPOS="${X264_REPOS:-https://github.com/mirror/x264.git https://code.videolan.org/videolan/x264.git}"
+X264_REPOS="${X264_REPOS:-https://code.videolan.org/videolan/x264.git https://github.com/mirror/x264.git}"
 # On an IPv6-only network the container needs the host network to reach the internet
 DOCKER_NETWORK="${DOCKER_NETWORK:-bridge}"
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 mkdir -p "$HERE/service/bin"
+
+if [ -z "$X264_COMMIT" ]; then
+    echo "ERROR: X264_COMMIT is empty" >&2
+    exit 1
+fi
 
 export FFMPEG_VERSION FFMPEG_SHA256 X264_COMMIT FFMPEG_MIRRORS X264_REPOS
 
@@ -30,17 +36,26 @@ docker run --rm --platform linux/arm64 --network "$DOCKER_NETWORK" \
   -v "$HERE/service/bin:/out" alpine:3.20 sh -euxo pipefail -c '
 apk add --no-cache build-base pkgconf git xz nasm perl linux-headers bash mbedtls-dev mbedtls-static
 cd /tmp
+cloned=
 for repo in $X264_REPOS
 do
-    if git clone --filter=blob:none "$repo" x264
+    rm -rf x264
+    mkdir x264
+    git -C x264 init --quiet
+    git -C x264 remote add origin "$repo"
+    if git -C x264 fetch --depth 1 origin "$X264_COMMIT"
     then
+        git -C x264 checkout --quiet --detach FETCH_HEAD
+        cloned=1
         break
     fi
     rm -rf x264
 done
+[ -n "$cloned" ]
 cd x264
-git rev-parse HEAD > /out/.x264-commit
-if [ -n "$X264_COMMIT" ]; then git checkout --quiet "$X264_COMMIT"; git rev-parse HEAD > /out/.x264-commit; fi
+HEAD=$(git rev-parse HEAD)
+[ "$HEAD" = "$X264_COMMIT" ]
+echo "$HEAD" > /out/.x264-commit
 ./configure --prefix=/usr/local --enable-static --disable-cli --disable-opencl --enable-pic
 make -j$(nproc) install
 cd /tmp
@@ -75,5 +90,6 @@ make -j$(nproc)
 strip ffmpeg ffprobe
 cp ffmpeg ffprobe /out/
 ls -la /out
-./ffmpeg -hide_banner -version | head -3
+./ffmpeg -hide_banner -version > /tmp/ffversion.txt
+head -3 /tmp/ffversion.txt
 '

@@ -8,7 +8,9 @@ pinned occurrence count for this Vidaa tarball: every match is replaced when the
 positive; a zero count is printed as absent on this pin and is a hard error if the file
 later contains the string. Values match tokens in service/webos-ui.css.
 """
+import os
 import sys
+import tempfile
 from pathlib import Path
 
 COLOURS = {
@@ -50,6 +52,27 @@ ABSENT = {
 }
 
 
+def write_text_atomic(path: Path, text: str) -> None:
+    """Write the file through a same-directory temp so a crash cannot truncate it."""
+    handle_fd, tmp_path = tempfile.mkstemp(
+        prefix=f".{path.name}.", suffix=".tmp", dir=path.parent
+    )
+    try:
+        with os.fdopen(handle_fd, "w", encoding="utf-8") as handle:
+            handle_fd = -1
+            handle.write(text)
+        os.replace(tmp_path, path)
+        tmp_path = ""
+    finally:
+        if handle_fd >= 0:
+            os.close(handle_fd)
+        if tmp_path:
+            try:
+                os.remove(tmp_path)
+            except OSError:
+                pass
+
+
 def counted_text(www: Path, name: str) -> str:
     """Read one compiled file and check every colour count against the pin."""
     # Fail before any write if this pin's counts do not match the compiled file
@@ -81,7 +104,7 @@ def main() -> None:
     for name, text in bodies.items():
         for old, new in COLOURS.items():
             text = text.replace(old, new)
-        (www / name).write_text(text, encoding="utf-8")
+        write_text_atomic(www / name, text)
         print(f"palette applied: {name}")
 
 
