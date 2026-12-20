@@ -4,7 +4,7 @@
                  }, d.canplaythrough = function() {
                      S("buffering"), S("buffered")
                  }, d.onloadedmetadata = function() {
-+                    if (d.audioTracks && d.audioTracks.length > 0) {
++                    if (!d.__twkAudioManual && d.audioTracks && d.audioTracks.length > 0) {
 +                        var __prefLang = null;
 +                        try { __prefLang = JSON.parse(localStorage.getItem("profile")).settings.audioLanguage; } catch(__e) {}
 +                        if (!__prefLang) {
@@ -80,7 +80,7 @@
                          case "volume":
                              return g || null === d.volume || !isFinite(d.volume) ? null : Math.floor(100 * d.volume);
                          case "muted":
-@@ -19003,6 +19053,55 @@
+@@ -19003,6 +19053,67 @@
                                                  return e.id === t
                                              }));
                                              h.audioTrack = a ? parseInt(a.id.split("_").pop(), 10) : -1, a && (S("selectedAudioTrackId"), f.emit("audioTrackLoaded", a))
@@ -112,21 +112,33 @@
 +                                                    d.load();
 +                                                    d.src = __src;
 +                                                    var __mdTimer = setTimeout(function() {
-+                                                        d.removeEventListener("loadedmetadata", __onceMd);
 +                                                        try {
 +                                                            for (var __kk = 0; __kk < d.audioTracks.length; __kk++) d.audioTracks[__kk].enabled = (__kk === __idx);
-+                                                            d.currentTime = __saveTime;
-+                                                            if (!__wasPaused) d.play();
++                                                            if (d.readyState >= 1) d.currentTime = __saveTime;
 +                                                        } catch(__e2) {}
++                                                        if (d.readyState >= 1) {
++                                                            d.removeEventListener("loadedmetadata", __onceMd);
++                                                            if (!__wasPaused) {
++                                                                try {
++                                                                    var __pr = d.play();
++                                                                    if (__pr && __pr.catch) __pr.catch(function() {});
++                                                                } catch(__e3) {}
++                                                            }
++                                                        }
 +                                                    }, 15000);
 +                                                    function __onceMd() {
 +                                                        clearTimeout(__mdTimer);
 +                                                        d.removeEventListener("loadedmetadata", __onceMd);
 +                                                        try {
 +                                                            for (var __kk = 0; __kk < d.audioTracks.length; __kk++) d.audioTracks[__kk].enabled = (__kk === __idx);
-+                                                            d.currentTime = __saveTime;
-+                                                            if (!__wasPaused) d.play();
++                                                            if (d.readyState >= 1) d.currentTime = __saveTime;
 +                                                        } catch(__e2) {}
++                                                        if (!__wasPaused) {
++                                                            try {
++                                                                var __pr = d.play();
++                                                                if (__pr && __pr.catch) __pr.catch(function() {});
++                                                            } catch(__e3) {}
++                                                        }
 +                                                    }
 +                                                    d.addEventListener("loadedmetadata", __onceMd);
 +                                                } catch(__e) {}

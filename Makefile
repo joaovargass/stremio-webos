@@ -28,6 +28,7 @@ $(error app/appinfo.json is missing a non-empty id)
 endif
 endif
 PATCH_DEPS := $(wildcard patches/*.patch)
+# patches/*.patch is applied in alphabetical order; webos-resume-position.patch matches context inserted by audio-track-selection.patch
 BRAND_DEPS := $(wildcard brand/*.png)
 SERVER_STAMP = service/.server-$(SERVER_VERSION).stamp
 

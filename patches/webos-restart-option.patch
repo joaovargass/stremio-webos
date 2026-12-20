@@ -1,12 +1,13 @@
 --- main.js
 +++ main.js
-@@ -1910,6 +1910,9 @@
+@@ -1910,6 +1910,10 @@
                  }, T = () => {
                      const t = h();
                      t && c.rewindLibraryItem(t), e.onClose()
 +                }, R = () => {
 +                    const t = h(), l = b(), i = l && (l.player || l.metaDetailsStreams || l.metaDetailsVideos);
-+                    Promise.resolve(t && c.rewindLibraryItem(t)).then((() => s.navigate(i)))
++                    if (!i) return;
++                    Promise.resolve(t && c.rewindLibraryItem(t)).then((() => s.navigate(i))).catch((() => s.navigate(i)))
                  }, M = () => {
                      s.navigate(y())
                  };
@@ -15,7 +16,7 @@
                                                                          return Ze.option
                                                                      },
 +                                                                    icon: "skip-back",
-+                                                                    get label() { return window.__twkI18n.t("restart.option") },
++                                                                    get label() { return (window.__twkI18n && window.__twkI18n.t("restart.option")) || "Restart" },
 +                                                                    onPress: R
 +                                                                })
 +                                                            }
