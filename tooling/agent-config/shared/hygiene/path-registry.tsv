@@ -1007,6 +1007,11 @@ tmp/stremio-webos25/harness/implementation/samsung-shell-notes.md	notes	Notes of
 tmp/stremio-webos25/harness/implementation/samsung-shell-evidence.md	evidence	Evidence of the Samsung shell widget unit	unit	transient	
 tmp/stremio-webos25/harness/implementation/pwa-https-proof-notes.md	notes	Notes of the PWA over local HTTPS proof unit	unit	transient	
 tmp/stremio-webos25/harness/implementation/pwa-https-proof-evidence.md	evidence	Evidence of the PWA over local HTTPS proof unit	unit	transient	
+tmp/stremio-webos25/harness/implementation/service-smoke-notes.md	notes	Notes of the TV service integration smoke unit	unit	transient	
+tmp/stremio-webos25/harness/implementation/service-smoke-evidence.md	evidence	Evidence of the TV service integration smoke unit	unit	transient	
+tmp/stremio-webos25/harness/implementation/samsung-package-notes.md	notes	Notes of the Samsung wgt packaging unit	unit	transient	
+tmp/stremio-webos25/harness/implementation/samsung-package-evidence.md	evidence	Evidence of the Samsung wgt packaging unit	unit	transient	
+tmp/stremio-webos25/harness/implementation/target-adapters-notes.md	notes	Notes of the target adapters design unit	unit	transient	
 tmp/stremio-webos25/harness/**	harness data	Gate, TV batch, tests and run data (first match wins: earlier specific rows keep their own lifecycle)	orchestrator	transient	classified at the reorganization: used by the final plan or deleted
 tmp/stremio-webos25/shots/**	evidence	Screenshots of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
 tmp/stremio-webos25/videos/**	evidence	Videos of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
