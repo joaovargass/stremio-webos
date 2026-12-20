@@ -27,7 +27,7 @@
 
     function syncServer(core) {
         // Point the profile at the local proxy, which picks the fastest upstream server
-        var target = config.servers && config.servers.coreUrl;
+        var target = shared.pageServerUrl(config.servers && config.servers.coreUrl);
         if (!target) return;
         core.getState('ctx')
             .then(function (ctx) {

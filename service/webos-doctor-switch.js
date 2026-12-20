@@ -49,7 +49,7 @@
         if (core.probing || !core.probeQueue.length || !window.__stremioSubs) return;
         var stream = core.probeQueue.shift();
         var key = window.__twkEvidence.key(stream);
-        var server = (window.__STREMIO_SERVER_URL__ || 'http://127.0.0.1:11470').replace(/\/$/, '');
+        var server = core.shared.pageServerUrl(window.__STREMIO_SERVER_URL__ || 'http://127.0.0.1:11470').replace(/\/$/, '');
         var media = server + '/' + stream.infoHash.toLowerCase() + '/' + (stream.fileIdx || 0);
         core.probing = true;
         // The track list needs the file header, which a slow torrent may take a while to deliver

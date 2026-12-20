@@ -144,7 +144,7 @@
         var path = player.selected.subtitlesPath;
         var stream = player.selected.stream || {};
         var hints = stream.behaviorHints || {};
-        var server = (window.__STREMIO_SERVER_URL__ || 'http://127.0.0.1:11470').replace(/\/$/, '');
+        var server = shared.pageServerUrl(window.__STREMIO_SERVER_URL__ || 'http://127.0.0.1:11470').replace(/\/$/, '');
         var media = stream.infoHash ? server + '/' + stream.infoHash + '/' + (stream.fileIdx || 0) : stream.url;
         var fetchJson = shared.fetchJson;
         // The hash needs file data, which a cold torrent may not have for minutes; past the limit the filename alone is used

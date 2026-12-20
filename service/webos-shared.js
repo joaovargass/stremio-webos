@@ -1,6 +1,4 @@
-// Shared building blocks of the webOS tweaks, loaded before every other tweak script: the panel stack that owns
-// Back, the panel frame with its close button, the notice toast, and the helpers several modules need (time
-// formats, time-limited JSON requests, torrent URLs, learned server speeds).
+// Shared building blocks of the webOS tweaks, loaded first: panel stack, frame, notice toast, and helpers.
 (function () {
     var tweaks = window.STREMIO_TWEAKS || {};
     var BACK_KEYS = [461, 27, 8];
@@ -391,6 +389,11 @@
         sameLanguage: sameLanguage,
         resolution: resolution,
         cssUrl: cssUrl,
-        isTextField: isTextField
+        isTextField: isTextField,
+        pageServerUrl: function (fallback) {
+            // Non-loopback page origins use this origin; TV loopback keeps the given URL
+            var host = location.hostname;
+            return (host === '127.0.0.1' || host === 'localhost' || host === '[::1]' || host === '::1') ? fallback : location.origin;
+        }
     };
 })();
