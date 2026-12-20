@@ -116,13 +116,14 @@ function statPath(abs, original) {
 
 function resolveScanPaths(pathsArg, skipped) {
   if (pathsArg.length > 0) return resolveExplicit(pathsArg, skipped);
-  for (const name of ["app", "service"]) {
+  for (const name of ["app", "service", "samsung"]) {
     const abs = path.join(repoRoot, name);
     if (!fs.existsSync(abs)) return { error: `Default root missing: ${name}` };
   }
   const files = [
     ...collectFiles(path.join(repoRoot, "app"), skipped),
     ...collectFiles(path.join(repoRoot, "service"), skipped),
+    ...collectFiles(path.join(repoRoot, "samsung"), skipped),
   ];
   return { files: [...new Set(files)].sort() };
 }

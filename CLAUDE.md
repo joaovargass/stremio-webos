@@ -20,6 +20,14 @@ app/                  # webOS app shell — starts service, redirects to http://
   services.json       # Links to server service
   icon.png
 
+samsung/              # Tizen 5.0 TV web widget — local shell, remote client in an iframe
+  config.xml          # Tizen widget: Cinder id/name, internet and tv.inputdevice privileges, WARP access, content index.html
+  index.html          # Packaged start page (status, retry keypad, iframe host)
+  shell.js            # Key registration, server URL store, probe, iframe, retry keypad
+  shell.css           # Shell tokens and layout
+  icon.png            # Copied from app/icon.png
+  AGENTS.md           # Folder rules for the Samsung shell
+
 service/              # webOS service
   launch.js           # Entry: wires modules and handles incoming Luna requests for the streaming service
   ai-routes.js        # GET/POST /__tweaks/ai — starts and polls the computer AI recommendation jobs (daily/weekly)
@@ -107,7 +115,7 @@ services/             # LaunchAgent plist templates, render-plist.sh and service
 
 tools/                # Build helpers: apply-brand.py, apply-palette.py (pinned colour counts in main.js and player.chunk.js; every present match is replaced; an absent colour is printed and fails if the count changes), build-ffmpeg.sh, build-icons.mjs, build-mlkem.sh, patch-webos-server.py, target-profiles/check_profiles.mjs (static browser compatibility profiles)
 
-Makefile              # build, package, deploy, launch, restart, clean, ffmpeg, lint-css (stylelint on service/*.css), check-profiles (samsung-m63 + lg-chrome68)
+Makefile              # build, package, deploy, launch, restart, clean, ffmpeg, lint-css (stylelint on service/*.css), check-profiles (samsung-m63 on app/service/samsung + lg-chrome68 + lg-chrome120)
 ```
 
 When `servers.secure` is on (default), TV-to-computer streaming on ports 11480–11482 uses the quantum-safe link (`securechannel.js`, `securelink.js`, `mac/gateway.js`, `mac/pair.sh`).

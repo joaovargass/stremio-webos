@@ -25,7 +25,7 @@ export default [
   },
   {
     // Browser scripts loaded by the TV page: Chrome 68 syntax only.
-    files: ["service/webos-*.js", "service/tweak*.js", "app/**/*.js"],
+    files: ["service/webos-*.js", "service/tweak*.js", "app/**/*.js", "samsung/**/*.js"],
     languageOptions: { ecmaVersion: 2018, sourceType: "script" },
     rules: correctness,
   },

@@ -62,8 +62,9 @@ lint-css:
 	@stylelint "service/*.css" --config stylelint.config.mjs
 
 check-profiles:
-	@node tools/target-profiles/check_profiles.mjs --profile samsung-m63
+	@node tools/target-profiles/check_profiles.mjs --profile samsung-m63 app service samsung
 	@node tools/target-profiles/check_profiles.mjs --profile lg-chrome68
+	@node tools/target-profiles/check_profiles.mjs --profile lg-chrome120
 
 service/www/.build-$(VIDAA_REF).stamp: $(SERVER_STAMP) $(PATCH_DEPS) patches service/www-rule.md $(BRAND_DEPS) service/index.html tools/apply-palette.py tools/apply-brand.py Makefile $(addprefix service/,$(TWEAKS))
 	@echo "==> Downloading Vidaa frontend..."
