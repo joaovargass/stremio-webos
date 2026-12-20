@@ -3,12 +3,41 @@ var http = require('http');
 var path = require('path');
 var state = require('./state');
 
+var HAS_RM_SYNC = typeof fs.rmSync === 'function';
+
+function mkdirAll(dir) {
+    try {
+        fs.mkdirSync(dir, { recursive: true });
+        return;
+    } catch (err) {
+        if (err.code === 'EEXIST') return;
+    }
+    var parts = dir.split(path.sep);
+    var built = parts[0] === '' ? path.sep : parts[0];
+    for (var i = 1; i < parts.length; i++) {
+        built = path.join(built, parts[i]);
+        try { fs.mkdirSync(built); } catch (e) { if (e.code !== 'EEXIST') throw e; }
+    }
+}
+
+function rmTree(target) {
+    if (HAS_RM_SYNC) {
+        fs.rmSync(target, { recursive: true, force: true });
+        return;
+    }
+    var stat;
+    try { stat = fs.statSync(target); } catch (err) { if (err.code === 'ENOENT') return; throw err; }
+    if (stat.isFile() || !stat.isDirectory()) return fs.unlinkSync(target);
+    fs.readdirSync(target).forEach(function(name) { rmTree(path.join(target, name)); });
+    fs.rmdirSync(target);
+}
+
 function cacheRoot() {
     return path.join(process.env.APP_PATH, 'stremio-cache');
 }
 
 function ensureCacheDir(hash) {
-    try { fs.mkdirSync(path.join(cacheRoot(), hash), { recursive: true }); } catch (err) { console.error('[torrents] Could not create the cache folder of ' + state.serviceLog.torrentName(hash) + ': ' + err.message); }
+    try { mkdirAll(path.join(cacheRoot(), hash)); } catch (err) { console.error('[torrents] Could not create the cache folder of ' + state.serviceLog.torrentName(hash) + ': ' + err.message); }
 }
 
 function pruneCache(keep) {
@@ -20,7 +49,7 @@ function pruneCache(keep) {
         return;
     }
     dirs.sort(function(a, b) { return b.at - a.at; }).slice(keep).forEach(function(dir) {
-        try { fs.rmSync(path.join(root, dir.name), { recursive: true, force: true }); } catch (err) { console.error('[torrents] Could not remove the old cache folder of ' + state.serviceLog.torrentName(dir.name) + ': ' + err.message); }
+        try { rmTree(path.join(root, dir.name)); } catch (err) { console.error('[torrents] Could not remove the old cache folder of ' + state.serviceLog.torrentName(dir.name) + ': ' + err.message); }
     });
 }
 
@@ -58,7 +87,10 @@ function settingsDiff(profile, values) {
 
 function patchFromSettingsBody(body, profile, retry) {
     var values;
-    try { values = JSON.parse(body).values || {}; } catch (_) { return retry('unreadable settings'); }
+    try {
+        var parsed = JSON.parse(body);
+        values = (parsed && parsed.values) || {};
+    } catch (_) { return retry('unreadable settings'); }
     var changes = settingsDiff(profile, values);
     if (!Object.keys(changes).length) return;
     postServerSettings(changes, retry);
@@ -66,9 +98,15 @@ function patchFromSettingsBody(body, profile, retry) {
 
 function readServerSettings(res, profile, retry) {
     var body = '';
+    var size = 0;
+    var cap = 262144;
     res.setEncoding('utf8');
-    res.on('data', function(part) { body += part; });
-    res.on('end', function() { patchFromSettingsBody(body, profile, retry); });
+    res.on('data', function(part) {
+        size += part.length;
+        if (size <= cap) body += part;
+    });
+    res.on('error', function() { retry('connection error'); });
+    res.on('end', function() { if (size > cap) return retry('settings answer too large'); patchFromSettingsBody(body, profile, retry); });
 }
 
 function applyTorrentProfile(attempt) {

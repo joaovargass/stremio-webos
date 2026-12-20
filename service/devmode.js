@@ -15,7 +15,7 @@ function renewDevMode(attempt) {
     var retry = util.once(function(reason) {
         var again = attempt < (settings.retries || 0);
         console.warn('[devmode] Developer Mode renewal attempt ' + attempt + ' failed (' + reason + '), ' + (again ? 'trying again in ' + Math.round(settings.retryMs / 1000) + ' s' : 'next try at the next scheduled renewal'));
-        if (again) setTimeout(function() { renewDevMode(attempt + 1); }, settings.retryMs);
+        if (again) setTimeout(function() { renewDevMode(attempt + 1); }, settings.retryMs || 300000);
     });
     var target = url.parse(settings.resetUrl + '?sessionToken=' + encodeURIComponent(token));
     dns.lookup(target.hostname, { all: true }, function(err, addresses) {
@@ -36,11 +36,17 @@ function renewThrough(target, addresses, settings, attempt, retry) {
         callback(null, address.address, address.family);
     };
     var options = Object.assign({}, target, { timeout: settings.answerTimeoutMs, lookup: lookup });
+    var bodyCap = settings.answerMaxBytes || 65536;
     var req = https.get(options, function(res) {
         var body = '';
+        var size = 0;
         res.setEncoding('utf8');
-        res.on('data', function(part) { body += part; });
+        res.on('data', function(part) {
+            size += part.length;
+            if (size <= bodyCap) body += part;
+        });
         res.on('end', function() {
+            if (size > bodyCap) return retry('answer too large');
             if (/"result"\s*:\s*"success"/.test(body)) return console.log('[devmode] Developer Mode session renewed through ' + address.address + (attempt > 1 ? ' on attempt ' + attempt : ''));
             retry('HTTP ' + res.statusCode);
         });

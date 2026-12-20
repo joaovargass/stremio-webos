@@ -8,13 +8,42 @@ var embedSubs = require('./embedsubs');
 var secureLink = require('./securelink');
 var serviceLog = require('./servicelog');
 
+var DEFAULT_TWEAKS = {
+    servers: {
+        coreUrl: 'http://127.0.0.1:8080/',
+        candidates: ['http://127.0.0.1:11470/'],
+        transcoders: [],
+        probePath: 'stats.json',
+        probeTimeoutMs: 10000,
+        recheckIntervalMs: 30000,
+        secureLink: {}
+    }
+};
+
+function mergeDefaults(base, over) {
+    if (!over || typeof over !== 'object') return base;
+    var out = Object.assign({}, base);
+    Object.keys(over).forEach(function(key) {
+        if (over[key] && typeof over[key] === 'object' && !Array.isArray(over[key]) && base[key] && typeof base[key] === 'object') out[key] = mergeDefaults(base[key], over[key]);
+        else out[key] = over[key];
+    });
+    return out;
+}
+
 function loadTweaks() {
+    var parsed;
     try {
-        return JSON.parse(fs.readFileSync(path.join(__dirname, 'tweaks.json'), 'utf8'));
+        parsed = JSON.parse(fs.readFileSync(path.join(__dirname, 'tweaks.json'), 'utf8'));
     } catch (err) {
         console.error('[service] Could not read tweaks.json, so only the TV server is used: ' + err.message);
-        return { servers: { coreUrl: 'http://127.0.0.1:8080/', candidates: ['http://127.0.0.1:11470/'], probePath: 'stats.json', probeTimeoutMs: 10000, recheckIntervalMs: 30000 } };
+        return DEFAULT_TWEAKS;
     }
+    var tweaks = mergeDefaults(DEFAULT_TWEAKS, parsed);
+    if (!tweaks.servers) tweaks.servers = DEFAULT_TWEAKS.servers;
+    if (!Array.isArray(tweaks.servers.candidates) || !tweaks.servers.candidates.length) tweaks.servers.candidates = DEFAULT_TWEAKS.servers.candidates.slice();
+    if (!tweaks.servers.secureLink) tweaks.servers.secureLink = {};
+    if (!tweaks.servers.coreUrl) tweaks.servers.coreUrl = DEFAULT_TWEAKS.servers.coreUrl;
+    return tweaks;
 }
 
 serviceLog.capture();
@@ -60,7 +89,7 @@ var state = {
     syncResults: {},
     aiJobs: {},
     ownServer: false,
-    hlsSessions: {},
+    hlsSessions: Object.create(null),
     lastScan: 0,
     lastSubnetScan: 0,
     lastNetwork: null,

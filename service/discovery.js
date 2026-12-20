@@ -1,8 +1,26 @@
 var dgram = require('dgram');
+var nodeNet = require('net');
 var url = require('url');
 var state = require('./state');
 var net = require('./network-addresses');
 function servers() { return require('./servers'); }
+
+var DISCOVERY_ANSWER_CAP = 64;
+var DISCOVERY_SOURCE_CAP = 8;
+
+function discoveryPort(body) {
+    var raw = String(body.port);
+    if (!/^\d{1,5}$/.test(raw)) return null;
+    var port = parseInt(raw, 10);
+    if (port < 1 || port > 65535) return null;
+    return port;
+}
+
+function discoveryHost(address) {
+    var host = net.normalizeHost(String(address || '').trim());
+    if (!host || nodeNet.isIP(host) === 0) return null;
+    return host;
+}
 
 function onNetworkChange() {
     var key = net.networkKey();
@@ -15,10 +33,12 @@ function onNetworkChange() {
 }
 
 function answerUrls(answer) {
-    var hosts = answer.from.concat((answer.body.addresses || []).map(function(a) { return a.address; }));
+    var port = discoveryPort(answer.body);
+    if (!port) return [];
+    var hosts = answer.from.concat((answer.body.addresses || []).map(function(a) { return a && a.address; }));
     return hosts.filter(function(host, i) {
-        return host && !/^fe80:/i.test(host) && hosts.indexOf(host) === i;
-    }).map(function(host) { return 'http://' + net.urlHost(host) + ':' + answer.body.port + '/'; });
+        return discoveryHost(host) && !/^fe80:/i.test(host) && hosts.indexOf(host) === i;
+    }).map(function(host) { return 'http://' + net.urlHost(host) + ':' + port + '/'; });
 }
 
 function adoptAnswers(answers, discover) {
@@ -45,10 +65,12 @@ function askLan(discover, done) {
     var onAnswer = function(message, rinfo) {
         var body = null;
         try { body = JSON.parse(message.toString('utf8')); } catch (_) { return; }
-        if (!body || body.service !== 'stremio-lan' || !body.port) return;
+        if (!body || body.service !== 'stremio-lan' || !discoveryPort(body)) return;
+        if (Object.keys(answers).length >= DISCOVERY_ANSWER_CAP) return;
         var key = body.name + '|' + body.port;
         var answer = answers[key] = answers[key] || { body: body, from: [] };
-        answer.from.push(rinfo.address);
+        if (answer.from.length >= DISCOVERY_SOURCE_CAP) return;
+        if (answer.from.indexOf(rinfo.address) === -1) answer.from.push(rinfo.address);
     };
     var open = function(type, send) {
         var socket = dgram.createSocket(type === 'udp6' ? { type: 'udp6', ipv6Only: true } : 'udp4');

@@ -32,6 +32,7 @@ var PAIR_FAIL_LIMIT = 5;
 var PAIR_LOCK_MS = 300000;
 var kemCache = null;
 var pairFails = {};
+if (typeof crypto.hkdfSync !== 'function' || typeof crypto.diffieHellman !== 'function') console.warn('[secure] This Node build is missing hkdfSync or diffieHellman; the secure link cannot complete handshakes');
 
 function pairingPeerLocked(addr) {
     var rec = pairFails[addr];
@@ -103,7 +104,9 @@ function Channel(raw, sendKey, receiveKey) {
     raw.on('end', function() { self.push(null); });
     raw.on('error', function(err) { self.destroy(err); });
     raw.on('close', function() { self.destroy(); });
+    raw.on('timeout', function() { self.emit('timeout'); });
     raw.on('drain', function() { self.emit('rawdrain'); });
+    this.on('error', function() {});
 }
 
 Channel.prototype = Object.create(stream.Duplex.prototype);
@@ -173,6 +176,7 @@ Channel.prototype._final = function(callback) {
 };
 
 Channel.prototype._destroy = function(err, callback) {
+    this.raw.removeAllListeners('timeout');
     this.raw.destroy();
     callback(err);
 };

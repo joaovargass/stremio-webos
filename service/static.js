@@ -16,18 +16,22 @@ function serveStatic(urlPath, res, next) {
     try { decoded = decodeURIComponent(urlPath.split('?')[0]); } catch (_) { return next(); }
     if (decoded.indexOf('\0') !== -1) return next();
     var relative = decoded === '/' ? 'index.html' : decoded.replace(/^\/+/, '');
-    var wwwResolved = path.resolve(wwwDir);
-    var filePath = path.resolve(wwwResolved, relative);
-    var prefix = wwwResolved + path.sep;
-    if (filePath !== wwwResolved && filePath.indexOf(prefix) !== 0) return next();
-
-    fs.stat(filePath, function(err, stat) {
-        if (err || !stat.isFile()) return next();
-        var ext = path.extname(filePath).toLowerCase();
-        res.writeHead(200, { 'Content-Type': mimeTypes[ext] || 'application/octet-stream' });
-        var stream = fs.createReadStream(filePath);
-        stream.on('error', function() { try { res.end(); } catch (_) {} });
-        stream.pipe(res);
+    fs.realpath(wwwDir, function(rootErr, wwwReal) {
+        if (rootErr) return next();
+        var filePath = path.resolve(wwwReal, relative);
+        var prefix = wwwReal + path.sep;
+        if (filePath !== wwwReal && filePath.indexOf(prefix) !== 0) return next();
+        fs.realpath(filePath, function(fileErr, fileReal) {
+            if (fileErr || fileReal.indexOf(prefix) !== 0) return next();
+            fs.stat(fileReal, function(err, stat) {
+                if (err || !stat.isFile()) return next();
+                var ext = path.extname(fileReal).toLowerCase();
+                res.writeHead(200, { 'Content-Type': mimeTypes[ext] || 'application/octet-stream' });
+                var stream = fs.createReadStream(fileReal);
+                stream.on('error', function() { try { res.end(); } catch (_) {} });
+                stream.pipe(res);
+            });
+        });
     });
 }
 
