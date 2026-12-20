@@ -8,7 +8,6 @@ AGENTS.md	instruction file	Project rules and generated standing-context block	or
 .opencode/bin/**	agent configuration	opencode helper	orchestrator	permanent	versioned copy in stremio-webos/tooling/agent-config
 .opencode/opencode.json	agent configuration	opencode settings	orchestrator	permanent	reviewed by the owner on 2026-12-17: compaction settings only, no secret; versioned copy in stremio-webos/tooling/agent-config
 .opencode/state/**	runtime state	Guard state, logs and owner action list	orchestrator	transient	rotated; logs deleted when older than the audit window
-stremio-webos/docs/standards/check_registry.py	script	Validate docs standards registry documents exist	unit	permanent	
 stremio-webos/docs/standards/**	documentation	Extensible standards registry for project configuration catalogs (X-035)	X-035 worker	permanent	
 stremio-webos/.githooks/prepare-commit-msg	hook	Run redacted staged gitleaks scan and fail closed	orchestrator	permanent	CFGP-027 gitleaks 8.30.1 MIT; evidence at tmp/stremio-webos25/harness/runs/add-mandatory_CFGP-027/evidence.log
 stremio-webos/stylelint.config.mjs	configuration	Stylelint CSS token profile	unit	permanent	
@@ -920,6 +919,11 @@ tmp/stremio-webos25/harness/implementation/ci-docs-fixes-evidence.md	evidence	Ev
 tmp/stremio-webos25/harness/implementation/pin-values-notes.md	notes	Notes of the pin value lookups	unit	transient	
 tmp/stremio-webos25/harness/implementation/pin-values-evidence.md	evidence	Evidence of the pin value lookups	unit	transient	
 tmp/stremio-webos25/harness/implementation/guard-fixes-3-evidence.md	evidence	Evidence of the guard fixes round 3	unit	transient	
+tmp/stremio-webos25/harness/implementation/small-tools-fixes-2-notes.md	notes	Notes of the small tools fixes round 2	unit	transient	
+tmp/stremio-webos25/harness/implementation/ledger-fixes-notes.md	notes	Notes of the ledger and intake gate fixes	unit	transient	
+tmp/stremio-webos25/harness/implementation/css-lint-notes.md	notes	Notes of the CSS token lint calibration	unit	transient	
+tmp/stremio-webos25/harness/implementation/css-lint-evidence.md	evidence	Evidence of CSS token lint calibration	unit	transient	
+tmp/stremio-webos25/harness/implementation/small-tools-fixes-2-evidence.md	evidence	Evidence of small tools fixes round 2	unit	transient	
 tmp/stremio-webos25/harness/**	harness data	Gate, TV batch, tests and run data (first match wins: earlier specific rows keep their own lifecycle)	orchestrator	transient	classified at the reorganization: used by the final plan or deleted
 tmp/stremio-webos25/shots/**	evidence	Screenshots of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
 tmp/stremio-webos25/videos/**	evidence	Videos of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
