@@ -16,10 +16,9 @@ var misses = {};
 var pairing = null;
 var patched = false;
 
-var netAddr = require('./network-addresses');
-
 function isLoopback(host) {
-    return netAddr.isLoopbackHost(host);
+    // Loaded on first use: network-addresses reads state, and state loads this module.
+    return require('./network-addresses').isLoopbackHost(host);
 }
 
 function exportKeys() {
