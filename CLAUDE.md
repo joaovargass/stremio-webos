@@ -22,8 +22,9 @@ app/                  # webOS app shell — starts service, redirects to http://
 
 samsung/              # Tizen 5.0 TV web widget — local shell, remote client in an iframe
   config.xml          # Tizen widget: Cinder id/name, internet and tv.inputdevice privileges, WARP access, content index.html
-  index.html          # Packaged start page (status, retry keypad, iframe host)
-  shell.js            # Key registration, server URL store, probe, iframe, retry keypad
+  index.html          # Packaged start page (status, retry keypad, iframe host); loads shell.js then shell-keys.js
+  shell.js            # State, server URL store, probe, iframe load
+  shell-keys.js       # Key registration, Samsung-to-webOS map, origin-checked key bridge, retry keypad
   shell.css           # Shell tokens and layout
   icon.png            # Copied from app/icon.png
   AGENTS.md           # Folder rules for the Samsung shell
@@ -56,6 +57,7 @@ service/              # webOS service
   index.html          # Theater entry point (sets __STREMIO_SERVER_URL__ to :8080, loads tweaks.json + saved on/off choices)
   tweaks.json         # Defaults for every tweak, shared by launch.js and the frontend
   webos-shared.js     # Loaded first: panel stack (Back closes the top panel), panel frame and button, notice toast, shared helpers
+  webos-shell-bridge.js # Samsung shell postMessage key bridge; no-op when the page is not in an iframe
   webos-i18n.js       # Translation lookup and English dictionary; texts follow the Stremio interface language
   webos-i18n-pt.js    # Brazilian Portuguese dictionary entries registered into webos-i18n.js (load after it)
   webos-recs-store.js # Recommendation caches: compact metas, Cinemeta catalog pages, impression counts (capped and expired)

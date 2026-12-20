@@ -3,7 +3,7 @@ TIZEN ?= /Users/indicium.tech/.local/share/target-sdks/tizen-studio/tools/ide/bi
 TIZEN_PROFILE ?=
 SAMSUNG_STAGE := build/samsung
 SAMSUNG_DIST := dist
-SAMSUNG_WGT_FILES := config.xml index.html shell.js shell.css icon.png
+SAMSUNG_WGT_FILES := config.xml index.html shell.js shell-keys.js shell.css icon.png
 SERVER_VERSION = 4.20.17
 # SHA-256 of dl.strem.io/server/v$(SERVER_VERSION)/webos/server.js as downloaded (before patch-webos-server.py).
 # An empty value is refused unless ALLOW_UNVERIFIED=1. Environment values do not override these pins.
@@ -13,7 +13,7 @@ VIDAA_REF = 208d437e5138adff0865443a2a88c4fcee84ece6
 VIDAA_SHA256 := 1882d5aee965f7ee18353b5977ced335f05257751e83f4adc7516c5f74415bd2
 ALLOW_UNVERIFIED ?=
 VIDAA_REPO = https://github.com/NoobyGains/stremio-vidaa-tv/archive/$(VIDAA_REF).tar.gz
-TWEAKS = tweaks.json webos-ui.css webos-skin.css webos-shared.js webos-icons.js webos-i18n.js webos-i18n-pt.js webos-profiles.js webos-evidence.js webos-recs-store.js webos-recs.js webos-enhance-rank.js webos-enhance.js webos-retry.js webos-subs.js webos-subsync.js webos-embedsubs.js webos-doctor-core.js webos-doctor-switch.js webos-doctor.js webos-sources-cards.js webos-sources.js webos-settings.js webos-diag.js webos-details.js webos-home-trailer.js webos-home.js webos-search.js webos-layer.js webos-debug.js webos-logview.js
+TWEAKS = tweaks.json webos-ui.css webos-skin.css webos-shared.js webos-shell-bridge.js webos-icons.js webos-i18n.js webos-i18n-pt.js webos-profiles.js webos-evidence.js webos-recs-store.js webos-recs.js webos-enhance-rank.js webos-enhance.js webos-retry.js webos-subs.js webos-subsync.js webos-embedsubs.js webos-doctor-core.js webos-doctor-switch.js webos-doctor.js webos-sources-cards.js webos-sources.js webos-settings.js webos-diag.js webos-details.js webos-home-trailer.js webos-home.js webos-search.js webos-layer.js webos-debug.js webos-logview.js
 APP_ID := $(shell python3 -c "import json; print(json.load(open('app/appinfo.json'))['id'])" 2>/dev/null)
 NEED_APP_ID := 1
 ifeq ($(MAKECMDGOALS),clean)
