@@ -115,7 +115,7 @@ services/             # LaunchAgent plist templates, render-plist.sh and service
 
 tools/                # Build helpers: apply-brand.py, apply-palette.py (pinned colour counts in main.js and player.chunk.js; every present match is replaced; an absent colour is printed and fails if the count changes), build-ffmpeg.sh, build-icons.mjs, build-mlkem.sh, patch-webos-server.py, target-profiles/check_profiles.mjs (static browser compatibility profiles)
 
-Makefile              # build, package, deploy, launch, restart, clean, ffmpeg, lint-css (stylelint on service/*.css), check-profiles (samsung-m63 on app/service/samsung + lg-chrome68 + lg-chrome120)
+Makefile              # build, package, deploy, launch, restart, clean, ffmpeg, lint-css (stylelint on service/*.css), check-profiles (samsung-m63 on app/service/samsung + lg-chrome68 + lg-chrome120), samsung-package (Tizen .wgt from samsung/)
 ```
 
 When `servers.secure` is on (default), TV-to-computer streaming on ports 11480–11482 uses the quantum-safe link (`securechannel.js`, `securelink.js`, `mac/gateway.js`, `mac/pair.sh`).

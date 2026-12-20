@@ -1,4 +1,9 @@
 DEVICE ?= tv
+TIZEN ?= /Users/indicium.tech/.local/share/target-sdks/tizen-studio/tools/ide/bin/tizen
+TIZEN_PROFILE ?=
+SAMSUNG_STAGE := build/samsung
+SAMSUNG_DIST := dist
+SAMSUNG_WGT_FILES := config.xml index.html shell.js shell.css icon.png
 SERVER_VERSION = 4.20.17
 # SHA-256 of dl.strem.io/server/v$(SERVER_VERSION)/webos/server.js as downloaded (before patch-webos-server.py).
 # An empty value is refused unless ALLOW_UNVERIFIED=1. Environment values do not override these pins.
@@ -14,6 +19,9 @@ NEED_APP_ID := 1
 ifeq ($(MAKECMDGOALS),clean)
 NEED_APP_ID :=
 endif
+ifeq ($(MAKECMDGOALS),samsung-package)
+NEED_APP_ID :=
+endif
 ifeq ($(NEED_APP_ID),1)
 ifeq ($(strip $(APP_ID)),)
 $(error app/appinfo.json is missing a non-empty id)
@@ -23,7 +31,7 @@ PATCH_DEPS := $(wildcard patches/*.patch)
 BRAND_DEPS := $(wildcard brand/*.png)
 SERVER_STAMP = service/.server-$(SERVER_VERSION).stamp
 
-.PHONY: build package deploy launch restart clean ffmpeg lint-css check-profiles
+.PHONY: build package deploy launch restart clean ffmpeg lint-css check-profiles samsung-package
 
 $(SERVER_STAMP): Makefile tools/patch-webos-server.py
 	@echo "==> Downloading Stremio server v$(SERVER_VERSION)..."
@@ -144,6 +152,36 @@ package: build ffmpeg
 	test "$$(stat -f %OLp "$$staged/service/server.js" 2>/dev/null || stat -c %a "$$staged/service/server.js")" = 644; \
 	ares-package --no-minify "$$staged"/app "$$staged"/service -o .; \
 	test -f "$$IPK"
+
+samsung-package:
+	@echo "==> Packaging Samsung widget..."
+	@set -e; \
+	if [ -x "$(TIZEN)" ]; then \
+		tizen="$(TIZEN)"; \
+	elif command -v tizen >/dev/null 2>&1; then \
+		tizen=$$(command -v tizen); \
+	else \
+		echo "ERROR: Tizen CLI not found at $(TIZEN) and not on PATH. Set TIZEN to the tizen binary." >&2; \
+		exit 127; \
+	fi; \
+	root=$$(pwd); \
+	stage="$$root/$(SAMSUNG_STAGE)"; \
+	out="$$root/$(SAMSUNG_DIST)"; \
+	rm -rf "$$stage"; \
+	mkdir -p "$$stage" "$$out"; \
+	rm -f "$$out"/*.wgt; \
+	for f in $(SAMSUNG_WGT_FILES); do \
+		test -f "samsung/$$f" || { echo "ERROR: missing samsung/$$f" >&2; exit 1; }; \
+		cp "samsung/$$f" "$$stage/$$f"; \
+	done; \
+	if [ -n "$(TIZEN_PROFILE)" ]; then \
+		"$$tizen" package -t wgt -s "$(TIZEN_PROFILE)" -o "$$out" -- "$$stage"; \
+	else \
+		"$$tizen" package -t wgt -o "$$out" -- "$$stage"; \
+	fi; \
+	wgt=$$(ls "$$out"/*.wgt 2>/dev/null | head -n 1); \
+	test -n "$$wgt" || { echo "ERROR: tizen package produced no .wgt in $$out" >&2; exit 1; }; \
+	echo "==> Samsung widget $$wgt"
 
 deploy: package
 	@set -e; \
