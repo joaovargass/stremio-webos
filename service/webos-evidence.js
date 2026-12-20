@@ -81,7 +81,8 @@
         // Rate of a finished test read, which stops by design; the playing file's silence is starvation, so it gets none
         if (entry.playing || !entry.lastGrowthAt || Date.now() - entry.lastGrowthAt < (config.idleAfterMs || 8000)) return null;
         // Only a read that got its test bytes finished; one that stopped short stalled, and its window rate tells that
-        if (entry.bytes < ((window.STREMIO_TWEAKS || {}).prewarm || {}).warmBytes * 0.9) return null;
+        var warmBytes = ((window.STREMIO_TWEAKS || {}).prewarm || {}).warmBytes;
+        if (!(warmBytes > 0) || entry.bytes < warmBytes * 0.9) return null;
         // Bytes that came within one sample interval give at least that interval as their time, never an infinite rate
         var seconds = Math.max(config.sampleMs || 2000, entry.lastGrowthAt - entry.firstByteAt) / 1000;
         return Math.max(0, entry.bytes - (entry.lastGrowthAt === entry.firstByteAt ? 0 : entry.firstBytes)) / seconds;

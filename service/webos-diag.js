@@ -68,7 +68,7 @@
         fields.pieceMarker = track.appendChild(element('div', 'twk-pieces-marker'));
         fields.pieceTime = fields.pieceMarker.appendChild(element('span', 'twk-pieces-time'));
         var axis = box.appendChild(element('div', 'twk-pieces-axis'));
-        axis.appendChild(element('span', '', '0:00'));
+        axis.appendChild(element('span', '', t('diag.axisStart')));
         fields.pieceEnd = axis.appendChild(element('span', '', ''));
         var legend = box.appendChild(element('div', 'twk-pieces-legend'));
         LEGEND.forEach(function (entry) {
@@ -155,13 +155,13 @@
 
     function mbps(bytesPerSecond) {
         // Format a byte rate as megabits per second
-        return ((bytesPerSecond || 0) * 8 / 1e6).toFixed(1) + ' Mbps';
+        return t('diag.mbps', { value: ((bytesPerSecond || 0) * 8 / 1e6).toFixed(1) });
     }
 
     function megabytes(bytes) {
         // Format a byte count as megabytes or gigabytes
         var mb = (bytes || 0) / 1e6;
-        return mb >= 1000 ? (mb / 1000).toFixed(1) + ' GB' : mb.toFixed(0) + ' MB';
+        return mb >= 1000 ? t('diag.gb', { value: (mb / 1000).toFixed(1) }) : t('diag.mb', { value: mb.toFixed(0) });
     }
 
     function loadServerInfo(key, base) {
@@ -314,18 +314,22 @@
             if (torrent) renderTorrent(results[0], video);
             renderPieces(torrent ? results[2] : null, video);
             renderPlayback(video);
+        }).catch(function () {
+            busy = false;
+            if (fields.health) setText('health', t('diag.unavailable'), 'warn');
         });
     }
 
     function open() {
         // Show the panel with its slide-in transition and start polling
-        return window.__twkI18n.refresh().then(function () {
+        function reveal() {
             if (!view) createPanel();
             refreshLabels();
             render();
             view.show();
             timer = setInterval(render, config.refreshMs);
-        });
+        }
+        return window.__twkI18n.refresh().then(reveal, reveal);
     }
 
     function close() {

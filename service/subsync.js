@@ -52,7 +52,7 @@ function cutAudio(ffmpeg, media, from, length, timeoutMs) {
         try { os.setPriority(child.pid, 10); } catch (_) {}
         var chunks = [];
         var errors = '';
-        var timer = setTimeout(function() { child.kill('SIGKILL'); }, timeoutMs);
+        var timer = setTimeout(function() { child.kill('SIGKILL'); }, timeoutMs || 60000);
         child.stdout.on('data', function(chunk) { chunks.push(chunk); });
         child.stderr.on('data', function(chunk) { errors = (errors + chunk).slice(-400); });
         child.on('error', function(err) { clearTimeout(timer); reject(err); });
@@ -125,6 +125,30 @@ function cueMask(cues, ratio, from, frames) {
     return { mask: mask, active: active };
 }
 
+function fftSwap(re, im, i, j) {
+    var t = re[i]; re[i] = re[j]; re[j] = t;
+    t = im[i]; im[i] = im[j]; im[j] = t;
+}
+
+function fftStage(re, im, len, wr, wi) {
+    var n = re.length;
+    for (var i = 0; i < n; i += len) {
+        var cr = 1;
+        var ci = 0;
+        for (var k = 0; k < len / 2; k++) {
+            var ar = re[i + k + len / 2] * cr - im[i + k + len / 2] * ci;
+            var ai = re[i + k + len / 2] * ci + im[i + k + len / 2] * cr;
+            re[i + k + len / 2] = re[i + k] - ar;
+            im[i + k + len / 2] = im[i + k] - ai;
+            re[i + k] += ar;
+            im[i + k] += ai;
+            var nr = cr * wr - ci * wi;
+            ci = cr * wi + ci * wr;
+            cr = nr;
+        }
+    }
+}
+
 function fft(re, im, inverse) {
     // In-place iterative radix-2 complex FFT
     var n = re.length;
@@ -132,30 +156,11 @@ function fft(re, im, inverse) {
         var bit = n >> 1;
         for (; j & bit; bit >>= 1) j ^= bit;
         j ^= bit;
-        if (i < j) {
-            var t = re[i]; re[i] = re[j]; re[j] = t;
-            t = im[i]; im[i] = im[j]; im[j] = t;
-        }
+        if (i < j) fftSwap(re, im, i, j);
     }
     for (var len = 2; len <= n; len <<= 1) {
         var angle = (inverse ? 2 : -2) * Math.PI / len;
-        var wr = Math.cos(angle);
-        var wi = Math.sin(angle);
-        for (i = 0; i < n; i += len) {
-            var cr = 1;
-            var ci = 0;
-            for (var k = 0; k < len / 2; k++) {
-                var ar = re[i + k + len / 2] * cr - im[i + k + len / 2] * ci;
-                var ai = re[i + k + len / 2] * ci + im[i + k + len / 2] * cr;
-                re[i + k + len / 2] = re[i + k] - ar;
-                im[i + k + len / 2] = im[i + k] - ai;
-                re[i + k] += ar;
-                im[i + k] += ai;
-                var nr = cr * wr - ci * wi;
-                ci = cr * wi + ci * wr;
-                cr = nr;
-            }
-        }
+        fftStage(re, im, len, Math.cos(angle), Math.sin(angle));
     }
     if (inverse) for (i = 0; i < n; i++) { re[i] /= n; im[i] /= n; }
 }
@@ -252,27 +257,44 @@ function measure(job) {
     };
 }
 
-function measureOffThread(job) {
+function measureOffThread(job, timeoutMs) {
     // The proxy streams video on the main thread, so the second-long compute runs on a worker; inline only when workers are missing
     if (!threads) return Promise.resolve().then(function() { return measure(job); });
     return new Promise(function(resolve, reject) {
         var worker = new threads.Worker(__filename, { workerData: { subsyncJob: job } });
-        worker.once('message', function(reply) { return reply.error ? reject(new Error(reply.error)) : resolve(reply.result); });
-        worker.once('error', reject);
-        worker.once('exit', function(code) { if (code !== 0) reject(new Error('sync worker stopped with code ' + code)); });
+        var settled = false;
+        var timer = setTimeout(function() {
+            try { worker.terminate(); } catch (_) {}
+            finish(new Error('sync worker timed out'));
+        }, timeoutMs || 60000);
+        function finish(err, result) {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            if (err) reject(err);
+            else resolve(result);
+        }
+        worker.once('message', function(reply) {
+            finish(reply.error ? new Error(reply.error) : null, reply.result);
+        });
+        worker.once('error', function(err) { finish(err); });
+        worker.once('exit', function(code) {
+            if (code !== 0) finish(new Error('sync worker stopped with code ' + code));
+        });
     });
 }
 
 function sync(options) {
     // Align a subtitle with the audio of a window ending shortly after the playback position, checked by its two halves
     var started = Date.now();
+    var timeoutMs = options.timeoutMs || 60000;
     var cues = parseCues(options.subtitle);
     var from = Math.max(0, options.at + options.leadS - options.windowS);
     var settings = { at: options.at, minCues: options.minCues, maxOffsetS: options.maxOffsetS, agreeS: options.agreeS, goodProminence: options.goodProminence };
     var cutMs = 0;
-    return cutAudio(options.ffmpeg, options.media, from, options.windowS, options.timeoutMs).then(function(wav) {
+    return cutAudio(options.ffmpeg, options.media, from, options.windowS, timeoutMs).then(function(wav) {
         cutMs = Date.now() - started;
-        return measureOffThread({ wav: new Uint8Array(wav.buffer, wav.byteOffset, wav.byteLength), cues: cues, from: from, options: settings });
+        return measureOffThread({ wav: new Uint8Array(wav.buffer, wav.byteOffset, wav.byteLength), cues: cues, from: from, options: settings }, Math.max(1000, timeoutMs - cutMs));
     }).then(function(result) {
         return Object.assign(result, { cutMs: cutMs, computeMs: Date.now() - started - cutMs, tookMs: Date.now() - started, on: 'tv' });
     });
@@ -292,5 +314,6 @@ module.exports = {
     parseCues: parseCues,
     speechEnergy: speechEnergy,
     alignWindow: alignWindow,
-    delayAt: delayAt
+    delayAt: delayAt,
+    measureOffThread: measureOffThread
 };

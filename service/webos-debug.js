@@ -25,6 +25,7 @@
     var serviceSeq = 0;
     var pendingActivation = null;
     var pending = false;
+    var pollTimer = 0;
 
     function rankOf(line) {
         // Detail rank of a line's level; an unknown level counts as the most detailed
@@ -149,12 +150,31 @@
         add(line.area, line.level === 'log' ? 'info' : line.level, line.text, line.at, line.raw);
     }
 
+    function pollDelay() {
+        // Fast while the overlay or the reader is open; slow (or skip the fetch) when both are hidden
+        var fast = config.pollMs || 1000;
+        if (config.overlay) return fast;
+        if (window.__twkLogView && window.__twkLogView.isOpen()) return fast;
+        return config.pollHiddenMs || 15000;
+    }
+
+    function schedulePoll(ms) {
+        clearTimeout(pollTimer);
+        pollTimer = setTimeout(pollService, ms);
+    }
+
     function pollService() {
         // Request all levels to retain a complete client-side audit ring; the overlay filters its own view
+        var delay = pollDelay();
+        var fast = config.pollMs || 1000;
+        if (delay !== fast) {
+            schedulePoll(delay);
+            return;
+        }
         fetch('/__tweaks/logs?since=' + serviceSeq + '&detail=everything').then(function (r) { return r.json(); }).then(function (body) {
             body.lines.forEach(serviceLine);
             serviceSeq = body.last;
-        }).catch(function () {}).then(function () { setTimeout(pollService, config.pollMs || 1000); });
+        }).catch(function () {}).then(function () { schedulePoll(pollDelay()); });
     }
 
     function screenName(hash) {
@@ -185,6 +205,7 @@
             box.remove();
             box = null;
         }
+        if (key === 'debug.overlay' && e.detail.value) schedulePoll(0);
         paint();
     }
 
@@ -245,7 +266,7 @@
     }
 
     // Test scripts read every line, whatever the detail setting shows; the log viewer draws them with the same row
-    window.__twkDebug = { lines: lines, limit: RING_LIMITS[0] + RING_LIMITS[1] + RING_LIMITS[2], action: add, row: row, shows: shows, detail: function () { return detailName; } };
+    window.__twkDebug = { lines: lines, limit: RING_LIMITS[0] + RING_LIMITS[1] + RING_LIMITS[2], action: add, row: row, shows: shows, detail: function () { return detailName; }, pollNow: function () { schedulePoll(0); } };
     wrapConsole();
     window.addEventListener('keydown', onKeyDown, true);
     window.addEventListener('click', onClick, true);

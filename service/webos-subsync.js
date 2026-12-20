@@ -14,6 +14,16 @@
     var playingSince = null;
     var busy = false;
     var warnedUnavailable = false;
+    var checkTimer = null;
+    var MAP_KEEP = 40;
+
+    function pruneOldest(map, max) {
+        var keys = Object.keys(map);
+        var extra = keys.length - max;
+        var i;
+        if (extra <= 0) return;
+        for (i = 0; i < extra; i++) delete map[keys[i]];
+    }
 
     function playerState() {
         // Current props of the player video, exposed by the player patch
@@ -53,6 +63,62 @@
         shared.notify(t(result.on === 'tv' ? 'subsync.appliedTv' : 'subsync.appliedComputer', { offset: formatSeconds(result.offsetMs) }), 4000);
     }
 
+    function slotReady(manual, video, state, track) {
+        var playing = video && !video.paused && video.readyState >= 3;
+        playingSince = playing ? playingSince || Date.now() : null;
+        if (manual && !track) {
+            shared.notify(t('subsync.needsExternal'), 4000);
+            return null;
+        }
+        if (!track || !track.url || (!manual && (!playing || Date.now() - playingSince < (config.syncAfterPlayingS || 20) * 1000))) return null;
+        if (!manual && (state.extraSubtitlesDelay || 0) !== 0 && (state.extraSubtitlesDelay || 0) !== lastApplied) return null;
+        if (!manual && window.__stremioSubs && window.__stremioSubs.scoreOf(track) >= 100) return null;
+        var key = track.id + '|' + Math.floor(video.currentTime / (config.syncEverySlotS || 600));
+        pruneOldest(done, MAP_KEEP);
+        pruneOldest(retried, MAP_KEEP);
+        if (done[key] && !manual) return null;
+        return key;
+    }
+
+    function handleSyncReply(r, key, track, manual) {
+        busy = false;
+        if (r.status === 503) {
+            if (!warnedUnavailable || manual) shared.notify(t('subsync.unavailable'), 5000);
+            warnedUnavailable = true;
+            return;
+        }
+        if (r.status !== 200) {
+            if (!retried[key]) {
+                retried[key] = true;
+                setTimeout(function () { delete done[key]; }, 60000);
+            }
+            if (manual) shared.notify(t('subsync.failed'), 4000);
+            return console.warn('[subsync] failed', r.status, JSON.stringify(r.body));
+        }
+        apply(r.body, track, manual);
+    }
+
+    function requestSync(video, track, key, manual) {
+        var torrent = shared.sourceTorrent(video.currentSrc);
+        var media = torrent ? torrent[0] : video.currentSrc;
+        var query = 'media=' + encodeURIComponent(media) + '&sub=' + encodeURIComponent(track.url) + '&at=' + Math.floor(video.currentTime);
+        var controller = new AbortController();
+        var timer = setTimeout(function () { controller.abort(); }, config.syncTimeoutMs || 600000);
+        fetch('/__tweaks/subsync?' + query, { method: 'POST', signal: controller.signal }).then(function (resp) {
+            clearTimeout(timer);
+            if (resp.status === 502 || resp.status === 503) return { status: 503, body: null };
+            return resp.json().then(function (body) { return { status: resp.status, body: body }; });
+        }).then(function (r) {
+            handleSyncReply(r, key, track, manual);
+        }).catch(function (err) {
+            clearTimeout(timer);
+            busy = false;
+            delete done[key];
+            if (manual) shared.notify(t('subsync.failed'), 4000);
+            console.warn('[subsync] request failed', err);
+        });
+    }
+
     function check(manual) {
         // Run at most one measurement at a time, only on the player with an external subtitle; a requested sync skips the automatic limits
         if (manual && busy) return shared.notify(t('subsync.busy'), 3000);
@@ -60,56 +126,12 @@
         var video = document.querySelector('video');
         var state = playerState();
         var track = selectedTrack(state);
-        var playing = video && !video.paused && video.readyState >= 3;
-        playingSince = playing ? playingSince || Date.now() : null;
-        if (manual && !track) return shared.notify(t('subsync.needsExternal'), 4000);
-        if (!track || !track.url || (!manual && (!playing || Date.now() - playingSince < (config.syncAfterPlayingS || 20) * 1000))) return;
-        // A delay the viewer chose by hand wins over any automatic correction
-        var delay = state.extraSubtitlesDelay || 0;
-        if (!manual && delay !== 0 && delay !== lastApplied) return;
-        // Subtitles matched to this exact release by hash are already in sync
-        if (!manual && window.__stremioSubs && window.__stremioSubs.scoreOf(track) >= 100) return;
-        var key = track.id + '|' + Math.floor(video.currentTime / (config.syncEverySlotS || 600));
-        if (done[key] && !manual) return;
+        var key = slotReady(manual, video, state, track);
+        if (!key) return;
         if (manual) shared.notify(t('subsync.measuring'), 4000);
         done[key] = true;
         busy = true;
-        // The sync reads the audio from the original torrent file, even while the TV plays an HLS conversion of it
-        var torrent = shared.sourceTorrent(video.currentSrc);
-        var media = torrent ? torrent[0] : video.currentSrc;
-        var query = 'media=' + encodeURIComponent(media) + '&sub=' + encodeURIComponent(track.url) + '&at=' + Math.floor(video.currentTime);
-        // A job that never ends must not keep the measurement busy and a page connection taken forever
-        var controller = new AbortController();
-        var timer = setTimeout(function () { controller.abort(); }, config.syncTimeoutMs || 600000);
-        fetch('/__tweaks/subsync?' + query, { signal: controller.signal }).then(function (resp) {
-            clearTimeout(timer);
-            // No way to measure (503: TV sync off and no Mac) and a Mac that does not answer (502) both mean no sync for now
-            if (resp.status === 502 || resp.status === 503) return { status: 503, body: null };
-            return resp.json().then(function (body) { return { status: resp.status, body: body }; });
-        }).then(function (r) {
-            busy = false;
-            if (r.status === 503) {
-                // Without any way to measure the subtitle stays as chosen; tell the viewer once, and on every requested sync
-                if (!warnedUnavailable || manual) shared.notify(t('subsync.unavailable'), 5000);
-                warnedUnavailable = true;
-                return;
-            }
-            if (r.status !== 200) {
-                // A busy server can fail once; this slot gets one more try a minute later
-                if (!retried[key]) {
-                    retried[key] = true;
-                    setTimeout(function () { delete done[key]; }, 60000);
-                }
-                if (manual) shared.notify(t('subsync.failed'), 4000);
-                return console.warn('[subsync] failed', r.status, JSON.stringify(r.body));
-            }
-            apply(r.body, track, manual);
-        }).catch(function (err) {
-            clearTimeout(timer);
-            busy = false;
-            if (manual) shared.notify(t('subsync.failed'), 4000);
-            console.warn('[subsync] request failed', err);
-        });
+        requestSync(video, track, key, manual);
     }
 
     function onRouteChange() {
@@ -117,12 +139,19 @@
         lastApplied = null;
         playingSince = null;
         window.__stremioSubSync = null;
+        done = {};
+        retried = {};
+        if (shared.onPlayer()) {
+            if (!checkTimer) checkTimer = setInterval(function () { check(false); }, 5000);
+        } else if (checkTimer) {
+            clearInterval(checkTimer);
+            checkTimer = null;
+        }
     }
 
     // The app router navigates with pushState and announces it as historyChange
     window.addEventListener('hashchange', onRouteChange);
     window.addEventListener('historyChange', onRouteChange);
-    // The check always runs and reads the switches each time, so the settings apply without a reload
-    setInterval(function () { check(false); }, 5000);
+    onRouteChange();
     window.__stremioSyncNow = function () { check(true); };
 })();

@@ -27,8 +27,12 @@
             try { overrides = JSON.parse(localStorage.getItem('twk.overrides') || '{}'); } catch (e) {}
             Object.keys(overrides).forEach(function(key) {
                 var parts = key.split('.');
-                tweaks[parts[0]] = tweaks[parts[0]] || {};
-                tweaks[parts[0]][parts[1]] = overrides[key];
+                var node = tweaks;
+                for (var i = 0; i < parts.length - 1; i++) {
+                    node[parts[i]] = node[parts[i]] || {};
+                    node = node[parts[i]];
+                }
+                node[parts[parts.length - 1]] = overrides[key];
             });
             // The service outlives page reloads, so always send the effective values, not only the changed ones; the settings panel sends them again on every change
             window.__twkSendServiceOverrides = function() {
@@ -45,7 +49,10 @@
                     'subtitles.syncOnTv': (tweaks.subtitles || {}).syncOnTv !== false,
                     'devMode.keepAlive': (tweaks.devMode || {}).keepAlive !== false,
                     'answerCache.enabled': (tweaks.answerCache || {}).enabled !== false,
-                    'debug.detail': (tweaks.debug || {}).detail || 'detailed'
+                    'debug.detail': (tweaks.debug || {}).detail || 'detailed',
+                    'servers.secure': (tweaks.servers || {}).secure !== false,
+                    'servers.discover.enabled': ((tweaks.servers || {}).discover || {}).enabled !== false,
+                    'answerCache.hlsStart.singleGroup': ((tweaks.answerCache || {}).hlsStart || {}).singleGroup !== false
                 }));
             };
             window.__twkSendServiceOverrides();
@@ -54,21 +61,28 @@
     <script defer src="webos-shared.js"></script>
     <script defer src="webos-icons.js"></script>
     <script defer src="webos-i18n.js"></script>
+    <script defer src="webos-i18n-pt.js"></script>
     <script defer src="webos-profiles.js"></script>
     <script defer src="webos-debug.js"></script>
     <script defer src="webos-logview.js"></script>
     <script defer src="webos-evidence.js"></script>
+    <script defer src="webos-recs-store.js"></script>
     <script defer src="webos-recs.js"></script>
+    <script defer src="webos-enhance-rank.js"></script>
     <script defer src="webos-enhance.js"></script>
     <script defer src="webos-retry.js"></script>
     <script defer src="webos-subs.js"></script>
     <script defer src="webos-subsync.js"></script>
     <script defer src="webos-embedsubs.js"></script>
+    <script defer src="webos-doctor-core.js"></script>
+    <script defer src="webos-doctor-switch.js"></script>
     <script defer src="webos-doctor.js"></script>
+    <script defer src="webos-sources-cards.js"></script>
     <script defer src="webos-sources.js"></script>
     <script defer src="webos-settings.js"></script>
     <script defer src="webos-diag.js"></script>
     <script defer src="webos-details.js"></script>
+    <script defer src="webos-home-trailer.js"></script>
     <script defer src="webos-home.js"></script>
     <script defer src="webos-search.js"></script>
     <script defer src="webos-layer.js"></script>

@@ -32,8 +32,16 @@
             "gatewayPort": 11483,
             "ports": [11480, 11481, 11482],
             "pairWindowMs": 300000,
-            "pairPollMs": 4000
-        }
+            "pairPollMs": 4000,
+            "pairCodeDigits": 10,
+            "pairFailLimit": 5,
+            "pairWindowFailLimit": 10,
+            "timeoutMs": 6000,
+            "missMs": 30000
+        },
+        "proxyTimeoutMs": 120000,
+        "proxyMaxSockets": 16,
+        "bodyMaxBytes": 262144
     },
     "trackers": [
         "udp://tracker.opentrackr.org:1337/announce",
@@ -96,7 +104,8 @@
         "probeTimeoutMs": 20000,
         "onMissingAudio": true,
         "audioCheckDelayMs": 1500,
-        "switchCheckMs": 3000
+        "switchCheckMs": 3000,
+        "tvMaxWidth": 1920
     },
     "ranking": {
         "enabled": true,
@@ -179,6 +188,7 @@
         "backMb": 4,
         "joinGapMb": 8,
         "idleMs": 60000,
+        "upstreamTimeoutMs": 120000,
         "mergeSources": true,
         "mirrors": {
             "max": 2,
@@ -202,6 +212,7 @@
         "raceMinRatio": 0.8,
         "startSwitchRatio": 0.25,
         "startSwitchMargin": 2,
+        "switchMargin": 1.2,
         "startGraceMs": 20000,
         "maxAutoSwitches": 1,
         "maxStartSwitches": 3,
@@ -269,6 +280,8 @@
         "position": "bottomLeft",
         "lines": 10,
         "pollMs": 1000,
+        "pollHiddenMs": 15000,
+        "readerLines": 120,
         "ring": {
             "important": 200,
             "normal": 300,
@@ -304,7 +317,7 @@
         "syncMinConfidence": 0.5,
         "syncOnTv": true,
         "tvSync": { "windowS": 240, "leadS": 60, "maxOffsetS": 60, "minCues": 16, "agreeS": 0.3, "goodProminence": 10, "timeoutMs": 180000 },
-        "embedded": { "enabled": true, "timeoutMs": 40000, "behindMs": 15000, "aheadMs": 600000, "pollMs": 4000, "retryMs": 5000 },
+        "embedded": { "enabled": true, "timeoutMs": 40000, "behindMs": 15000, "aheadMs": 600000, "pollMs": 4000, "retryMs": 5000, "failures": 3 },
         "cycleKey": 403,
         "convert": true,
         "allowHttp": false,
@@ -331,6 +344,10 @@
         "cinemetaUrl": "https://v3-cinemeta.strem.io",
         "requestTimeoutMs": 8000,
         "catalogTtlMs": 21600000,
+        "catalogCacheMax": 40,
+        "seenMax": 400,
+        "seenMaxDays": 90,
+        "seenWriteMs": 2000,
         "profileTtlMs": 600000,
         "historyLimit": 120,
         "halfLifeDays": 60,
@@ -373,12 +390,12 @@
     },
     "answerCache": {
         "enabled": true,
-        "meta": { "ttlMs": 600000, "maxEntries": 40, "maxBytes": 1048576, "maxEntryBytes": 262144 },
-        "hlsStart": { "segments": 3, "ttlMs": 600000, "maxEntries": 12, "maxBytes": 16777216, "maxEntryBytes": 8388608, "singleGroup": true }
+        "meta": { "ttlMs": 600000, "maxEntries": 40, "maxBytes": 1048576, "maxEntryBytes": 262144, "maxWaiters": 8, "waitMs": 30000 },
+        "hlsStart": { "segments": 3, "ttlMs": 600000, "maxEntries": 12, "maxBytes": 16777216, "maxEntryBytes": 8388608, "singleGroup": true, "maxWaiters": 8, "waitMs": 30000 }
     },
     "torrentProfile": {
         "btMaxConnections": 150,
-        "btDownloadSpeedSoftLimit": 20971520,
+        "btDownloadSpeedSoftLimit": 15728640,
         "btDownloadSpeedHardLimit": 20971520,
         "btHandshakeTimeout": 20000,
         "btRequestTimeout": 4000

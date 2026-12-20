@@ -35,7 +35,17 @@
     function draw(text) {
         if (text === shown) return;
         shown = text;
-        if (overlay) overlay.innerHTML = text ? '<div class="twk-embedded-cue">' + text.replace(/\n/g, '<br>') + '</div>' : '';
+        if (!overlay) return;
+        // Cue text comes from the subtitle file: build nodes, never parse it as HTML.
+        while (overlay.firstChild) overlay.removeChild(overlay.firstChild);
+        if (!text) return;
+        var cue = document.createElement('div');
+        cue.className = 'twk-embedded-cue';
+        text.split('\n').forEach(function (line, i) {
+            if (i) cue.appendChild(document.createElement('br'));
+            cue.appendChild(document.createTextNode(line));
+        });
+        overlay.appendChild(cue);
     }
 
     function clear() {
@@ -47,6 +57,42 @@
         // The native layer was switched on by the track choice; the page draws instead
         if (!video.mediaId || !window.webOS || !window.webOS.service) return;
         window.webOS.service.request('luna://com.webos.media', { method: 'setSubtitleEnable', parameters: { mediaId: video.mediaId, enable: false }, onSuccess: function () {}, onFailure: function () {} });
+    }
+
+    function mergeCues(existing, incoming) {
+        var seen = {};
+        return existing.concat(incoming).filter(function (c) {
+            var key = c.s + '|' + c.t;
+            return seen[key] ? false : (seen[key] = true);
+        });
+    }
+
+    function applyEmbedsubsBody(s, video, cfg, body, replace) {
+        var now = video.currentTime * 1000;
+        s.cues = mergeCues(replace ? [] : s.cues, body.cues).filter(function (c) { return c.e > now - 60000; });
+        s.from = body.coveredFromMs;
+        s.to = body.coveredToMs;
+        s.loading = false;
+        s.retryAt = Date.now() + (cfg.pollMs || 4000);
+        s.failures = 0;
+        if (!s.ready) {
+            s.ready = true;
+            console.info('[subs] Drawing embedded track ' + (s.track + 1) + ' from the page (' + body.language + ', ' + body.codec + '): ' + body.cues.length + ' lines in the first window');
+        }
+        disableNative(video);
+        setTimeout(function () { if (session === s) disableNative(video); }, 1500);
+    }
+
+    function applyEmbedsubsError(s, cfg, err) {
+        s.loading = false;
+        s.failures++;
+        if (s.failures >= (cfg.failures != null ? cfg.failures : 3)) {
+            s.gaveUp = true;
+            console.warn('[subs] Embedded track ' + (s.track + 1) + ' cannot be drawn by the page, the TV player keeps it: ' + err.message);
+        } else {
+            s.retryAt = Date.now() + (cfg.retryMs != null ? cfg.retryMs : 5000);
+            console.info('[subs] Reading embedded track ' + (s.track + 1) + ' failed, trying again: ' + err.message);
+        }
     }
 
     function request(video, replace) {
@@ -68,39 +114,11 @@
         }).then(function (body) {
             clearTimeout(timer);
             if (session !== s) return;
-            var seen = {};
-            var cues = (replace ? [] : s.cues).concat(body.cues).filter(function (c) {
-                var key = c.s + '|' + c.t;
-                return seen[key] ? false : (seen[key] = true);
-            });
-            // Only recent lines are kept, so a long film does not grow the list
-            var now = video.currentTime * 1000;
-            s.cues = cues.filter(function (c) { return c.e > now - 60000; });
-            // What the service has read so far: the player holds only a part of the file ahead of the playback position
-            s.from = body.coveredFromMs;
-            s.to = body.coveredToMs;
-            s.loading = false;
-            s.retryAt = Date.now() + (cfg.pollMs || 4000);
-            s.failures = 0;
-            if (!s.ready) {
-                s.ready = true;
-                console.info('[subs] Drawing embedded track ' + (s.track + 1) + ' from the page (' + body.language + ', ' + body.codec + '): ' + body.cues.length + ' lines in the first window');
-            }
-            // The native layer may be switched on again by the player a moment after the choice
-            disableNative(video);
-            setTimeout(function () { if (session === s) disableNative(video); }, 1500);
+            applyEmbedsubsBody(s, video, cfg, body, replace);
         }, function (err) {
             clearTimeout(timer);
             if (session !== s) return;
-            s.loading = false;
-            s.failures++;
-            if (s.failures >= (cfg.failures || 3)) {
-                s.gaveUp = true;
-                console.warn('[subs] Embedded track ' + (s.track + 1) + ' cannot be drawn by the page, the TV player keeps it: ' + err.message);
-            } else {
-                s.retryAt = Date.now() + (cfg.retryMs || 15000);
-                console.info('[subs] Reading embedded track ' + (s.track + 1) + ' failed, trying again: ' + err.message);
-            }
+            applyEmbedsubsError(s, cfg, err);
         });
     }
 

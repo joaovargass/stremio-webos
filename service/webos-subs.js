@@ -24,6 +24,14 @@
     var ordered = { key: null, signature: null, subtitles: [] };
     var profile = { audio: null, subs: [], autoSelect: true };
 
+    function pruneOldest(map, max) {
+        var keys = Object.keys(map);
+        var extra = keys.length - max;
+        var i;
+        if (extra <= 0) return;
+        for (i = 0; i < extra; i++) delete map[keys[i]];
+    }
+
     function baseLang(lang) {
         // Reduce any language tag to "pt-br", "pt" or a two-letter code
         var value = String(lang || '').toLowerCase().trim();
@@ -273,9 +281,10 @@
         var stream = location.hash;
         if (!firstPickAt[stream]) {
             firstPickAt[stream] = Date.now();
+            pruneOldest(firstPickAt, 40);
             pickLate(stream);
         }
-        var embeddedOnly = Date.now() - firstPickAt[stream] < (config.embeddedWaitMs || 0);
+        var embeddedOnly = Date.now() - firstPickAt[stream] < (config.embeddedWaitMs != null ? config.embeddedWaitMs : 25000);
         for (var i = 0; i < priority.length; i++) {
             var parts = priority[i].split(':');
             if (parts[0] !== 'embedded' && embeddedOnly) continue;
@@ -301,7 +310,7 @@
                 var pick = window.__stremioPickSubtitles([], state.subtitles || [], lastAudio);
                 if (pick && pick.extra) window.__stremioPlayerVideo.selectExtraSubtitlesTrack(pick.extra);
             }).catch(function () {});
-        }, (config.embeddedWaitMs || 0) + 500);
+        }, (config.embeddedWaitMs != null ? config.embeddedWaitMs : 25000) + 500);
     }
 
     shared.whenCoreReady(function (core) {

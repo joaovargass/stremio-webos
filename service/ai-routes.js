@@ -1,0 +1,48 @@
+var http = require('http');
+var url = require('url');
+var state = require('./state');
+var net = require('./network-addresses');
+var control = require('./control');
+var proxy = require('./proxy');
+var routing = require('./routing');
+
+function aiServer() {
+    var computer = routing.remoteFallback();
+    var info = computer ? state.serverInfo[computer] || {} : {};
+    return computer && info.aiPort ? url.parse('http://' + net.urlHost(url.parse(computer).hostname) + ':' + info.aiPort + '/recommend') : null;
+}
+
+function startAiJob(period, body) {
+    var target = aiServer();
+    if (!target) return false;
+    var job = state.aiJobs[period] = { status: 'working', at: Date.now() };
+    var req = http.request({ hostname: target.hostname, port: target.port, path: target.path, method: 'POST', headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) } }, function(res) {
+        var parts = [];
+        res.on('data', function(part) { parts.push(part); });
+        res.on('end', function() {
+            var answer = null;
+            try { answer = JSON.parse(Buffer.concat(parts).toString('utf8')); } catch (_) {}
+            job.status = res.statusCode === 200 && answer && answer.rows ? 'ready' : 'failed';
+            job.answer = job.status === 'ready' ? answer : null;
+            console.log('[recommendations] ' + (job.status === 'ready' ? 'The computer picked ' + answer.rows.length + ' ' + period + ' rows with ' + answer.model + ' in ' + Math.round((Date.now() - job.at) / 1000) + ' s' : 'The computer could not pick ' + period + ' rows (HTTP ' + res.statusCode + ')'));
+        });
+    });
+    req.setTimeout((state.tweaks.recommendations || {}).aiTimeoutMs || 300000, function() { req.destroy(new Error('no answer in time')); });
+    req.on('error', function(err) {
+        job.status = 'failed';
+        console.warn('[recommendations] The computer could not pick ' + period + ' rows: ' + err.message);
+    });
+    req.end(body);
+    return true;
+}
+
+function serveAi(req, res) {
+    var period = url.parse(req.url, true).query.period === 'weekly' ? 'weekly' : 'daily';
+    if (req.method === 'GET') return proxy.answerJson(res, 200, state.aiJobs[period] || { status: aiServer() ? 'none' : 'noComputer' });
+    control.collectBody(req, res, function(text) {
+        if ((state.aiJobs[period] || {}).status === 'working') return proxy.answerJson(res, 202, state.aiJobs[period]);
+        proxy.answerJson(res, startAiJob(period, text) ? 202 : 503, state.aiJobs[period] || { status: 'noComputer' });
+    });
+}
+
+module.exports = { serveAi: serveAi, aiServer: aiServer };

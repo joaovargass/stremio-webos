@@ -20,6 +20,7 @@
     var focus = 0;
     var managing = false;
     var editing = null;
+    var stacked = false;
 
     function load() {
         // Page storage can be full or unavailable; profiles then start fresh
@@ -46,15 +47,17 @@
         var current = active();
         var first = !state.seen;
         state.seen = state.seen || {};
+        var changed = false;
         Object.keys(library).forEach(function (id) {
             var stamp = library[id] && library[id]._mtime;
             if (state.seen[id] === stamp) return;
             state.seen[id] = stamp;
+            changed = true;
             if (first || !current) return;
             var owners = state.owners[id] = state.owners[id] || [];
             if (owners.indexOf(current.id) < 0) owners.push(current.id);
         });
-        save();
+        if (changed) save();
     }
 
     function library() {
@@ -120,6 +123,13 @@
         var manage = gate.appendChild(element('div', 'twk-profiles-manage', t(managing ? 'profiles.done' : 'profiles.manage')));
         cells.push({ node: manage, run: function () { managing = !managing; editing = null; paint(); } });
         focus = Math.min(focus, cells.length - 1);
+        cells.forEach(function (entry, i) {
+            entry.node.addEventListener('click', function (e) {
+                e.stopPropagation();
+                focus = i;
+                entry.run();
+            });
+        });
         mark();
     }
 
@@ -187,26 +197,36 @@
                 if (typing) { document.activeElement.blur(); return; }
                 editing = null; paint(); return;
             }
-            if (code === KEYS.enter) { typing ? document.activeElement.blur() : editing.run[editing.field](); return; }
+            if (code === KEYS.enter) {
+                if (e.repeat) return;
+                typing ? document.activeElement.blur() : editing.run[editing.field]();
+                return;
+            }
             if (code === KEYS.down || code === KEYS.right) editing.field = Math.min(editing.nodes.length - 1, editing.field + 1);
             if (code === KEYS.up || code === KEYS.left) editing.field = Math.max(0, editing.field - 1);
             editMark();
             return;
         }
-        // Back stays in the picker: it is the first screen, so leaving it would close the app
+        // From Settings, Back closes the picker; at start it stays, so leaving it would close the app
         var last = cells.length - 1;
         var onRow = focus < last;
+        if (code === KEYS.back || code === KEYS.escape) {
+            if (stacked) closeGate();
+            return;
+        }
         if (code === KEYS.left && onRow) focus = Math.max(0, focus - 1);
         else if (code === KEYS.right && onRow) focus = Math.min(last - 1, focus + 1);
         else if (code === KEYS.down) focus = last;
         else if (code === KEYS.up && focus === last) focus = Math.max(0, state.list.map(function (p) { return p.id; }).indexOf(state.active));
-        else if (code === KEYS.enter) return cells[focus].run();
+        else if (code === KEYS.enter && !e.repeat) return cells[focus].run();
         mark();
     }
 
     function closeGate() {
         if (gate && gate.parentNode) gate.parentNode.removeChild(gate);
         gate = null;
+        stacked = false;
+        window.__twkPanels.closed('profiles');
     }
 
     function show() {
@@ -214,6 +234,7 @@
         if (gate) return;
         managing = false;
         editing = null;
+        stacked = window.__twkPanels.current() === 'settings';
         gate = document.body.appendChild(element('div', 'twk-profiles'));
         // Whatever plays behind the picker stops (the billboard trailer)
         window.dispatchEvent(new CustomEvent('twk-profiles-open'));
@@ -221,6 +242,7 @@
         gate.setAttribute('aria-label', t('profiles.who'));
         focus = Math.max(0, state.list.map(function (p) { return p.id; }).indexOf(state.active));
         paint();
+        if (stacked) window.__twkPanels.opened('profiles', true);
     }
 
     function start() {
@@ -237,6 +259,7 @@
         if (state.list.length > 1 && !chosen) show();
     }
 
+    window.__twkPanels.add('profiles', closeGate);
     window.addEventListener('keydown', onKey, true);
     window.__twkProfiles = {
         library: library,

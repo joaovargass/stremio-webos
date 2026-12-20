@@ -9,7 +9,7 @@ var crypto = require('crypto');
 var http = require('http');
 var secure = require('./securechannel');
 
-var settings = { gatewayPort: 11483, ports: [11480, 11481, 11482], required: function() { return false; }, timeoutMs: 6000, missMs: 30000 };
+var settings = { gatewayPort: 11483, ports: [11480, 11481, 11482], required: function() { return false; }, timeoutMs: 6000, missMs: 30000, pairCodeDigits: 10, pairFailLimit: 5, pairWindowFailLimit: 10 };
 var pairings = [];
 var routes = {};
 var misses = {};
@@ -92,37 +92,75 @@ function stopPairing() {
     pairing = null;
 }
 
+function randomPairCode(digits) {
+    // Ten digits by default so an offline guess of the HKDF salt cannot finish inside the pairing window
+    var n = digits > 6 ? digits : 10;
+    var bytes = crypto.randomBytes(n);
+    var out = '';
+    for (var i = 0; i < n; i++) out += String(bytes[i] % 10);
+    if (out.charAt(0) === '0') out = '1' + out.slice(1);
+    return out;
+}
+
+function notePairingFail(session, host) {
+    if (pairing !== session) return;
+    session.fails[host] = (session.fails[host] || 0) + 1;
+    session.totalFails++;
+    if (session.totalFails >= session.windowFailLimit) stopPairing();
+}
+
+function rememberPairing(channel) {
+    var psk = channel.psk;
+    pairings = pairings.filter(function(p) { return p.name !== channel.serverName; }).concat([{ psk: psk, name: channel.serverName, pairedAt: new Date().toISOString(), keyId: secure.keyIdOf(psk).toString('hex') }]);
+    routes = {};
+    misses = {};
+    channel.destroy();
+    console.log('[secure] Paired with ' + (channel.serverName || 'a computer'));
+    stopPairing();
+}
+
+function onPairChannel(session, host, err, channel, step) {
+    if (err || pairing !== session) {
+        if (err) notePairingFail(session, host);
+        return step();
+    }
+    rememberPairing(channel);
+    session.busy = false;
+}
+
+function pairingStep(session, hosts, index) {
+    if (pairing !== session || index >= hosts.length) { session.busy = false; return; }
+    var host = hosts[index];
+    secure.connect({ host: host, port: settings.gatewayPort, mode: 'pair', pairingCode: session.code, timeoutMs: settings.timeoutMs }, function(err, channel) {
+        onPairChannel(session, host, err, channel, function() { pairingStep(session, hosts, index + 1); });
+    });
+}
+
+function pairingAttempt(session, hostsOf) {
+    if (pairing !== session) return;
+    if (Date.now() > session.expiresAt) return stopPairing();
+    if (session.busy) return;
+    var hosts = hostsOf().filter(function(host) { return (session.fails[host] || 0) < session.failLimit; });
+    session.busy = true;
+    pairingStep(session, hosts, 0);
+}
+
 function startPairing(hostsOf, windowMs, pollMs) {
     // Show a new code and, until the window ends, offer it to the gateways found by discovery; the person types it on the computer
     stopPairing();
-    var code = String(100000 + crypto.randomInt(900000));
-    var busy = false;
-    var session = pairing = { code: code, expiresAt: Date.now() + windowMs, timer: null };
-    var attempt = function() {
-        if (pairing !== session) return;
-        if (Date.now() > session.expiresAt) return stopPairing();
-        if (busy) return;
-        var hosts = hostsOf();
-        var index = 0;
-        busy = true;
-        var step = function() {
-            if (pairing !== session || index >= hosts.length) { busy = false; return; }
-            secure.connect({ host: hosts[index++], port: settings.gatewayPort, mode: 'pair', pairingCode: code, timeoutMs: settings.timeoutMs }, function(err, channel) {
-                if (err || pairing !== session) return step();
-                var psk = channel.psk;
-                pairings = pairings.filter(function(p) { return p.name !== channel.serverName; }).concat([{ psk: psk, name: channel.serverName, pairedAt: new Date().toISOString(), keyId: secure.keyIdOf(psk).toString('hex') }]);
-                routes = {};
-                misses = {};
-                channel.destroy();
-                console.log('[secure] Paired with ' + (channel.serverName || 'a computer'));
-                stopPairing();
-                busy = false;
-            });
-        };
-        step();
+    var code = randomPairCode(settings.pairCodeDigits || 10);
+    var session = pairing = {
+        code: code,
+        expiresAt: Date.now() + windowMs,
+        timer: null,
+        fails: {},
+        totalFails: 0,
+        busy: false,
+        failLimit: settings.pairFailLimit || 5,
+        windowFailLimit: settings.pairWindowFailLimit || 10
     };
-    session.timer = setInterval(attempt, pollMs);
-    attempt();
+    session.timer = setInterval(function() { pairingAttempt(session, hostsOf); }, pollMs);
+    pairingAttempt(session, hostsOf);
     return { code: code, expiresAt: session.expiresAt };
 }
 

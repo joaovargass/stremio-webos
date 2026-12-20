@@ -78,6 +78,53 @@
         return node;
     }
 
+    function isTextField(node) {
+        // Backspace edits text; it is not Back while an input, textarea or contenteditable has the focus
+        if (!node || node === document.body) return false;
+        var tag = (node.tagName || '').toLowerCase();
+        if (tag === 'input' || tag === 'textarea') return true;
+        return !!node.isContentEditable;
+    }
+
+    function cssUrl(url) {
+        // A background url() that cannot break out of the quotes if the meta contains " or \
+        return 'url("' + String(url || '').replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '")';
+    }
+
+    function frameLabel(nodes, titleText, tagText) {
+        // Texts follow the current language every time the panel opens
+        nodes.title.textContent = titleText;
+        nodes.root.setAttribute('aria-label', titleText);
+        nodes.tag.textContent = tagText || '';
+        nodes.tag.hidden = !tagText;
+        nodes.close.setAttribute('aria-label', window.__twkI18n.t('panel.close'));
+    }
+
+    function revealFrame(state, root, onShown) {
+        state.showFrame = 0;
+        if (!state.shown) return;
+        root.classList.add('twk-visible');
+        // Controls take the focus only once visible; an invisible control refuses it
+        if (onShown) onShown();
+    }
+
+    function frameShow(state, root, name, stacked, onShown) {
+        // Join the stack at once and slide in on the next frame, so a panel built in this frame still animates
+        state.shown = true;
+        panels.opened(name, stacked);
+        if (state.showFrame) cancelAnimationFrame(state.showFrame);
+        state.showFrame = requestAnimationFrame(function () { revealFrame(state, root, onShown); });
+    }
+
+    function frameHide(state, root, name) {
+        // A hidden panel keeps no focus, so a later key never lands on a control nobody sees
+        state.shown = false;
+        if (state.showFrame) { cancelAnimationFrame(state.showFrame); state.showFrame = 0; }
+        if (root.contains(document.activeElement)) document.activeElement.blur();
+        root.classList.remove('twk-visible');
+        panels.closed(name);
+    }
+
     function frame(name, className, onClose) {
         // A panel on the stack: header with title, key or state tag and close button; the body belongs to the caller
         var root = element('section', 'twk-panel' + (className ? ' ' + className : ''));
@@ -86,6 +133,8 @@
         var title = header.appendChild(element('div', 'twk-panel-title'));
         var tag = header.appendChild(element('span', 'twk-tag'));
         var close = header.appendChild(button('twk-button-icon', '✕', onClose));
+        var state = { showFrame: 0, shown: false };
+        var nodes = { root: root, title: title, tag: tag, close: close };
         document.body.appendChild(root);
         panels.add(name, onClose);
         return {
@@ -93,29 +142,9 @@
             header: header,
             tag: tag,
             close: close,
-            label: function (titleText, tagText) {
-                // Texts follow the current language every time the panel opens
-                title.textContent = titleText;
-                root.setAttribute('aria-label', titleText);
-                tag.textContent = tagText || '';
-                tag.hidden = !tagText;
-                close.setAttribute('aria-label', window.__twkI18n.t('panel.close'));
-            },
-            show: function (stacked, onShown) {
-                // Join the stack at once and slide in on the next frame, so a panel built in this frame still animates
-                panels.opened(name, stacked);
-                requestAnimationFrame(function () {
-                    root.classList.add('twk-visible');
-                    // Controls take the focus only once visible; an invisible control refuses it
-                    if (onShown) onShown();
-                });
-            },
-            hide: function () {
-                // A hidden panel keeps no focus, so a later key never lands on a control nobody sees
-                if (root.contains(document.activeElement)) document.activeElement.blur();
-                root.classList.remove('twk-visible');
-                panels.closed(name);
-            }
+            label: function (titleText, tagText) { frameLabel(nodes, titleText, tagText); },
+            show: function (stacked, onShown) { frameShow(state, root, name, stacked, onShown); },
+            hide: function () { frameHide(state, root, name); }
         };
     }
 
@@ -252,6 +281,7 @@
     // Back closes the top panel before the app sees the key, so it never leaves the screen behind the panel
     window.addEventListener('keydown', function (event) {
         if (!panels.current() || BACK_KEYS.indexOf(event.keyCode) === -1) return;
+        if (event.keyCode === 8 && isTextField(document.activeElement)) return;
         event.preventDefault();
         event.stopImmediatePropagation();
         panels.closeCurrent();
@@ -295,6 +325,8 @@
         bufferAhead: bufferAhead,
         languageCode: languageCode,
         sameLanguage: sameLanguage,
-        resolution: resolution
+        resolution: resolution,
+        cssUrl: cssUrl,
+        isTextField: isTextField
     };
 })();

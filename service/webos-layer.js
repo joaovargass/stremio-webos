@@ -132,7 +132,12 @@
         if (!screen || window.__twkPanels.current()) return;
         var code = e.keyCode;
         if ([KEYS.left, KEYS.up, KEYS.right, KEYS.down, KEYS.enter, KEYS.back, KEYS.escape].indexOf(code) === -1) return;
-        if (menuOpen && (code === KEYS.back || code === KEYS.escape)) return;
+        if (menuOpen && (code === KEYS.back || code === KEYS.escape)) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            setMenuOpen(false);
+            return;
+        }
         e.preventDefault();
         e.stopImmediatePropagation();
         if (menuOpen) return menuKey(code, e.repeat);
@@ -148,13 +153,14 @@
     }
 
     shared.whenCoreReady(function () {
-        window.__twkI18n.refresh().then(function () {
+        function startLayer() {
             window.addEventListener('keydown', onKey, true);
             window.addEventListener('historyChange', onRoute);
             window.addEventListener('hashchange', onRoute);
             window.addEventListener('twk-setting-changed', function (e) { if (e.detail.key === 'netflix.enabled') onRoute(); });
             onRoute();
-        });
+        }
+        window.__twkI18n.refresh().then(startLayer, startLayer);
     });
 
     window.__twkLayer = { screenOf: screenOf, refresh: onRoute };

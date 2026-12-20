@@ -11,7 +11,11 @@
     var STORAGE_KEY = 'twk.overrides';
     var PAIRING_KEY = 'twk.pairings';
     var KEYS = { up: 38, down: 40, left: 37, right: 39, enter: 13, back: 461, escape: 27 };
-    var QUALITY = ['best', '2160p', '1080p', '720p'];
+    var DEFAULT_QUALITY = ['best', '2160p', '1080p', '720p'];
+    function qualityOptions() {
+        var list = ((window.STREMIO_TWEAKS || {}).simple || {}).qualities;
+        return Array.isArray(list) && list.length ? list.slice() : DEFAULT_QUALITY;
+    }
     var DETAIL = ['essential', 'detailed', 'everything'];
     var WIDTHS = ['narrow', 'wide', 'full'];
     var POSITIONS = ['bottomLeft', 'topLeft', 'topRight', 'bottomRight'];
@@ -25,7 +29,7 @@
         ] },
         { title: 'settings.simple', column: 0, items: [
             ['simple.enabled'],
-            ['simple.quality', QUALITY, 'quality'],
+            ['simple.quality', null, 'quality'],
             ['restart.enabled'],
             ['simple.directOpen'],
             ['simple.autoPlayEpisodes']
@@ -43,6 +47,9 @@
             ['doctor.autoSwitch'],
             ['stallRetry.enabled'],
             ['hlsFallback.enabled'],
+            ['hlsFallback.onMissingAudio'],
+            ['doctor.learnTvSpeed'],
+            ['doctor.learnLanSpeed'],
             ['doctor.prewarmNext'],
             ['doctor.prewarmOnLan'],
             ['doctor.convertFrozen']
@@ -55,13 +62,17 @@
             ['subtitles.netflixStyle'],
             ['subtitles.autoSync'],
             ['subtitles.syncOnTv'],
+            ['subtitles.embedded.enabled'],
             ['subtitles.convert'],
             ['subtitles.allowHttp']
         ] },
         { title: 'settings.network', column: 0, items: [
             ['readAhead.enabled'],
             ['answerCache.enabled'],
+            ['answerCache.hlsStart.singleGroup'],
             ['servers.useLan'],
+            ['servers.discover.enabled'],
+            ['servers.secure'],
             ['servers.pair', null, null, 'action'],
             ['doctor.startOnLanWhenHeavy'],
             ['devMode.keepAlive']
@@ -93,12 +104,23 @@
         try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}'); } catch (_e) { return {}; }
     }
 
+    function tweakValue(key) {
+        var parts = key.split('.');
+        var node = window.STREMIO_TWEAKS || {};
+        for (var i = 0; i < parts.length; i++) {
+            if (!node || typeof node !== 'object') return undefined;
+            node = node[parts[i]];
+        }
+        return node;
+    }
+
     function current(key, options) {
         // Effective value: tweaks.json with the saved choices already applied by index.html
-        var parts = key.split('.');
-        var section = (window.STREMIO_TWEAKS || {})[parts[0]] || {};
-        if (options) return options.indexOf(section[parts[1]]) !== -1 ? section[parts[1]] : options[0];
-        return section[parts[1]] !== false;
+        if (options) {
+            var val = tweakValue(key);
+            return options.indexOf(val) !== -1 ? val : options[0];
+        }
+        return tweakValue(key) !== false;
     }
 
     function createPanel() {
@@ -129,7 +151,7 @@
             row: row,
             label: row.appendChild(element('span', 'twk-item-label')),
             value: row.appendChild(element('span', 'twk-item-value')),
-            options: item[1] || null,
+            options: item[0] === 'simple.quality' ? qualityOptions() : (item[1] || null),
             choices: item[2] || null,
             action: item[3] === 'action',
             column: column
@@ -170,7 +192,7 @@
         // The service keeps the pairing keys in memory, so the page holds the copy and hands it back when the service has none
         var saved = null;
         try { saved = JSON.parse(localStorage.getItem(PAIRING_KEY) || 'null'); } catch (_e) {}
-        var options = saved && saved.pairings && saved.pairings.length ? { method: 'POST', body: JSON.stringify(saved) } : {};
+        var options = { method: 'POST', body: JSON.stringify(saved && saved.pairings ? saved : { pairings: [] }) };
         return fetch('/__tweaks/pair/keys', options).then(function (r) { return r.json(); }).then(function (keys) {
             if (keys.pairings && keys.pairings.length) { try { localStorage.setItem(PAIRING_KEY, JSON.stringify(keys)); } catch (_e) {} }
         }, function () {});
@@ -251,8 +273,12 @@
         // Every module reads its section of the live settings when it acts, so writing there applies the choice at once
         var parts = key.split('.');
         var tweaks = window.STREMIO_TWEAKS = window.STREMIO_TWEAKS || {};
-        tweaks[parts[0]] = tweaks[parts[0]] || {};
-        tweaks[parts[0]][parts[1]] = value;
+        var node = tweaks;
+        for (var i = 0; i < parts.length - 1; i++) {
+            node[parts[i]] = node[parts[i]] || {};
+            node = node[parts[i]];
+        }
+        node[parts[parts.length - 1]] = value;
         // The service keeps its own copy of the switches it uses
         if (window.__twkSendServiceOverrides) window.__twkSendServiceOverrides();
         // Modules with something already on screen redraw it for the new value
@@ -261,7 +287,7 @@
 
     function show() {
         // Open the panel on top of any screen
-        return window.__twkI18n.refresh().then(function () {
+        function reveal() {
             if (!view) createPanel();
             open = true;
             pairRequest();
@@ -269,7 +295,8 @@
             view.show();
             // The panel has its size only once it is on screen
             requestAnimationFrame(markMore);
-        });
+        }
+        return window.__twkI18n.refresh().then(reveal, reveal);
     }
 
     function hide() {
@@ -280,27 +307,25 @@
         view.hide();
     }
 
-    function onKey(e) {
-        // The colour key opens the panel; while open it owns the arrows, OK and Back
-        var code = e.keyCode;
-        if (!open) {
-            if (code !== config.hotkey) return;
-            e.preventDefault();
-            e.stopPropagation();
-            // A short press opens the panel when the key comes up; a hold moves the on-screen log instead
-            if (e.type === 'keyup') {
-                if (holdTimer) show();
-                clearTimeout(holdTimer);
-                holdTimer = null;
-            } else if (!e.repeat && !holdTimer) {
-                holdTimer = setTimeout(function () {
-                    holdTimer = null;
-                    if (((window.STREMIO_TWEAKS || {}).debug || {}).overlay) moveLog();
-                    else show();
-                }, config.holdMs || 600);
-            }
+    function fireHoldOrShow() {
+        holdTimer = null;
+        if (((window.STREMIO_TWEAKS || {}).debug || {}).overlay) moveLog();
+        else show();
+    }
+
+    function onHotkeyWhileClosed(e) {
+        // A short press opens the panel when the key comes up; a hold moves the on-screen log instead
+        if (e.type === 'keyup') {
+            if (holdTimer) show();
+            clearTimeout(holdTimer);
+            holdTimer = null;
             return;
         }
+        if (e.repeat || holdTimer) return;
+        holdTimer = setTimeout(fireHoldOrShow, config.holdMs || 600);
+    }
+
+    function onOpenSettingsKey(e, code) {
         if (e.type === 'keyup') return;
         if (window.__twkPanels.current() !== 'settings') return;
         if ([KEYS.up, KEYS.down, KEYS.left, KEYS.right, KEYS.enter, KEYS.back, KEYS.escape, config.hotkey].indexOf(code) === -1) return;
@@ -308,10 +333,26 @@
         e.stopPropagation();
         if (code === KEYS.up || code === KEYS.down) focus = sameColumn(code === KEYS.down ? 1 : -1);
         else if (code === KEYS.left || code === KEYS.right) focus = otherColumn(code === KEYS.right ? 1 : 0);
-        else if (code === KEYS.enter) return toggleFocused();
+        else if (code === KEYS.enter) {
+            if (!e.repeat) toggleFocused();
+            return;
+        }
         else return hide();
         paint();
         rows[focus].row.scrollIntoView({ block: 'nearest' });
+    }
+
+    function onKey(e) {
+        // The colour key opens the panel; while open it owns the arrows, OK and Back
+        var code = e.keyCode;
+        if (!open) {
+            if (code !== config.hotkey) return;
+            e.preventDefault();
+            e.stopPropagation();
+            onHotkeyWhileClosed(e);
+            return;
+        }
+        onOpenSettingsKey(e, code);
     }
 
     // The service starts empty and may restart while the app stays open, so the copy is offered again every half minute

@@ -9,28 +9,20 @@
     var prewarmed = {};
     var lastRanking = null;
     var live = { forId: null, candidates: [], classes: {}, version: 0, generation: 0, timer: null, started: 0 };
-    var NOTICE = /reinstall|re-install|configure (this|the) addon|install the addon|not configured|expired|invalid (api )?key|update (this|the) addon/i;
-    var rules = compileRules(config.ranking);
+    var rankHelpers = window.__stremioTweaksRank;
+    var streamText = rankHelpers.streamText;
+    var parseSeeds = rankHelpers.parseSeeds;
+    var runtimeSeconds = rankHelpers.runtimeSeconds;
+    var sizeBytes = rankHelpers.sizeBytes;
+    var isNotice = rankHelpers.isNotice;
+    var rules = rankHelpers.compileRules(config.ranking);
 
-    function compileRules(rank) {
-        // Build every ranking regex once so scoring stays cheap on the TV CPU
-        if (!rank) return null;
-        var penalties = [
-            ['enhance.warn.unsupportedAudio', rank.unsupportedAudio],
-            ['enhance.warn.remux', rank.remux],
-            ['enhance.warn.threeD', rank.threeD],
-            ['enhance.warn.cinemaCopy', rank.cinemaCopy],
-            ['enhance.warn.audioDescription', rank.audioDescription]
-        ].map(function (entry) {
-            return { regex: new RegExp(entry[1].pattern), penalty: entry[1].penalty, labelKey: entry[0] };
-        });
-        return {
-            goodAudio: new RegExp(rank.goodAudio.pattern),
-            surround: new RegExp(rank.surround.pattern),
-            penalties: penalties,
-            dolbyVision: new RegExp(rank.dolbyVisionOnly.pattern),
-            hdr: new RegExp(rank.dolbyVisionOnly.hdrPattern)
-        };
+    function pruneOldest(map, max) {
+        var keys = Object.keys(map);
+        var extra = keys.length - max;
+        var i;
+        if (extra <= 0) return;
+        for (i = 0; i < extra; i++) delete map[keys[i]];
     }
 
     function syncServer(core) {
@@ -54,9 +46,10 @@
         var key = stream && stream.infoHash + '@' + Math.round((fraction || 0) * 100);
         if (settings.enabled === false || !stream || !stream.infoHash || prewarmed[key]) return;
         prewarmed[key] = true;
+        pruneOldest(prewarmed, 40);
         var query = 'hash=' + stream.infoHash.toLowerCase() + '&idx=' + (stream.fileIdx || 0) + '&at=' + (fraction || 0) + (onLan ? '&lan=1' : '');
         // The service answers at once and does the slow reads itself, so the page keeps its few connections for the player
-        fetch('/__tweaks/warm?' + query).then(function (resp) {
+        fetch('/__tweaks/warm?' + query, { method: 'POST' }).then(function (resp) {
             console.info('[tweaks] prewarm started', stream.infoHash, 'at', Math.round((fraction || 0) * 100) + '%', resp.status);
         }).catch(function (err) { console.warn('[tweaks] prewarm failed', err); });
     }
@@ -100,7 +93,7 @@
         // Once the test is over only the recommended source stays started; proven dead ones were dropped already
         var keep = liveKey((window.__stremioRankedStreams || [])[0]);
         live.candidates.forEach(function (s) {
-            if (liveKey(s) !== keep && live.classes[liveKey(s)] !== 'dead') fetch('/__tweaks/forget?hash=' + s.infoHash.toLowerCase()).catch(function () {});
+            if (liveKey(s) !== keep && live.classes[liveKey(s)] !== 'dead') fetch('/__tweaks/forget?hash=' + s.infoHash.toLowerCase(), { method: 'POST' }).catch(function () {});
         });
     }
 
@@ -115,7 +108,8 @@
         // One readable line of what a source delivered: verdict, sustained speed against its bitrate, peers
         var entry = result.entry || {};
         var how = result.delivered ? ' while reading its test bytes' : ' sustained';
-        var speed = result.speed !== undefined ? ', ' + (result.speed / 1048576).toFixed(2) + ' MB/s' + how + ' (' + result.ratio.toFixed(1) + 'x its bitrate)' : '';
+        var ratio = result.ratio !== null && isFinite(result.ratio) ? ' (' + result.ratio.toFixed(1) + 'x its bitrate)' : '';
+        var speed = result.speed !== undefined ? ', ' + (result.speed / 1048576).toFixed(2) + ' MB/s' + how + ratio : '';
         return result.verdict + speed + ', ' + (entry.peers || 0) + ' peers connected, ' + (entry.found || 0) + ' found';
     }
 
@@ -138,8 +132,10 @@
                 if (cls === live.classes[key]) return;
                 live.classes[key] = cls;
                 live.version++;
-                if (cls === 'dead') fetch('/__tweaks/forget?hash=' + s.infoHash.toLowerCase()).catch(function () {});
+                if (cls === 'dead') fetch('/__tweaks/forget?hash=' + s.infoHash.toLowerCase(), { method: 'POST' }).catch(function () {});
                 console.info('[tweaks] source', (summary(s, true) || key) + ':', verdictText(result));
+            }).catch(function (err) {
+                console.warn('[tweaks] source sample failed', err && err.message || err);
             });
         });
     }
@@ -156,35 +152,6 @@
         return t('enhance.live.tested', { speed: window.__twkI18n.number(result.speed / 1048576, 1) + ' MB/s', peers: peers });
     }
 
-    function streamText(stream) {
-        // Concatenate every human readable field the addon provides
-        var hints = stream.behaviorHints || {};
-        return [stream.name, stream.title, stream.description, hints.filename].filter(Boolean).join(' ').toLowerCase();
-    }
-
-    function parseSeeds(text) {
-        // Torrentio and similar addons report seeders as "👤 N"
-        var match = /👤\s*(\d+)/.exec(text);
-        return match ? parseInt(match[1], 10) : null;
-    }
-
-    function runtimeSeconds(runtime) {
-        // Parse "68 min", "1h 30min" or "2h" into seconds
-        var text = String(runtime || '');
-        var h = /(\d+)\s*h/i.exec(text);
-        var m = /(\d+)\s*m/i.exec(text);
-        var total = (h ? parseInt(h[1], 10) * 3600 : 0) + (m ? parseInt(m[1], 10) * 60 : 0);
-        return total || null;
-    }
-
-    function sizeBytes(text) {
-        // Torrentio-like descriptions carry the file size as "💾 4.01 GB"
-        var match = /💾\s*([\d.]+)\s*(tb|gb|mb)/i.exec(text);
-        if (!match) return null;
-        var unit = { tb: 1e12, gb: 1e9, mb: 1e6 }[match[2].toLowerCase()];
-        return parseFloat(match[1]) * unit;
-    }
-
     function refreshLan() {
         // Remember whether a LAN server can take over, so ranking knows if the TV is on its own
         fetch('/__tweaks/status').then(function (r) { return r.json(); }).then(function (s) {
@@ -192,12 +159,44 @@
         }).catch(function () {});
     }
 
-    function isNotice(stream) {
-        // Addons publish messages as fake streams (reinstall, configure, expired key); a real direct link points at a file, not at a home page
-        if (stream.infoHash) return false;
-        var text = String(stream.name || '') + ' ' + String(stream.title || '') + ' ' + String(stream.description || '');
-        var url = typeof stream.url === 'string' ? stream.url : '';
-        return !/^https?:\/\/[^/]+\/[^?#]/.test(url) || NOTICE.test(text);
+    function rememberBitrate(stream, bitrate) {
+        if (!bitrate || !stream.infoHash) return;
+        window.__stremioStreamBitrate[stream.infoHash] = bitrate;
+        pruneOldest(window.__stremioStreamBitrate, 40);
+    }
+
+    function applyTextPenalties(text, rank, score, warnings) {
+        rules.penalties.forEach(function (rule) {
+            if (rule.regex.test(text)) {
+                score -= rule.penalty;
+                warnings.push(t(rule.labelKey));
+            }
+        });
+        if (rules.dolbyVision.test(text) && !rules.hdr.test(text)) {
+            score -= rank.dolbyVisionOnly.penalty;
+            warnings.push(t('enhance.warn.dolbyVision'));
+        }
+        return score;
+    }
+
+    function applyLiveClass(stream, score, warnings) {
+        var tested = live.classes[liveKey(stream)];
+        var testScores = (config.liveTest || {}).scores || {};
+        if (tested && testScores[tested]) score += testScores[tested];
+        if (tested === 'dead' || tested === 'tooSlow') warnings.push(tested === 'dead' ? t('enhance.live.none') : t('enhance.live.slow'));
+        return score;
+    }
+
+    function applyDeliveryScore(ctx, rank, resolution, bitrate, score, warnings) {
+        if (ctx.targetRes && resolution > ctx.targetRes) score -= 150;
+        if (ctx.targetRes && resolution === ctx.targetRes) score += 15;
+        var over = ctx.lan ? rank.overLanSpeed : rank.overTvSpeed;
+        var limit = ctx.lan ? ctx.lanRate : ctx.tvRate;
+        if (over && bitrate && limit && bitrate > limit * over.margin) {
+            score -= over.penalty;
+            warnings.push(t(ctx.lan ? 'enhance.warn.overComputer' : 'enhance.warn.overTv'));
+        }
+        return score;
     }
 
     function scoreStream(stream, context) {
@@ -218,35 +217,12 @@
         if (direct) score += rank.directLinkBonus;
         if (rules.goodAudio.test(text)) score += rank.goodAudio.bonus;
         if (rules.surround.test(text)) score += rank.surround.bonus;
-        rules.penalties.forEach(function (rule) {
-            if (rule.regex.test(text)) {
-                score -= rule.penalty;
-                warnings.push(t(rule.labelKey));
-            }
-        });
-        if (rules.dolbyVision.test(text) && !rules.hdr.test(text)) {
-            score -= rank.dolbyVisionOnly.penalty;
-            warnings.push(t('enhance.warn.dolbyVision'));
-        }
-        // What the background test measured moves a source up or down within its quality
-        var tested = live.classes[liveKey(stream)];
-        var testScores = (config.liveTest || {}).scores || {};
-        if (tested && testScores[tested]) score += testScores[tested];
-        if (tested === 'dead' || tested === 'tooSlow') warnings.push(tested === 'dead' ? t('enhance.live.none') : t('enhance.live.slow'));
-        // Bitrate from file size and runtime, kept for the doctor to start heavy sources on the LAN server
+        score = applyTextPenalties(text, rank, score, warnings);
+        score = applyLiveClass(stream, score, warnings);
         var size = sizeBytes(text);
         var bitrate = size && ctx.runtimeS ? size / ctx.runtimeS : null;
-        if (bitrate && stream.infoHash) window.__stremioStreamBitrate[stream.infoHash] = bitrate;
-        // Preferred quality: a cap above which sources lose, and a bonus for the exact target
-        if (ctx.targetRes && resolution > ctx.targetRes) score -= 150;
-        if (ctx.targetRes && resolution === ctx.targetRes) score += 15;
-        // Heavier than what the server that would play it delivers: the computer when available, else the TV
-        var over = ctx.lan ? rank.overLanSpeed : rank.overTvSpeed;
-        var limit = ctx.lan ? ctx.lanRate : ctx.tvRate;
-        if (over && bitrate && limit && bitrate > limit * over.margin) {
-            score -= over.penalty;
-            warnings.push(t(ctx.lan ? 'enhance.warn.overComputer' : 'enhance.warn.overTv'));
-        }
+        rememberBitrate(stream, bitrate);
+        score = applyDeliveryScore(ctx, rank, resolution, bitrate, score, warnings);
         return { score: score, warnings: warnings };
     }
 
@@ -257,47 +233,45 @@
             (config.servers || {}).useLan !== false && window.__stremioLanAvailable === true && doctor.heavyForTv(stream.infoHash.toLowerCase()));
     }
 
-    function rankMetaDetails(state) {
-        // Sort streams inside each addon group, then groups by their best stream
-        var rank = config.ranking;
-        if (!rules || !rank.enabled || !state || !Array.isArray(state.streams)) return state;
-        // What the TV can sustain on its own decides how heavy sources are scored
+    function rankingContext(state) {
         var meta = state.metaItem && state.metaItem.content && state.metaItem.content.content;
         var simple = config.simple || {};
-        var context = {
+        return {
             targetRes: simple.quality && simple.quality !== 'best' ? parseInt(simple.quality, 10) : null,
             runtimeS: runtimeSeconds(meta && meta.runtime),
             tvRate: shared.learnedRate('twk.tvRate'),
             lanRate: shared.learnedRate('twk.lanRate'),
             lan: (config.servers || {}).useLan !== false && window.__stremioLanAvailable === true
         };
-        // The title page polls the core many times a second; the same sources in the same context reuse the last ranking
+    }
+
+    function rankingSignature(state, context) {
         var selected = state.selected || {};
-        var signature = JSON.stringify(context) + '|' + live.version + '|' + (selected.streamPath ? selected.streamPath.id : '') + '|' + state.streams.map(function (group) {
+        return JSON.stringify(context) + '|' + live.version + '|' + (selected.streamPath ? selected.streamPath.id : '') + '|' + state.streams.map(function (group) {
             var content = group.content || {};
             var list = content.type === 'Ready' && Array.isArray(content.content) ? content.content.map(function (s) { return s.infoHash || s.url || ''; }).join(',') : '';
             return (group.addon && group.addon.transportUrl || '') + ':' + content.type + ':' + list;
         }).join('|');
-        if (lastRanking && lastRanking.signature === signature) return finishRanking(state, lastRanking);
-        var groups = state.streams.map(function (group) {
-            var ready = group.content && group.content.type === 'Ready' && Array.isArray(group.content.content);
-            if (!ready) return { group: group, best: -Infinity };
-            var scored = group.content.content.map(function (stream) {
-                return { stream: stream, result: scoreStream(stream, context) };
-            }).sort(function (a, b) { return b.result.score - a.result.score; });
-            var streams = scored.map(function (item) {
-                if (!item.result.warnings.length) return item.stream;
-                var note = t('enhance.warningPrefix') + item.result.warnings.join(', ');
-                return Object.assign({}, item.stream, { description: note + '\n' + (item.stream.description || '') });
-            });
-            var content = Object.assign({}, group.content, { content: streams });
-            return { group: Object.assign({}, group, { content: content }), best: scored.length ? scored[0].result.score : -Infinity };
-        }).sort(function (a, b) { return b.best - a.best; });
-        // Remember the playable streams in ranked order, and their video, for the source picker and the doctor
-        var rankedFor = selected.streamPath ? selected.streamPath.id : null;
-        // Several addon instances list the same torrent; keep its best-ranked copy so a switch always changes the source
+    }
+
+    function scoreGroup(group, context) {
+        var ready = group.content && group.content.type === 'Ready' && Array.isArray(group.content.content);
+        if (!ready) return { group: group, best: -Infinity };
+        var scored = group.content.content.map(function (stream) {
+            return { stream: stream, result: scoreStream(stream, context) };
+        }).sort(function (a, b) { return b.result.score - a.result.score; });
+        var streams = scored.map(function (item) {
+            if (!item.result.warnings.length) return item.stream;
+            var note = t('enhance.warningPrefix') + item.result.warnings.join(', ');
+            return Object.assign({}, item.stream, { description: note + '\n' + (item.stream.description || '') });
+        });
+        var content = Object.assign({}, group.content, { content: streams });
+        return { group: Object.assign({}, group, { content: content }), best: scored.length ? scored[0].result.score : -Infinity };
+    }
+
+    function uniqueRanked(groups) {
         var seen = {};
-        var rankedStreams = groups.reduce(function (list, item) {
+        return groups.reduce(function (list, item) {
             var content = item.group.content && item.group.content.content;
             return Array.isArray(content) ? list.concat(content.filter(function (s) {
                 var key = s.infoHash ? s.infoHash.toLowerCase() + '/' + (s.fileIdx || 0) : s.url;
@@ -306,12 +280,32 @@
                 return true;
             })) : list;
         }, []);
+    }
+
+    function markRecommended(groups) {
         var top = groups[0];
         if (top && top.best > 0) {
             var first = top.group.content.content[0];
             top.group.content.content[0] = Object.assign({}, first, { description: t('enhance.recommended') + '\n' + (first.description || '') });
         }
-        lastRanking = { signature: signature, groups: groups.map(function (item) { return item.group; }), rankedFor: rankedFor, rankedStreams: rankedStreams };
+    }
+
+    function rankMetaDetails(state) {
+        // Sort streams inside each addon group, then groups by their best stream
+        var rank = config.ranking;
+        if (!rules || !rank.enabled || !state || !Array.isArray(state.streams)) return state;
+        var context = rankingContext(state);
+        var signature = rankingSignature(state, context);
+        if (lastRanking && lastRanking.signature === signature) return finishRanking(state, lastRanking);
+        var groups = state.streams.map(function (group) { return scoreGroup(group, context); }).sort(function (a, b) { return b.best - a.best; });
+        markRecommended(groups);
+        var selected = state.selected || {};
+        lastRanking = {
+            signature: signature,
+            groups: groups.map(function (item) { return item.group; }),
+            rankedFor: selected.streamPath ? selected.streamPath.id : null,
+            rankedStreams: uniqueRanked(groups)
+        };
         return finishRanking(state, lastRanking);
     }
 

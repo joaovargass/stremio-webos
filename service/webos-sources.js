@@ -42,7 +42,7 @@
         };
     }
 
-    function ensureStreams() {
+    function ensureStreams(stillWanted) {
         // Ask the core for the title's streams when the ranked list is missing or belongs to another video
         var ids = routeIds();
         if (!window.core || !ids) return Promise.resolve(window.__stremioRankedStreams || []);
@@ -55,19 +55,19 @@
             guessStream: false
         };
         return Promise.resolve(window.core.dispatch({ action: 'Load', args: { model: 'MetaDetails', args: args } }, 'meta_details')).then(function () {
-            return waitForStreams(ids.videoId, Date.now());
+            return waitForStreams(ids.videoId, Date.now(), stillWanted);
         });
     }
 
-    function waitForStreams(videoId, started) {
-        // Poll the ranked state until the addons answered or the wait runs out
+    function waitForStreams(videoId, started, stillWanted) {
+        // Poll the ranked state until the addons answered, the wait runs out, or the caller no longer wants the list
         return window.core.getState('meta_details').then(function () {
             var ready = (window.__stremioRankedStreams || []).length && window.__stremioRankedFor === videoId;
-            if (ready || Date.now() - started > (config.loadWaitMs || 8000)) {
+            if (ready || Date.now() - started > (config.loadWaitMs || 8000) || (stillWanted && !stillWanted())) {
                 if (!ready) window.__stremioRankedStreams = window.__stremioRankedStreams || [];
                 return window.__stremioRankedStreams;
             }
-            return new Promise(function (resolve) { setTimeout(resolve, 500); }).then(function () { return waitForStreams(videoId, started); });
+            return new Promise(function (resolve) { setTimeout(resolve, 500); }).then(function () { return waitForStreams(videoId, started, stillWanted); });
         });
     }
 
@@ -151,13 +151,17 @@
             list.textContent = '';
             list.appendChild(element('div', 'twk-empty', t('sources.loading')));
             view.show();
-            return Promise.all([ensureStreams(), window.__stremioDoctor && onPlayer() ? window.__stremioDoctor.currentStream() : null]).then(function (results) {
+            return Promise.all([ensureStreams(function () { return open; }), window.__stremioDoctor && onPlayer() ? window.__stremioDoctor.currentStream() : null]).then(function (results) {
                 if (!open) return;
                 playing = results[1];
                 fill(null);
                 // The background test keeps measuring: its numbers update in place while the order and the focus stay put
                 liveTimer = setInterval(refreshDetails, 2000);
             });
+        }).catch(function (err) {
+            console.warn('[sources] picker failed to open', err && err.message || err);
+            notice(t('sources.none'));
+            hide();
         });
     }
 
@@ -262,6 +266,14 @@
     var restart = (window.STREMIO_TWEAKS || {}).restart || {};
     var resumeShown = {};
 
+    function pruneOldest(map, max) {
+        var keys = Object.keys(map);
+        var extra = keys.length - max;
+        var i;
+        if (extra <= 0) return;
+        for (i = 0; i < extra; i++) delete map[keys[i]];
+    }
+
     function notice(text) {
         // Notices of the picker, restart and title hints stay long enough to read the key they mention
         shared.notify(text, NOTICE_MS);
@@ -297,88 +309,9 @@
         var key = video.getAttribute('src');
         if (resumeShown[key]) return;
         resumeShown[key] = true;
+        pruneOldest(resumeShown, 40);
         if (video.currentTime > 30) notice(t('restart.resumeHint', { position: shared.duration(video.currentTime) }));
     }
-
-    var simple = (window.STREMIO_TWEAKS || {}).simple || {};
-    var press = { down: false, at: 0, held: 0 };
-    var HOLD_MS = simple.holdMs || 500;
-
-    function cardPress(onShort) {
-        // A short OK opens the title at once; an OK held for HOLD_MS keeps the card menu open
-        if (simple.directOpen === false) return;
-        if (!press.down) {
-            if (press.held < HOLD_MS) openTitle(onShort);
-            return;
-        }
-        var watch = setInterval(function () {
-            if (press.down && Date.now() - press.at < HOLD_MS) return;
-            clearInterval(watch);
-            if (!press.down) openTitle(onShort);
-        }, 30);
-    }
-
-    function openTitle(navigateTo) {
-        // Navigate to the title and say once how to reach the card options
-        navigateTo();
-        try {
-            if (localStorage.getItem('twk.hint.cards')) return;
-            localStorage.setItem('twk.hint.cards', '1');
-        } catch (_e) {
-            return;
-        }
-        setTimeout(function () { notice(t('restart.cardHint')); }, 1200);
-    }
-
-    function trackOk(e) {
-        // Measure how long OK stays down, so a card can tell a press from a hold
-        if (e.keyCode !== KEYS.enter) return;
-        // A keyup lost to a reload must not block OK: a press older than 10 s counts as released
-        if (e.type === 'keydown' && press.down && Date.now() - press.at < 10000) {
-            // A held OK repeats keydown; only the first press counts, or the repeats would activate the menu it opened
-            e.preventDefault();
-            e.stopImmediatePropagation();
-        } else if (e.type === 'keydown') {
-            press.down = true;
-            press.at = Date.now();
-        } else if (e.type === 'keyup') {
-            press.down = false;
-            press.held = Date.now() - press.at;
-        }
-    }
-
-    function autoPlayEpisode() {
-        // An episode or a movie played from its title page plays its best source at once; Back then returns to the title page
-        if (!simple.enabled || simple.autoPlayEpisodes === false || !window.__stremioHistory) return;
-        var entries = window.__stremioHistory.entries();
-        var current = entries[entries.length - 1] || '';
-        var previous = entries[entries.length - 2] || '';
-        var match = /^#\/detail\/(movie|series)\/([^/?]+)\/([^/?]+)/.exec(current);
-        if (!match || previous.split('?')[0] !== '#/detail/' + match[1] + '/' + match[2]) return;
-        // All sources asks for the list itself, once
-        if (window.__twkNoAutoPlay) {
-            window.__twkNoAutoPlay = false;
-            return;
-        }
-        var videoId = decodeURIComponent(match[3]);
-        var started = Date.now();
-        var wait = setInterval(function () {
-            // The ranked list of this episode arrives once the addons answered
-            if (location.hash !== current && location.hash.split('?')[0] !== current.split('?')[0]) return clearInterval(wait);
-            var best = window.__stremioRankedFor === videoId ? (window.__stremioRankedStreams || [])[0] : null;
-            if (!best && Date.now() - started < (simple.autoPlayWaitMs || 15000)) return;
-            clearInterval(wait);
-            if (!best) return;
-            var short = window.__stremioTweaks && window.__stremioTweaks.summary ? window.__stremioTweaks.summary(best) : '';
-            notice(t('simple.playingBest', { summary: short || t('doctor.nextSource') }));
-            if (window.__stremioDoctor) window.__stremioDoctor.navigate(best.deepLinks.player.replace(/^#/, ''), true);
-        }, 300);
-    }
-
-    window.__twkCardPress = cardPress;
-    window.addEventListener('keydown', trackOk, true);
-    window.addEventListener('keyup', trackOk, true);
-    window.addEventListener('historyChange', autoPlayEpisode);
 
     // The settings switch these features on and off while the app runs, so every listener checks them when it fires
     window.addEventListener('keydown', function (e) {

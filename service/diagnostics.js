@@ -1,0 +1,58 @@
+var dgram = require('dgram');
+var fs = require('fs');
+var net = require('net');
+var url = require('url');
+var state = require('./state');
+var routing = require('./routing');
+var subsyncRoutes = require('./subsync-routes');
+
+function serveDeviceInfo(res) {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ availableHardwareAccelerations: false }));
+}
+
+function processHealth() {
+    var fds = { total: 0 };
+    try {
+        fs.readdirSync('/proc/self/fd').forEach(function(fd) {
+            var target = '';
+            try { target = fs.readlinkSync('/proc/self/fd/' + fd); } catch (_) {}
+            var kind = (/^(socket|pipe|anon_inode)/.exec(target) || ['file'])[0];
+            fds[kind] = (fds[kind] || 0) + 1;
+            fds.total++;
+        });
+    } catch (err) {
+        fds = { error: err.code };
+    }
+    var handles = {};
+    (process._getActiveHandles ? process._getActiveHandles() : []).forEach(function(h) {
+        var type = h instanceof dgram.Socket ? 'udp' : h instanceof net.Socket ? 'tcp' : h && h.constructor ? h.constructor.name : 'unknown';
+        handles[type] = (handles[type] || 0) + 1;
+    });
+    return { uptimeS: Math.round(process.uptime()), rssMb: Math.round(process.memoryUsage().rss / 1048576), fds: fds, handles: handles };
+}
+
+function serveStatus(reqUrl, res) {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    var transcoder = routing.pickTranscoder(state.upstream);
+    var subsync = subsyncRoutes.subsyncServer(state.upstream);
+    var status = {
+        upstream: url.format(state.upstream),
+        candidates: state.serverStatus,
+        transcoder: transcoder ? url.format(transcoder) : null,
+        subsync: subsync ? url.format(subsync) : null,
+        fallback: routing.remoteFallback(),
+        routes: state.routes,
+        activeStreams: state.activeStreams,
+        readAhead: state.readAhead.status(),
+        answerCache: { enabled: state.answerSettings.enabled !== false, meta: state.metaAnswers.status(), hlsStart: state.hlsStartAnswers.status() },
+        mirrors: Object.keys(state.mirrors).reduce(function(all, p) {
+            all[p] = state.mirrors[p].map(function(m) { return m.path + '@' + m.server.host; });
+            return all;
+        }, {})
+    };
+    if (url.parse(reqUrl, true).query.health) status.health = processHealth();
+    res.end(JSON.stringify(status));
+}
+
+module.exports = { serveDeviceInfo: serveDeviceInfo, serveStatus: serveStatus };
