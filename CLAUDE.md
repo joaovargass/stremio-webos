@@ -105,9 +105,9 @@ mac/                  # Optional dedicated streaming server for a Mac on the sam
 
 services/             # LaunchAgent plist templates, render-plist.sh and services.sh (Mac agent ports and 04:00 Dev Mode keepalive)
 
-tools/                # Build helpers: apply-brand.py, apply-palette.py, build-ffmpeg.sh, build-icons.mjs, build-mlkem.sh, patch-webos-server.py
+tools/                # Build helpers: apply-brand.py, apply-palette.py, build-ffmpeg.sh, build-icons.mjs, build-mlkem.sh, patch-webos-server.py, target-profiles/check_profiles.mjs (static browser compatibility profiles)
 
-Makefile              # build, package, deploy, launch, restart, clean, ffmpeg, lint-css (stylelint on service/*.css)
+Makefile              # build, package, deploy, launch, restart, clean, ffmpeg, lint-css (stylelint on service/*.css), check-profiles (samsung-m63 + lg-chrome68)
 ```
 
 When `servers.secure` is on (default), TV-to-computer streaming on ports 11480–11482 uses the quantum-safe link (`securechannel.js`, `securelink.js`, `mac/gateway.js`, `mac/pair.sh`).

@@ -16,7 +16,7 @@ endif
 PATCH_DEPS := $(wildcard patches/*.patch)
 SERVER_STAMP = service/.server-$(SERVER_VERSION).stamp
 
-.PHONY: build package deploy launch restart clean ffmpeg lint-css
+.PHONY: build package deploy launch restart clean ffmpeg lint-css check-profiles
 
 $(SERVER_STAMP): Makefile tools/patch-webos-server.py
 	@echo "==> Downloading Stremio server v$(SERVER_VERSION)..."
@@ -50,6 +50,10 @@ ffmpeg: service/bin/ffmpeg service/bin/ffprobe
 lint-css:
 	@command -v stylelint >/dev/null 2>&1 || { echo "ERROR: install stylelint and stylelint-declaration-strict-value, then re-run make lint-css" >&2; exit 127; }
 	@stylelint "service/*.css" --config stylelint.config.mjs
+
+check-profiles:
+	@node tools/target-profiles/check_profiles.mjs --profile samsung-m63
+	@node tools/target-profiles/check_profiles.mjs --profile lg-chrome68
 
 service/www/.build-$(VIDAA_REF).stamp: $(SERVER_STAMP) $(PATCH_DEPS) service/index.html tools/apply-palette.py tools/apply-brand.py Makefile $(addprefix service/,$(TWEAKS))
 	@echo "==> Downloading Vidaa frontend..."
