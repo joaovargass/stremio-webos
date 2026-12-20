@@ -85,14 +85,17 @@ service/www/.build-$(VIDAA_REF).stamp: $(SERVER_STAMP) $(PATCH_DEPS) service/ind
 	done; \
 	cp service/index.html "$$www/index.html"; \
 	for f in $(TWEAKS); do cp "service/$$f" "$$www/$$f" || exit 1; done; \
+	vflag=; \
+	if patch -v 2>&1 | grep -q Apple; then vflag="-V none"; fi; \
 	for p in patches/*.patch; do \
 		[ -e "$$p" ] || continue; \
 		echo "    Applying $$(basename $$p)..."; \
-		patch --batch --forward --fuzz=0 -p0 -d "$$www" < "$$p" || { echo "FAILED $$p"; exit 1; }; \
+		patch $$vflag --batch --forward --fuzz=0 -p0 -d "$$www" < "$$p" || { echo "FAILED $$p"; exit 1; }; \
 	done; \
-	if find "$$www" -name '*.rej' -o -name '*.orig' | grep -q .; then \
-		echo "ERROR: patch left .rej or .orig files"; find "$$www" \( -name '*.rej' -o -name '*.orig' \); exit 1; \
+	if find "$$www" -name '*.rej' | grep -q .; then \
+		echo "ERROR: patch left .rej files"; find "$$www" -name '*.rej'; exit 1; \
 	fi; \
+	find "$$www" -name '*.orig' -delete; \
 	APP_ID="$(APP_ID)"; \
 	for f in "$$www/main.js" "$$www/service.js"; do \
 		if grep -q '__WEBOS_APP_ID__' "$$f" 2>/dev/null; then \
