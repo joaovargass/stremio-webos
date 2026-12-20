@@ -255,6 +255,8 @@ assert.equal(scanFile("a.js", "const r = /a?.b/;\n", m63).filter((f) => f.rule =
 assert.equal(scanFile("a.js", "typeof WeakRef;\n", m63).filter((f) => f.rule === "js/weak-ref").length, 0);
 assert.ok(rulesOf(scanFile("a.js", "log(typeof WeakRef, new WeakRef(o));\n", m63)).has("js/weak-ref"));
 assert.equal(scanFile("a.js", "let a, WeakRef = 1;\n", m63).filter((f) => f.rule === "js/weak-ref").length, 0);
+assert.equal(scanFile("a.js", "const c = typeof WeakRef !== 'undefined' ? new WeakRef(o) : null;\n", m63).filter((f) => f.rule === "js/weak-ref").length, 0);
+assert.ok(rulesOf(scanFile("a.js", "const c = typeof Other !== 'undefined' ? new WeakRef(o) : null;\n", m63)).has("js/weak-ref"));
 
 assert.ok(rulesOf(scanFile("a.js", "new Intl.PluralRules(\"pt-BR\");\n", ALL_ON)).has("js/intl-plural-rules"));
 assert.equal(scanFile("a.js", "new Intl.PluralRules(\"pt-BR\");\n", m63).filter((f) => f.rule === "js/intl-plural-rules").length, 0);

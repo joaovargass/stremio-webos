@@ -32,7 +32,11 @@ function isDeclaration(text, index) {
 function isTypeofGuarded(text, index, name) {
   if (!/^[A-Za-z_$][\w$]*$/.test(name)) return false;
   const from = Math.max(0, index - 8 - name.length);
-  return /typeof\s+$/.test(text.slice(from, index));
+  if (/typeof\s+$/.test(text.slice(from, index))) return true;
+  // `typeof Name !== "undefined" ? new Name() : null`: the use sits in the branch that runs only when Name exists
+  // The stripped text blanks string contents, so the quoted "undefined" is only whitespace here
+  const ternary = new RegExp(`typeof\\s+${name}\\s*!==?\\s*(?:"[^"]*"|'[^']*')?\\s*\\?\\s*(?:new\\s+)?$`);
+  return ternary.test(statementHead(text, index));
 }
 
 export function scanApis(file, stripped, profile, findings, lines) {
