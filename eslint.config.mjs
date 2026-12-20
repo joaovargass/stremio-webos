@@ -19,7 +19,10 @@ const correctness = {
 };
 
 export default [
-  { ignores: ["node_modules/**", "service/www/**", "service/server.js", "service/bin/**", "service/mlkem.cjs"] },
+  {
+    // service/server.js is downloaded at build time; service/mlkem.cjs is generated crypto glue.
+    ignores: ["node_modules/**", "service/www/**", "service/server.js", "service/bin/**", "service/mlkem.cjs"],
+  },
   {
     // Browser scripts loaded by the TV page: Chrome 68 syntax only.
     files: ["service/webos-*.js", "service/tweak*.js", "app/**/*.js"],
@@ -27,9 +30,9 @@ export default [
     rules: correctness,
   },
   {
-    // Node modules of the service and the computer companion: CommonJS.
-    files: ["service/*.js", "mac/*.js", "**/*.cjs"],
-    ignores: ["service/webos-*.js", "service/tweak*.js"],
+    // Node service and Mac companion sources (CommonJS). Top-level ignores omit the downloaded server bundle.
+    files: ["service/**/*.js", "mac/**/*.js", "**/*.cjs"],
+    ignores: ["service/webos-*.js", "service/tweak*.js", "service/server.js", "service/mlkem.cjs"],
     languageOptions: { ecmaVersion: "latest", sourceType: "commonjs" },
     rules: correctness,
   },

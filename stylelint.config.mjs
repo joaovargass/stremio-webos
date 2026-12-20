@@ -1,10 +1,12 @@
 /**
  * CSS token profile for webOS UI styles.
- * Install stylelint and stylelint-declaration-strict-value before running.
+ * Requires stylelint and stylelint-declaration-strict-value (npm install both first).
+ * Invoke on project sources only, not vendor trees (app CSS and service/webos-ui.css).
  */
 import declarationStrictValue from 'stylelint-declaration-strict-value';
 
 export default {
+  ignoreFiles: ['node_modules/**', 'service/www/**', 'service/bin/**'],
   plugins: [declarationStrictValue],
   rules: {
     'scale-unlimited/declaration-strict-value': [

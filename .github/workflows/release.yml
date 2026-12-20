@@ -4,24 +4,32 @@ on:
   push:
     tags: ['v*']
 
-permissions:
-  contents: write
-
 jobs:
-  release:
+  build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - name: Get version
+      - name: Resolve and validate version
         id: version
-        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+        env:
+          GITHUB_REF_NAME: ${{ github.ref_name }}
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "tag must be vMAJOR.MINOR.PATCH, got: ${GITHUB_REF_NAME}" >&2
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Set version in appinfo.json
-        run: jq --arg v "${{ steps.version.outputs.version }}" '.version = $v' app/appinfo.json > tmp.json && mv tmp.json app/appinfo.json
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          jq --arg v "$VERSION" '.version = $v' app/appinfo.json > tmp.json && mv tmp.json app/appinfo.json
 
-      - name: Install ares-cli
-        run: npm i -g @webosose/ares-cli
+      - name: Install webOS CLI
+        run: npm i -g @webos-tools/cli@3.2.6
 
       - name: Build
         run: make build
@@ -31,33 +39,60 @@ jobs:
 
       - name: Generate manifest
         id: manifest
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          REPO: ${{ github.repository }}
         run: |
-          APP_ID=$(jq -r .id app/appinfo.json)
-          APP_TITLE=$(jq -r .title app/appinfo.json)
-          IPK="${APP_ID}_${{ steps.version.outputs.version }}_all.ipk"
+          APP_ID="$(jq -r .id app/appinfo.json)"
+          APP_TITLE="$(jq -r .title app/appinfo.json)"
+          IPK="${APP_ID}_${VERSION}_all.ipk"
           echo "ipk=$IPK" >> "$GITHUB_OUTPUT"
-          SHA256=$(sha256sum "$IPK" | cut -d' ' -f1)
-          SIZE=$(stat --format=%s "$IPK")
-          cat > manifest.json << EOF
-          {
-            "id": "$APP_ID",
-            "version": "${{ steps.version.outputs.version }}",
-            "type": "web",
-            "title": "$APP_TITLE",
-            "iconUri": "https://raw.githubusercontent.com/${{ github.repository }}/main/app/icon.png",
-            "sourceUrl": "https://github.com/${{ github.repository }}",
-            "rootRequired": false,
-            "ipkUrl": "$IPK",
-            "ipkHash": {
-              "sha256": "$SHA256"
-            },
-            "ipkSize": $SIZE
-          }
-          EOF
+          SHA256="$(sha256sum "$IPK" | cut -d' ' -f1)"
+          SIZE="$(stat --format=%s "$IPK")"
+          jq -n \
+            --arg id "$APP_ID" \
+            --arg version "$VERSION" \
+            --arg title "$APP_TITLE" \
+            --arg iconUri "https://raw.githubusercontent.com/${REPO}/main/app/icon.png" \
+            --arg sourceUrl "https://github.com/${REPO}" \
+            --arg ipkUrl "$IPK" \
+            --arg sha256 "$SHA256" \
+            --argjson ipkSize "$SIZE" \
+            '{
+              id: $id,
+              version: $version,
+              type: "web",
+              title: $title,
+              iconUri: $iconUri,
+              sourceUrl: $sourceUrl,
+              rootRequired: false,
+              ipkUrl: $ipkUrl,
+              ipkHash: { sha256: $sha256 },
+              ipkSize: $ipkSize
+            }' > manifest.json
+
+      - name: Upload package artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-assets
+          path: |
+            ${{ steps.manifest.outputs.ipk }}
+            manifest.json
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download package artifacts
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: release-assets
 
       - name: Create release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           files: |
-            ${{ steps.manifest.outputs.ipk }}
+            *.ipk
             manifest.json
