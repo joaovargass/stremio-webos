@@ -836,7 +836,7 @@ tmp/stremio-webos25/harness/implementation/agent-helpers-review.md	report	Review
 tmp/stremio-webos25/harness/implementation/notes-agent-helpers-review.md	note	Running notes for the agent helper review	unit	transient	
 tmp/stremio-webos25/harness/implementation/ui-fixes-evidence.md	report	Interface fixes evidence	unit	consolidate	
 tmp/stremio-webos25/harness/implementation/notes-ui-fixes.md	notes	Interface fixes working notes	unit	transient	
-tmp/stremio-webos25/harness/implementation/build-fixes-evidence.md	report	Build fixes evidence	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/build-fixes-evidence.md	evidence	Mac make-build patch-backup and palette-count evidence	build-fixes unit	consolidate	
 tmp/stremio-webos25/harness/implementation/notes-build-fixes.md	notes	Build fixes worker notes	unit	transient	
 tmp/stremio-webos25/harness/implementation/mac-rereview.md	report	Re-review of fixed computer services	unit	consolidate	
 tmp/stremio-webos25/harness/implementation/notes-mac-rereview.md	note	Working notes for the re-review of fixed computer services	unit	transient	
@@ -967,6 +967,12 @@ tmp/stremio-webos25/harness/implementation/profile-checker-fixes-notes.md	notes	
 tmp/stremio-webos25/harness/implementation/launcher-fixes-notes.md	notes	Chromium launcher review fix unit notes	unit	transient	
 tmp/stremio-webos25/harness/implementation/launcher-fixes-evidence.md	evidence	Chromium launcher review fix verification	unit	consolidate	
 tmp/stremio-webos25/harness/implementation/profile-checker-fixes-evidence.md	evidence	profile checker review-fix evidence	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/samsung-sim-run-notes.md	notes	Samsung Chromium 63 and Tizen CLI live-run notes	unit	transient	
+tmp/stremio-webos25/harness/implementation/product-pages-sim-evidence.md	evidence	product pages Chromium and WebKit simulation evidence	product-pages-sim unit	consolidate	
+tmp/stremio-webos25/harness/implementation/cursor-provider-test-notes.md	notes	Cursor provider subagent test unit notes	unit	transient	
+tmp/stremio-webos25/harness/implementation/build-fixes-notes.md	notes	Working notes for Mac make-build patch and palette fixes	build-fixes unit	transient	
+tmp/stremio-webos25/harness/implementation/launcher-backup_samsung-sim/chromium_engine_lifecycle.mjs	notes	pre-edit backup of Chromium 63 launcher lifecycle	unit	transient	
+tmp/stremio-webos25/harness/implementation/launcher-backup_samsung-sim/chromium_engine_http.mjs	notes	pre-edit backup of Chromium 63 launcher HTTP helpers	unit	transient	
 tmp/stremio-webos25/harness/**	harness data	Gate, TV batch, tests and run data (first match wins: earlier specific rows keep their own lifecycle)	orchestrator	transient	classified at the reorganization: used by the final plan or deleted
 tmp/stremio-webos25/shots/**	evidence	Screenshots of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
 tmp/stremio-webos25/videos/**	evidence	Videos of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
