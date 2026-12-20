@@ -95,13 +95,12 @@ def load_corpus() -> dict[Path, list[str]]:
 
 def keywords(prompt: str, corpus: dict[Path, list[str]], limit: int = 10) -> list[str]:
     """Pick the distinctive words of a prompt: not generic, not stop words, rare ones first."""
-    seen: dict[str, int] = {}
-    for word in re.findall(r"[A-Za-z][A-Za-z-]{5,}", prompt.lower()):
-        if word not in STOP_WORDS:
-            seen[word] = seen.get(word, 0) + 1
-    text = "\n".join(line.lower() for lines in corpus.values() for line in lines)
-    total, freq = max(1, text.count("\n")), {word: text.count(word) for word in seen}
-    kept = [word for word in seen if 2 <= freq[word] <= 0.02 * total]
+    token = re.compile(r"[A-Za-z][A-Za-z-]{5,}")
+    seen = {word: 1 for word in token.findall(prompt.lower()) if word not in STOP_WORDS}
+    blob = token.findall("\n".join(line.lower() for lines in corpus.values() for line in lines))
+    total = max(1, len(blob))
+    freq = {word: blob.count(word) for word in seen}
+    kept = [word for word in seen if 1 <= freq[word] <= max(2, int(0.02 * total))]
     return sorted(kept, key=lambda word: (freq[word], -len(word), word))[:limit]
 
 
@@ -169,7 +168,7 @@ def open_worksheet(prompt: str, session: str = "") -> tuple[str, int]:
         f"session: {re.sub(r'[\r\n]+', ' ', session).strip()}", "gate_blocks: 0",
         f"rows_sha: {_rows_sha(names)}", f"keywords: {', '.join(words)}",
         f"request: {' '.join(prompt.split())[:300]}", "",
-        "Decision per surface: `edited` (a listed file changed after opening) or `none: <reason>`.",
+        "Decision: `edited` if a listed file changed; always-reviewed rows use `none: <reason>`.",
         "", "| Surface | Related lines | Sample | Decision | Files with related lines |", "|---|---:|---|---|---|",
     ]
     path.write_text("\n".join(head + rows) + "\n", encoding="utf-8")
@@ -202,7 +201,7 @@ def problems(path: Path) -> tuple[list[str], int]:
         found.append("worksheet table does not match the opening fingerprint")
     surface_files = dict(SURFACES)
     for cells in rows:
-        if len(cells) < 5:
+        if len(cells) != 5:
             found.append(f"{cells[0] if cells else 'row'}: malformed row ({len(cells)} cells, expected 5)")
             continue
         name, decision, files = cells[0], cells[3], surface_files.get(cells[0], ())
@@ -211,7 +210,7 @@ def problems(path: Path) -> tuple[list[str], int]:
             found.append(f"{name}: no decision")
         elif decision == "edited" and opened is not None:
             if not files:
-                found.append(f"{name}: marked edited but the surface lists no files")
+                found.append(f"{name}: use none: reason; this surface lists no files to prove an edit")
             elif not any(opened < item.stat().st_mtime <= now + CLOCK_MARGIN for item in files if item.is_file()):
                 found.append(f"{name}: marked edited but no listed file changed")
         elif decision != "edited" and not none_ok:
@@ -222,7 +221,7 @@ def problems(path: Path) -> tuple[list[str], int]:
 def _write_atomic(path: Path, transform: Callable[[str], str]) -> None:
     """Replace ``path`` with ``transform(text)`` under the folder lock (temp file then os.replace)."""
     WORKSHEETS.mkdir(parents=True, exist_ok=True)
-    staging = path.with_name(path.name + ".tmp")
+    staging = path.with_name(f"{path.name}.{os.getpid()}.{time.time_ns()}.tmp")
     with (WORKSHEETS / LOCK_NAME).open("a+", encoding="utf-8") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         try:
@@ -305,7 +304,7 @@ def run_open(event: dict, started: float) -> dict:
         record("error", f"could not write intake worksheet: {exc}", started, session, "UserPromptSubmit")
         return {}
     record("allow", f"intake worksheet opened with {rows} surface rows ({Path(path).name})", started, session, "UserPromptSubmit")
-    extra = f"INTAKE WORKSHEET opened: {path}. Every related surface listed there must be decided in this turn: edit it (decision `edited`) or write `none: <reason>`; a Stop gate blocks the end of the turn while any row is TODO or claims an edit that did not happen. Partial registration is not allowed: the full plan is analysed and every related part is edited."
+    extra = f"INTAKE WORKSHEET opened: {path}. Close every row this turn: `edited` only when a listed file changed after opening; always-reviewed rows (no listed files) must use `none: <reason>`. A Stop gate blocks while any row is TODO or claims an edit that did not happen. Partial registration is not allowed: the full plan is analysed and every related part is edited."
     return {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": extra}}
 
 
@@ -327,8 +326,6 @@ def owned_worksheets(session: str) -> list[Path]:
         return []
     found: list[Path] = []
     now, token = time.time(), _session_token(session)
-    for leftover in WORKSHEETS.glob("*_intake-worksheet.md.tmp"):
-        leftover.unlink(missing_ok=True)
     for path in sorted(WORKSHEETS.glob("*_intake-worksheet.md"), reverse=True):
         try:
             mtime = path.stat().st_mtime
@@ -364,8 +361,9 @@ def run_stop(event: dict, started: float) -> dict:
             continue
         count = bump_blocks(path)
         if count is None:
-            record("skip", f"could not enforce intake worksheet {path.name} (block counter persistence failed); allowing this stop", started, session, "Stop")
-            continue
+            reason = f"Intake worksheet {path} could not persist the block counter; stop blocked (fail closed). Close the worksheet or restore write access; after {MAX_BLOCKS} persisted blocks the bypass stays."
+            record("deny", reason, started, session, "Stop")
+            return {"decision": "block", "reason": reason}
         if count > MAX_BLOCKS:
             mark_bypassed(path)
             record("skip", f"worksheet {path.name} bypassed after {MAX_BLOCKS} blocks; rows left open", started, session, "Stop")
