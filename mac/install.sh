@@ -91,8 +91,6 @@ install_file() {
     fi
 }
 
-echo "==> Downloading Stremio server v$SERVER_VERSION (desktop build)"
-curl -fsSL --proto '=https' --retry 3 --connect-timeout 15 --max-time 60 -o "$STAGE/server.js" "https://dl.strem.io/server/v$SERVER_VERSION/desktop/server.js"
 CHECKSUM_FILE="$HERE/server.js.sha256"
 if [ ! -s "$CHECKSUM_FILE" ]; then
     echo "ERROR: missing checksum file $CHECKSUM_FILE"
@@ -103,13 +101,34 @@ if [ -z "$WANT" ]; then
     echo "ERROR: empty checksum file $CHECKSUM_FILE"
     exit 1
 fi
-GOT="$(shasum -a 256 "$STAGE/server.js" | awk '{ print $1 }')"
-if [ "$GOT" != "$WANT" ]; then
-    echo "ERROR: server.js checksum mismatch"
-    exit 1
+INSTALLED_ID="$DEST/server.version"
+SERVER_CHANGED=0
+skip_server=0
+if [ -s "$DEST/server.js" ] && [ -s "$INSTALLED_ID" ]; then
+    inst_ver="$(awk 'NR==1 { print; exit }' "$INSTALLED_ID")"
+    inst_hash="$(awk 'NR==2 { print; exit }' "$INSTALLED_ID")"
+    now_hash="$(shasum -a 256 "$DEST/server.js" | awk '{ print $1 }')"
+    if [ "$inst_ver" = "$SERVER_VERSION" ] && [ -n "$inst_hash" ] && [ "$inst_hash" = "$now_hash" ]; then
+        skip_server=1
+    fi
 fi
-python3 "$HERE/patch-server.py" "$STAGE/server.js"
-SERVER_CHANGED=$(install_file "$STAGE/server.js" "$DEST/server.js")
+if [ "$skip_server" = 1 ]; then
+    echo "==> Stremio server v$SERVER_VERSION already installed, skipping download"
+else
+    echo "==> Downloading Stremio server v$SERVER_VERSION (desktop build)"
+    curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 --connect-timeout 15 --max-time 60 -o "$STAGE/server.js" "https://dl.strem.io/server/v$SERVER_VERSION/desktop/server.js"
+    GOT="$(shasum -a 256 "$STAGE/server.js" | awk '{ print $1 }')"
+    if [ "$GOT" != "$WANT" ]; then
+        echo "ERROR: server.js checksum mismatch"
+        exit 1
+    fi
+    python3 "$HERE/patch-server.py" "$STAGE/server.js"
+    SERVER_CHANGED=$(install_file "$STAGE/server.js" "$DEST/server.js")
+    {
+        printf '%s\n' "$SERVER_VERSION"
+        shasum -a 256 "$DEST/server.js" | awk '{ print $1 }'
+    } > "$INSTALLED_ID"
+fi
 SUBSYNC_CHANGED=$(install_file "$HERE/subsync.js" "$DEST/subsync.js")
 DISCOVERY_CHANGED=$(install_file "$HERE/discovery.js" "$DEST/discovery.js")
 AI_CHANGED=$(install_file "$HERE/airecs.js" "$DEST/airecs.js")

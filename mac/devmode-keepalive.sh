@@ -12,6 +12,8 @@ TOKEN_FILE="${DEVMODE_TOKEN_FILE:-$HOME/.config/webos/devmode_token}"
 API="https://developer.lge.com/secure"
 
 [ -f "$TOKEN_FILE" ] || { echo "ERROR: token file $TOKEN_FILE missing" >&2; exit 1; }
+perm="$(stat -f %Lp "$TOKEN_FILE")"
+[ "$perm" = "600" ] || { echo "ERROR: $TOKEN_FILE must be mode 600 (is $perm)" >&2; exit 1; }
 TOKEN="$(tr -d '\r\n ' < "$TOKEN_FILE")"
 case "$TOKEN" in
     ''|*[!A-Za-z0-9._-]*) echo "ERROR: token file $TOKEN_FILE is empty or not a session token" >&2; exit 1 ;;
