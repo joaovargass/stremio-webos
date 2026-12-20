@@ -137,9 +137,14 @@ def judge(payload: object) -> tuple[int, str]:
     try:
         with _reserve.locked_ledger(session_id, now.timestamp()) as ledger:
             return decide(tool_name, tool_input, session_id, requested, now, ledger)
+    except _reserve.LockTimeoutError as exc:
+        # An unreserved decide can admit a fourth paid child; deny and tell the caller to retry.
+        return 2, (
+            f"Subagent cap: denied, the reservation lock could not be taken ({exc}). "
+            "retry the same call now"
+        )
     except OSError as exc:
-        # An unreserved decide can admit a fourth paid child at the cap; deny and let the caller retry.
-        return 2, f"Subagent cap: denied, the reservation lock could not be taken ({exc})."
+        return 2, f"Subagent cap: denied, the reservation ledger could not be used ({exc})."
 
 
 def decide(

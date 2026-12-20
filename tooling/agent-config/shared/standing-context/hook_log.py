@@ -33,8 +33,21 @@ ROTATE_BYTES = 5_000_000
 MAX_SHARDS = 10
 DECISIONS = ("allow", "deny", "observe", "error", "skip")
 NAME_PATTERN = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
-SECRET_RE = re.compile(
-    r"(?i)(sk-[A-Za-z0-9_-]+|Bearer\s+\S+|api[_-]?key\s*[=:]\s*\S+|token\s*[=:]\s*\S+)"
+_TOKEN = r"[A-Za-z0-9._\-+=/]{8,}"
+SECRET_PATTERNS = (
+    re.compile(r"(?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{8,}"),
+    re.compile(rf"(?i)(?<![A-Za-z])Bearer\s+{_TOKEN}"),
+    re.compile(rf"(?i)(?:api[_-]?key|token)\s*[=:]\s*{_TOKEN}"),
+    re.compile(r"(?i)(?:password|passwd|pwd)\s*[=:]\s*\S{4,}"),
+    re.compile(r"(?i)Authorization\s*:\s*Basic\s+\S+"),
+    re.compile(r"AKIA[0-9A-Z]{16}"),
+    re.compile(r"(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}"),
+    re.compile(r"github_pat_[A-Za-z0-9_]{20,}"),
+    re.compile(r"AIza[0-9A-Za-z\-_]{20,}"),
+    re.compile(r"xox[baprs]-[A-Za-z0-9-]{10,}"),
+    re.compile(r"eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}"),
+    re.compile(r"://[^\s/@:]+:[^\s/@]+@"),
+    re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----", re.DOTALL),
 )
 
 
@@ -69,8 +82,11 @@ def _prune_shards(parent: Path) -> None:
 
 def _reason_text(reason: object) -> str:
     """Return a one-line reason with common secret shapes redacted."""
+    # Over-redaction is acceptable; ordinary words such as task-run must stay intact.
     text = " ".join(str(reason).split())[:200]
-    return SECRET_RE.sub("[redacted]", text)
+    for pattern in SECRET_PATTERNS:
+        text = pattern.sub("[redacted]", text)
+    return text
 
 
 def _write_current(current: Path, record: dict) -> None:
@@ -133,14 +149,14 @@ def log_invocation(
         record = {
             "schema_version": 1,
             "name": name,
-            "trigger": str(trigger)[:120],
+            "trigger": _reason_text(trigger)[:120],
             "time": now.isoformat(timespec="milliseconds").replace("+00:00", "Z"),
             "duration_ms": int(max(0, duration_ms)),
             "decision": decision,
             "reason": _reason_text(reason),
         }
         if session:
-            record["session"] = str(session)[:120]
+            record["session"] = _reason_text(session)[:120]
         folder = LOGS_DIR / name
         folder.mkdir(parents=True, exist_ok=True)
         _append_locked(folder, record)

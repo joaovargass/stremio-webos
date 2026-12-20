@@ -22,7 +22,6 @@ CAP = 3
 FREE_CAP = 3
 AUDIT_CAP = 6
 AUDIT_ROLES = frozenset({"review", "research"})
-AUDIT_TITLE_PREFIX = _pool.AUDIT_TITLE_PREFIX
 DELEGATE_TOOL = "mcp__t3-code__delegate_task"
 BRIEF_MIN_CHARS = 800
 BRIEF_MARKERS = ("CONTEXT BUDGET", "WORK SIZE", "NOTES FILE", "RECONTEXTUALIZE", "DELIVERABLE:")
@@ -85,7 +84,8 @@ def audit_title_mismatch(tool_input: JSONDict) -> bool:
         title = entry.get("title") or tool_input.get("title")
         role = entry.get("role") or tool_input.get("role")
         target = merged_target(entry, tool_input)
-        if has_audit_title(title) and role not in AUDIT_ROLES and target_is_paid(target):
+        # Unknown targets count as paid in count_new, so the title check uses the same rule.
+        if has_audit_title(title) and role not in AUDIT_ROLES and not target_is_free(target):
             return True
     return False
 

@@ -1,18 +1,9 @@
 #!/usr/bin/env python3
-"""Codex and Claude Code Stop hook: a delegated worker may end its turn only with a finished deliverable.
+"""Codex and Claude Code Stop hook: a delegated worker may stop only with a finished deliverable.
 
-Codex ends a turn whenever the model sends a final message, so a worker that meets a
-tool error, a hook denial or a failed dry run writes an "INCOMPLETE" report and stops
-(observed 2026-12-18, rollouts of the round 8 repair units). This gate reads the
-worker's brief from its rollout, finds the report file the brief names and refuses the
-stop until that file exists and its last line is a terminal verdict: DONE, PASS, FAIL,
-or BLOCKED followed by the named blocker that needs the orchestrator or the owner.
-Each refusal sends the model back to work with a reason; the count is capped so a unit
-that truly cannot continue still ends, and every decision is logged.
-
-Input: the Stop event on stdin (session_id, transcript_path, cwd,
-stop_hook_active, last_assistant_message). Output: ``{}`` to allow the stop, or
-``{"decision": "block", "reason": ...}`` to continue.
+The gate reads the launch brief from the rollout and refuses the stop until the named report's
+last line is DONE, PASS, FAIL, or BLOCKED with a named blocker. Continuations are capped.
+Input: Stop event on stdin. Output: ``{}`` to allow, or ``{"decision": "block", "reason": ...}``.
 """
 
 from __future__ import annotations
@@ -35,9 +26,7 @@ MAX_BLOCKS = 8
 MAX_BLOCKS_NO_REPORT = 3
 WORKER_MARK = "ROLE: delegated worker"
 VERDICT = re.compile(
-    r"^\W*(?:verdict:?\s*)?(done|pass|fail|blocked)\b(?!\?|\s+(?:but|except|although|however)\b)",
-    re.IGNORECASE,
-)
+    r"^\W*(?:verdict:?\s*)?(done|pass|fail|blocked)\b(?!\?|\s+(?:but|except|although|however)\b)", re.IGNORECASE)
 BLOCKER_KINDS = re.compile(
     r"credential|login|token|permission|access|owner|decision|limit|quota|brief|contradict|approval",
     re.IGNORECASE,
@@ -48,13 +37,11 @@ EARLY_STOP = re.compile(
     re.IGNORECASE,
 )
 CONTEXT_STOP_FLOOR = 0.5
-GIVE_UP = re.compile(
-    r"^\W*(incomplete|i did not|i have not|not completed|unfinished)", re.IGNORECASE
-)
+GIVE_UP = re.compile(r"^\W*(incomplete|i did not|i have not|not completed|unfinished)", re.IGNORECASE)
 REPORT_PATHS = (
     re.compile(r"DELIVERABLE\s*:\s*`?(/[^\n`]*?\.(?:md|txt|tsv|json))(?=[\s`(),;]|$)"),
     re.compile(r"DELIVERABLE\s*:[^\n]*?`?([^\s`]+/[^\s`]*\.(?:md|txt|tsv|json))"),
-    re.compile(r"DELIVERABLE\s*:\s*`?([^\s`]+\.(?:md|txt|tsv|json))"),
+    re.compile(r"DELIVERABLE\s*:\s*`?([^/`\s]+\.(?:md|txt|tsv|json))"),
     re.compile(r"REPORT(?: FILE)?(?:\s*\([^)]*\))?\s*:\s*`?([^\s`]+\.(?:md|txt|tsv))"),
 )
 REPORT_TAIL_BYTES = 65536
@@ -75,9 +62,8 @@ def _resolve_project() -> Path:
 PROJECT = _resolve_project()
 TASK_ROOT = Path(os.environ.get("UNIT_FINISH_GATE_TASK_ROOT") or (PROJECT / "tmp" / "stremio-webos25"))
 STATE_DIR = Path(
-    os.environ["UNIT_FINISH_GATE_STATE"]
-    if os.environ.get("UNIT_FINISH_GATE_TEST") == "1" and os.environ.get("UNIT_FINISH_GATE_STATE")
-    else str(Path(tempfile.gettempdir()) / "unit-finish-gate-state")
+    (os.environ.get("UNIT_FINISH_GATE_STATE") if os.environ.get("UNIT_FINISH_GATE_TEST") == "1" else None)
+    or (Path(tempfile.gettempdir()) / "unit-finish-gate-state")
 )
 
 
@@ -131,10 +117,8 @@ def _find_rollout(event: dict) -> Path | None:
         return None
     home = Path.home() / ".codex"
     matches = [
-        path
-        for folder in ("sessions", "archived_sessions")
-        for path in (home / folder).rglob(f"rollout-*{session}*.jsonl")
-        if _inside(path, home)
+        path for folder in ("sessions", "archived_sessions")
+        for path in (home / folder).rglob(f"rollout-*{session}*.jsonl") if _inside(path, home)
     ]
     if matches:
         return max(matches, key=lambda path: path.stat().st_mtime)
@@ -169,40 +153,60 @@ def _messages(rollout: Path) -> list[tuple[str, str]]:
                     continue
                 content = message.get("content", "")
                 if isinstance(content, list):
-                    content = "".join(
-                        part.get("text", "") for part in content if isinstance(part, dict)
-                    )
+                    content = "".join(part.get("text", "") for part in content if isinstance(part, dict))
                 found.append(("user", str(content)))
     return found
 
 
-def _contained_path(path: Path) -> Path | None:
-    """Return the resolved path when it stays inside PROJECT or TASK_ROOT."""
-    # Resolve first so a symlink inside the project cannot point at a credentials file.
-    try:
-        resolved = path.resolve()
-    except OSError:
-        return None
-    if _inside(resolved, PROJECT) or _inside(resolved, TASK_ROOT):
-        return resolved
-    return None
-
-
-def _report_path(brief: str, cwd: Path) -> Path | None:
-    """Return the deliverable path the brief names, when it stays in the project."""
+def _deliverable(brief: str, cwd: Path) -> tuple[Path | None, str]:
+    """Return (path, '') or (None, reason) when named but rejected, or (None, '') if unnamed."""
+    # A named path that fails containment is a rejection; later patterns must not pick a sibling file.
     for pattern in REPORT_PATHS:
         match = pattern.search(brief)
         if not match:
             continue
         raw = Path(match.group(1))
         candidates = [raw] if raw.is_absolute() else [TASK_ROOT / raw, cwd / raw, PROJECT / raw]
-        contained = [item for item in (_contained_path(path) for path in candidates) if item]
+        contained = []
+        for path in candidates:
+            try:
+                resolved = path.resolve()
+            except OSError:
+                continue
+            if _inside(resolved, PROJECT) or _inside(resolved, TASK_ROOT):
+                contained.append(resolved)
+        if not contained:
+            return None, "the deliverable path is outside the project"
         existing = [item for item in contained if item.is_file()]
         with_parent = [item for item in contained if item.parent.is_dir()]
-        picked = existing or with_parent or contained
-        if picked:
-            return picked[0]
-    return None
+        return (existing or with_parent or contained)[0], ""
+    return None, ""
+
+
+def _launch_briefs(messages: list[tuple[str, str]]) -> list[str]:
+    """Return T3 user messages whose first body line is the worker role marker."""
+    found = []
+    for role, text in messages:
+        if role != "user" or not text.lstrip().startswith("[T3 Code"):
+            continue
+        body = [ln.strip() for ln in text.lstrip("\ufeff").splitlines() if ln.strip()]
+        # Only a launch brief opens with the role line; a later steering mention must not replace it.
+        if len(body) > 1 and body[1].startswith(WORKER_MARK):
+            found.append(text)
+    return found
+
+
+def _select_brief(briefs: list[str], cwd: Path) -> tuple[str, Path | None, str]:
+    """Return the latest launch brief with a contained report, else the latest rejection."""
+    # A later steering brief without a contained report must not turn the finish gate off.
+    brief, rejected = briefs[-1], ""
+    for text in reversed(briefs):
+        path, error = _deliverable(text, cwd)
+        if path is not None:
+            return text, path, ""
+        if error and not rejected:
+            brief, rejected = text, error
+    return brief, None, rejected
 
 
 def _last_line(path: Path) -> str:
@@ -261,8 +265,7 @@ def _early_context_stop(final: str, last: str, rollout: Path) -> str:
     return (
         f"you stopped early (context budget or unfinished work) but your context is only {share:.0%} used "
         f"(the stop is allowed from {CONTEXT_STOP_FLOOR:.0%}); the budget in the brief is a ceiling, "
-        "not a target. Save your notes and continue with the next unfinished step now"
-    )
+        "not a target. Save your notes and continue with the next unfinished step now")
 
 
 def _count_path(session: str) -> Path:
@@ -311,11 +314,15 @@ def _write_blocks(session: str, brief: str, count: int) -> bool:
     return True
 
 
-def _pick_problem(final: str, last: str, report: Path | None, rollout: Path) -> tuple[str, int] | None:
+def _pick_problem(final: str, last: str, named: tuple[Path | None, str], rollout: Path) -> tuple[str, int] | None:
     """Return the refusal reason and its continuation cap, or None when the stop is allowed."""
+    report, rejected = named
+    # A rejected deliverable keeps the gate closed instead of treating the report as unnamed.
     early = _early_context_stop(final, last, rollout)
     if early:
         return early, MAX_BLOCKS
+    if rejected:
+        return rejected, MAX_BLOCKS
     if report is None:
         return ("your final message reports the task as not done", MAX_BLOCKS_NO_REPORT) if GIVE_UP.match(final) else None
     if _is_verdict(last):
@@ -332,22 +339,17 @@ def decide(event: dict) -> dict:
     if rollout is None:
         return {}
     messages = _messages(rollout)
-    briefs = [
-        text
-        for role, text in messages
-        if role == "user" and text.lstrip().startswith("[T3 Code") and WORKER_MARK in text
-    ]
+    briefs = _launch_briefs(messages)
     if not briefs:
         return {}
-    brief = briefs[-1]
+    brief, report, rejected = _select_brief(briefs, Path(event.get("cwd") or PROJECT))
     final = (event.get("last_assistant_message") or "").strip()
     if not final:
         assistant = [text for role, text in messages if role == "assistant"]
         final = assistant[-1].strip() if assistant else ""
-    report = _report_path(brief, Path(event.get("cwd") or PROJECT))
     count = _blocks_so_far(session, brief)
     last = _last_line(report) if report is not None and report.is_file() else ""
-    picked = _pick_problem(final, last, report, rollout)
+    picked = _pick_problem(final, last, (report, rejected), rollout)
     if picked is None:
         _write_blocks(session, brief, 0)
         _log("allow", f"stop allowed: {last[:80] or final[-80:]}", session)

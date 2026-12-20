@@ -26,7 +26,6 @@ TERMINAL_STATUSES = frozenset(
     {"completed", "failed", "interrupted", "cancelled", "killed", "stopped", "errored"}
 )
 DEFAULT_STALE_SECONDS = 7200.0
-CLOCK_SKEW_SECONDS = 60.0
 SESSION_RE = re.compile(r"^[A-Za-z0-9-]{8,64}$")
 AGENT_FILE_RE = re.compile(r"^agent-([A-Za-z0-9_-]+)\.(meta\.json|jsonl)$")
 T3_PARENT_PREFIX = "import:claudeAgent:"
@@ -141,17 +140,18 @@ def parse_time(value: object) -> dt.datetime | None:
 
 
 def is_fresh(seen_at: dt.datetime | None, now: dt.datetime, child_id: str = "") -> bool:
-    """Return True when a child was seen within the stale window, allowing small clock skew."""
+    """Return True when a child was seen within the stale window, allowing a backward clock step."""
     if seen_at is None:
         return False
     age = (now - seen_at).total_seconds()
-    # Stamps a little ahead of now are NTP skew; only far-future values are dropped.
-    if age < -CLOCK_SKEW_SECONDS:
+    limit = stale_seconds()
+    # A backward wall-clock step makes stamps look future; keep them unless beyond the stale window.
+    if age < -limit:
         log_stale(f"future timestamp for {child_id} seen_at={seen_at.isoformat()} now={now.isoformat()}")
         return False
     if age < 0:
         age = 0.0
-    return age <= stale_seconds()
+    return age <= limit
 
 
 def thread_is_terminal(payload_json: object) -> bool:

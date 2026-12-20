@@ -87,19 +87,28 @@ def payload_provider(payload_json: object, fallback: object = None) -> str:
     return provider_from_mapping(_loaded_mapping(payload_json), fallback)
 
 
+def _provider_maps(mapping: object) -> list[dict]:
+    """Return this mapping and nested target or modelSelection objects."""
+    # Breadth from this object so a nested instance id is still collected.
+    if not isinstance(mapping, dict):
+        return []
+    found = [mapping]
+    for nested_key in ("target", "modelSelection"):
+        nested = mapping.get(nested_key)
+        if isinstance(nested, dict):
+            found.extend(_provider_maps(nested))
+    return found
+
+
 def provider_from_mapping(mapping: object, fallback: object = None) -> str:
     """Return a provider instance id from a target object, with an optional fallback."""
-    if isinstance(mapping, dict):
-        for key in ("providerInstanceId", "provider", "inheritedProviderInstanceId"):
-            text = _text(mapping.get(key))
+    # Instance ids at any nesting beat a top-level provider type name.
+    maps = _provider_maps(mapping)
+    for key in ("providerInstanceId", "provider", "inheritedProviderInstanceId"):
+        for item in maps:
+            text = _text(item.get(key))
             if text:
                 return text
-        for nested_key in ("target", "modelSelection"):
-            nested = mapping.get(nested_key)
-            if isinstance(nested, dict):
-                text = provider_from_mapping(nested)
-                if text:
-                    return text
     return _text(fallback)
 
 

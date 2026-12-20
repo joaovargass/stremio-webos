@@ -12,6 +12,7 @@ Secrets never enter this folder: only the files listed in ``FILES`` are handled.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import os
 import re
 import shutil
@@ -46,7 +47,17 @@ def _ensure_modern_python() -> None:
 _ensure_modern_python()
 
 HERE = Path(__file__).resolve().parent
-PROJECT = HERE.parents[2]
+
+
+def _project_root(here: Path) -> Path:
+    """Locate the lg-tv project root that owns AGENTS.md and tmp/stremio-webos25."""
+    for candidate in here.parents:
+        if (candidate / "AGENTS.md").is_file() and (candidate / "tmp" / "stremio-webos25").is_dir():
+            return candidate
+    raise SystemExit("project root not found (expected AGENTS.md and tmp/stremio-webos25)")
+
+
+PROJECT = _project_root(HERE)
 TMP = PROJECT / "tmp" / "stremio-webos25"
 HOOKS_TOOLS = TMP / "tools" / "agent-hooks"
 HYGIENE_TOOLS = TMP / "tools" / "hygiene"
@@ -157,8 +168,11 @@ FILES: tuple[tuple[str, Path], ...] = (
 )
 
 IGNORED_WATCHED = {"tools/agent-config/check_edited_files.py", "tools/agent-config/check_hygiene.py", "tools/agent-config/check_master.py", "tools/agent-config/release_doc_lock.py", "tools/agent-config/shared_doc_lock.py"}
-SECRET_VALUE = re.compile(r"(?i)([\"']?([\w-]*(?:key|token|secret|password|credential)[\w-]*)[\"']?\s*[:=]\s*[\"'])([^\"']{12,})")
+SECRET_VALUE = re.compile(
+    r"(?i)([\"']?([\w-]*(?:key|token|secret|password|credential)[\w-]*)[\"']?\s*[:=]\s*[\"'])([^\"']+)",
+)
 SECRET_PREFIX = re.compile(r"(?i)([\"']?([\w-]*)[\"']?\s*[:=]\s*[\"'])(sk-[A-Za-z0-9_-]{8,})")
+_SAFE_SECRET_NAMES = frozenset({"keybindings", "keychain_service_name"})
 TASKS_UNAPPLIED = False
 BACKUP_DIR: Path | None = None
 
@@ -170,6 +184,30 @@ def _same(left: Path, right: Path) -> bool:
     return left.read_bytes() == right.read_bytes()
 
 
+def _backup_name(target: Path) -> str:
+    """Short backup filename derived from the absolute target path."""
+    resolved = str(target.resolve())
+    digest = hashlib.sha256(resolved.encode()).hexdigest()[:16]
+    leaf = target.name[:80] or "file"
+    return f"{digest}__{leaf}"
+
+
+def _atomic_write_bytes(target: Path, payload: bytes, mode: int) -> None:
+    """Write bytes to target through a private temp file in the same directory."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fd, temp_path = tempfile.mkstemp(prefix=f".{target.name}.", dir=target.parent)
+    temp = Path(temp_path)
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(payload)
+            handle.flush()
+            os.fsync(handle.fileno())
+        temp.chmod(mode & 0o777)
+        os.replace(temp, target)
+    finally:
+        temp.unlink(missing_ok=True)
+
+
 def _copy(source: Path, target: Path) -> None:
     """Back up an overwritten target and replace it atomically."""
     global BACKUP_DIR
@@ -179,17 +217,9 @@ def _copy(source: Path, target: Path) -> None:
             prefix = f"sync-agent-config-{time.strftime('%Y%m%d-%H%M%S')}-"
             BACKUP_DIR = Path(tempfile.mkdtemp(prefix=prefix))
             print(f"BACKUP {BACKUP_DIR}")
-        backup_key = str(target.resolve()).replace(os.sep, "__")
-        shutil.copy2(target, BACKUP_DIR / backup_key)
+        shutil.copy2(target, BACKUP_DIR / _backup_name(target))
     mode = source.stat().st_mode
-    temp = target.with_name(f".{target.name}.{os.getpid()}.tmp")
-    try:
-        shutil.copyfile(source, temp)
-        if mode & 0o111:
-            temp.chmod(mode & 0o777)
-        os.replace(temp, target)
-    finally:
-        temp.unlink(missing_ok=True)
+    _atomic_write_bytes(target, source.read_bytes(), mode)
 
 
 def _manifest_errors(mode: str) -> list[str]:
@@ -217,8 +247,10 @@ def _contains_secret(path: Path) -> str | None:
     except (OSError, UnicodeError):
         return None
     for match in SECRET_VALUE.finditer(text):
-        name, _secret_value = match.group(2), match.group(3)
-        if re.search(r"(?i)keychain|service", name):
+        name, secret_value = match.group(2), match.group(3)
+        if name.lower() in _SAFE_SECRET_NAMES:
+            continue
+        if len(secret_value) < 8 and not name.lower().endswith(("token", "secret", "password")):
             continue
         return name
     match = SECRET_PREFIX.search(text)
@@ -245,23 +277,23 @@ def _preflight_writable(mode: str) -> list[str]:
     return problems
 
 
-def run(mode: str) -> tuple[int, bool]:
+def run(mode: str) -> tuple[int, bool, bool]:
     """Apply the chosen mode to every listed file.
 
     Args:
         mode: One of ``check``, ``install`` or ``pull``.
 
     Returns:
-        A pair of (changed_or_drift_count, any_refused_on_pull).
+        Drift or change count, whether pull refused a secret, and whether a preflight or copy failed.
     """
     errors = _manifest_errors(mode)
     if errors:
         print("PREFLIGHT " + "; ".join(errors))
-        return 1, False
+        return 0, False, True
     errors = _preflight_writable(mode)
     if errors:
         print("PREFLIGHT " + "; ".join(errors))
-        return 1, False
+        return 0, False, True
     changed = 0
     refused = False
     pending_install: list[tuple[str, Path, Path]] = []
@@ -294,11 +326,11 @@ def run(mode: str) -> tuple[int, bool]:
             print(f"PULLED {rel}")
     except OSError as exc:
         print(f"PREFLIGHT copy failed: {exc}")
-        return 1, refused
+        return changed, refused, True
     if not TEST_MODE:
         changed += _sync_tasks(mode)
     print(f"{mode}: {changed} of {len(FILES) + 1} files differ or changed")
-    return changed, refused
+    return changed, refused, False
 
 
 def _sync_tasks(mode: str) -> int:
@@ -315,7 +347,11 @@ def _sync_tasks(mode: str) -> int:
     """
     # The helper sits next to this file; -I removes that folder from the import path.
     sys.path.insert(0, str(HERE))
-    from t3_tasks import export_tasks
+    try:
+        from t3_tasks import export_tasks
+    except ImportError:
+        print(f"SKIPPED {T3_TASKS} (t3_tasks helper not available)")
+        return 0
 
     global TASKS_UNAPPLIED
     live = export_tasks()
@@ -326,8 +362,9 @@ def _sync_tasks(mode: str) -> int:
     if repo.is_file() and repo.read_text(encoding="utf-8") == live:
         return 0
     if mode == "pull":
-        repo.parent.mkdir(parents=True, exist_ok=True)
-        repo.write_text(live, encoding="utf-8")
+        payload = live.encode("utf-8")
+        mode_bits = repo.stat().st_mode if repo.is_file() else 0o644
+        _atomic_write_bytes(repo, payload, mode_bits)
         print(f"PULLED {T3_TASKS}")
     else:
         label = "DRIFT" if mode == "check" else "MANUAL"
@@ -345,8 +382,8 @@ def main() -> int:
     group.add_argument("--pull", action="store_true")
     args = parser.parse_args()
     mode = "check" if args.check else "install" if args.install else "pull"
-    changed, refused = run(mode)
-    if refused:
+    changed, refused, failed = run(mode)
+    if failed or refused:
         return 1
     if mode == "check" and changed:
         return 1

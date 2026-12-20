@@ -23,10 +23,17 @@ from pathlib import Path
 RESERVATION_TTL_SECONDS = 20.0
 POOLS = 3
 MAX_EXPECTED = 50
-LOCK_WAIT_SECONDS = 0.8
+# One sqlite busy timeout plus a retry; the caller retries if the holder still runs.
+LOCK_WAIT_SECONDS = 4.0
 DIR_MODE = 0o700
 FILE_MODE = 0o600
 LOCK_POLL_SECONDS = 0.02
+
+
+class LockTimeoutError(OSError):
+    """The reservation flock was not taken before the wait deadline."""
+
+    # Distinct from ledger OSError so the judge can tell the caller to retry the same call.
 
 
 def ledger_dir() -> Path:
@@ -80,7 +87,7 @@ def _acquire_lock(fd: int, deadline: float) -> None:
             return
         except BlockingIOError as exc:
             if time.monotonic() >= deadline:
-                raise OSError("reservation lock wait exceeded") from exc
+                raise LockTimeoutError("reservation lock wait exceeded") from exc
             time.sleep(LOCK_POLL_SECONDS)
 
 
@@ -129,14 +136,16 @@ class Ledger:
             fd = _open_nofollow(self.path, os.O_RDONLY)
         except FileNotFoundError:
             return []
-        except OSError:
-            return []
+        with os.fdopen(fd, "r", encoding="utf-8") as handle:
+            raw = handle.read()
         try:
-            with os.fdopen(fd, "r", encoding="utf-8") as handle:
-                rows = json.loads(handle.read())
-        except (OSError, ValueError):
-            return []
+            rows = json.loads(raw) if raw.strip() else []
+        except ValueError:
+            rows = None
         if not isinstance(rows, list):
+            # A corrupt ledger is replaced with empty under the lock, not ignored.
+            self.rows = []
+            self._write()
             return []
         return [row for row in rows if self._keep_row(row)]
 
