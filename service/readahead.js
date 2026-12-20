@@ -31,8 +31,32 @@ function parseRange(header) {
     return match ? { start: parseInt(match[1], 10), end: match[2] ? parseInt(match[2], 10) : null } : null;
 }
 
+function numberOr(value, fallback) {
+    return typeof value === 'number' && isFinite(value) ? value : fallback;
+}
+
+function urlPath(value) {
+    var s = String(value || '');
+    var q = s.indexOf('?');
+    return q === -1 ? s : s.slice(0, q);
+}
+
+function applyReadAheadDefaults(config) {
+    config.reserveMb = numberOr(config.reserveMb, 80);
+    config.minMb = numberOr(config.minMb, 8);
+    config.maxMb = numberOr(config.maxMb, 64);
+    config.warmupMb = numberOr(config.warmupMb, 4);
+    config.backMb = numberOr(config.backMb, 4);
+    config.joinGapMb = numberOr(config.joinGapMb, 8);
+    config.idleMs = numberOr(config.idleMs, 60000);
+    config.upstreamTimeoutMs = numberOr(config.upstreamTimeoutMs, 120000);
+    if (!config.mirrors || typeof config.mirrors !== 'object') config.mirrors = {};
+    config.mirrors.chunkMb = numberOr(config.mirrors.chunkMb, 8);
+}
+
 function ReadAhead(config) {
-    this.config = config;
+    this.config = config || {};
+    applyReadAheadDefaults(this.config);
     this.buffer = null;
     // Set by the proxy: other torrents verified to hold the same file, as { key, hostname, port, path }
     this.mirrorsFor = function() { return []; };
@@ -43,15 +67,17 @@ function ReadAhead(config) {
 ReadAhead.prototype.budget = function() {
     // Cap the window by config and by the RAM left above the reserve
     var spare = availableBytes() - this.config.reserveMb * MB;
-    return Math.max(this.config.minMb * MB, Math.min(this.config.maxMb * MB, spare));
+    var cap = Math.max(this.config.minMb * MB, Math.min(this.config.maxMb * MB, spare));
+    return isFinite(cap) ? cap : this.config.minMb * MB;
 };
 
 ReadAhead.prototype.limitFor = function(window) {
     // Keep a small window while the player only probes headers, the full budget once it reads on
-    var warm = (this.config.warmupMb || 4) * MB;
+    var warm = this.config.warmupMb * MB;
     var pos = window.minReaderPos();
     var consumed = pos === null ? 0 : pos - window.origin;
-    return consumed < warm ? warm : this.budget();
+    var limit = consumed < warm ? warm : this.budget();
+    return isFinite(limit) && limit > 0 ? limit : warm;
 };
 
 ReadAhead.prototype.status = function() {
@@ -82,7 +108,7 @@ ReadAhead.prototype.status = function() {
 ReadAhead.prototype.held = function(path) {
     // The chunks of the open window of a file, as { offset, data }
     var b = this.buffer;
-    return b && b.path.split('?')[0] === path ? b.chunks.slice() : [];
+    return b && urlPath(b.path) === path ? b.chunks.slice() : [];
 };
 
 ReadAhead.prototype.resetFor = function(hash) {
@@ -106,8 +132,12 @@ ReadAhead.prototype.handle = function(req, res, upstream, passthrough) {
     // Serve a stream request from the window, or decide to pass it through
     var range = parseRange(req.headers.range);
     if (!this.config.enabled || req.method !== 'GET' || !range) return passthrough();
+    if (range.end !== null && range.end < range.start) {
+        Window.sendUnsatisfiableRange(res, this.buffer && this.buffer.total);
+        return;
+    }
     var b = this.buffer;
-    var near = b && b.path === req.url && range.start >= b.start && range.start <= b.end + this.config.joinGapMb * MB;
+    var near = b && urlPath(b.path) === urlPath(req.url) && range.start >= b.start && range.start <= b.end + this.config.joinGapMb * MB;
     // A window someone is reading stays put: far reads of the same file and reads of other files go straight through
     if (b && !near && b.readers.length > 0) return passthrough();
     if (!near) {

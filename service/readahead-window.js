@@ -4,6 +4,17 @@ var EventEmitter = require('events');
 
 var MB = 1024 * 1024;
 
+function responseGone(res) {
+    return !res || res.destroyed || res.finished || res.writableEnded;
+}
+
+function sendUnsatisfiableRange(res, total) {
+    if (responseGone(res)) return;
+    var size = typeof total === 'number' && isFinite(total) ? String(total) : '*';
+    res.writeHead(416, { 'Content-Range': 'bytes */' + size });
+    res.end();
+}
+
 function Window(owner, req, upstream, start) {
     EventEmitter.call(this);
     this.owner = owner;
@@ -78,8 +89,9 @@ Window.prototype.fillFromMirrors = function() {
     if (this.failed || this.done || this.total === null) return;
     var mirrors = this.owner.mirrorsFor(this.path);
     if (!mirrors.length) return;
-    var chunk = ((this.owner.config.mirrors || {}).chunkMb || 8) * MB;
-    var limit = this.owner.limitFor(this);
+        var chunk = ((this.owner.config.mirrors || {}).chunkMb || 8) * MB;
+        var limit = this.owner.limitFor(this);
+        if (!isFinite(limit)) return;
     var self = this;
     var used = this.heldBytes() + this.inflightBytes();
     var mirrorUsed = this.segmentBytes() + this.inflightBytes();
@@ -251,9 +263,19 @@ Window.prototype.slice = function(pos, limit) {
 Window.prototype.attach = function(req, res, range, passthrough) {
     var self = this;
     if (this.idleTimer) clearTimeout(this.idleTimer);
+    if (range.end !== null && range.end < range.start) {
+        sendUnsatisfiableRange(res, this.total);
+        return;
+    }
+    if (responseGone(res)) return;
     var start = function() {
+        if (responseGone(res)) return;
         if (self.failed || self.total === null) return passthrough();
         var last = range.end === null ? self.total - 1 : Math.min(range.end, self.total - 1);
+        if (range.start > last) {
+            sendUnsatisfiableRange(res, self.total);
+            return;
+        }
         var headers = {
             'Content-Type': self.headers['content-type'] || 'application/octet-stream',
             'Accept-Ranges': 'bytes',
@@ -263,6 +285,8 @@ Window.prototype.attach = function(req, res, range, passthrough) {
         res.writeHead(206, headers);
         self.serve(res, { pos: range.start, last: last, res: res });
     };
+    var onAbort = function() { self.removeListener('headers', start); };
+    res.on('close', onAbort);
     if (this.headers || this.failed) start();
     else this.once('headers', start);
 };
@@ -295,8 +319,13 @@ function pumpWindowServe(windowObj, res, reader, state, finish, pump) {
             return res.once('drain', resumeWindowDrain.bind(null, reader, pump));
         }
     }
-    if (reader.pos > reader.last || (windowObj.done && reader.pos >= windowObj.end) || windowObj.failed) {
+    if (reader.pos > reader.last) {
         res.end();
+        finish();
+        return;
+    }
+    if (windowObj.failed || (windowObj.done && reader.pos >= windowObj.end)) {
+        res.destroy();
         finish();
     }
 }
@@ -327,9 +356,9 @@ Window.prototype.scheduleIdle = function() {
 
 function endWindowReader(reader) {
     var res = reader && reader.res;
-    if (!res || res.writableEnded || res.destroyed) return;
-    if (res.headersSent) res.end();
-    else res.destroy();
+    if (responseGone(res)) return;
+    if (reader.pos > reader.last) return;
+    res.destroy();
 }
 
 Window.prototype.destroy = function() {
@@ -346,5 +375,7 @@ Window.prototype.destroy = function() {
     this.segments = [];
     this.removeAllListeners();
 };
+
+Window.sendUnsatisfiableRange = sendUnsatisfiableRange;
 
 module.exports = Window;

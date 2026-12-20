@@ -110,17 +110,30 @@ function filePathOf(reqUrl) {
     return reqUrl.split('?')[0].toLowerCase();
 }
 
+function pushHeadBytes(parts, collected, part, bytes, fileSize, finish, req) {
+    if (collected.size >= bytes) return;
+    var take = part.length > bytes - collected.size ? part.slice(0, bytes - collected.size) : part;
+    collected.size += take.length;
+    parts.push(take);
+    if (collected.size >= bytes) {
+        finish(fileSize, Buffer.concat(parts));
+        req.destroy();
+    }
+}
+
 function readHead(server, filePath, bytes, done) {
     var finish = util.once(done);
     var parts = [];
+    var collected = { size: 0 };
     var req = http.get({ hostname: server.hostname, port: server.port, path: filePath, headers: { Range: 'bytes=0-' + (bytes - 1) } }, function(res) {
         var total = /\/(\d+)$/.exec(res.headers['content-range'] || '');
         if (res.statusCode !== 206 || !total) {
             res.resume();
             return finish(null, null);
         }
-        res.on('data', function(part) { parts.push(part); });
-        res.on('end', function() { finish(parseInt(total[1], 10), Buffer.concat(parts)); });
+        var fileSize = parseInt(total[1], 10);
+        res.on('data', function(part) { pushHeadBytes(parts, collected, part, bytes, fileSize, finish, req); });
+        res.on('end', function() { finish(fileSize, Buffer.concat(parts)); });
         res.on('error', function() { finish(null, null); });
     });
     req.setTimeout((state.tweaks.prewarm || {}).timeoutMs || 120000, function() { req.destroy(); });
@@ -142,6 +155,43 @@ function mirrorsFor(windowPath) {
     return list.map(function(m) { return { key: m.path + '@' + m.server.host, hostname: m.server.hostname, port: m.server.port, path: m.path }; });
 }
 
+function headsEqual(heads) {
+    return !!(heads[0].size && heads[0].size === heads[1].size && heads[0].data.equals(heads[1].data));
+}
+
+function takeMirrorSlot(primaryPath, mirrorHash, mirrorPath, mirrorServer) {
+    var list = state.mirrors[primaryPath] = state.mirrors[primaryPath] || [];
+    if (list.length >= mirrorLimit(mirrorServer)) return false;
+    list.push({ hash: mirrorHash, path: mirrorPath, server: mirrorServer });
+    return true;
+}
+
+function logMirrorCheck(same, used, mirrorHash, mirrorIdx, primaryPath) {
+    var names = state.serviceLog.torrentName(mirrorHash, mirrorIdx) + ' and the playing ' + state.serviceLog.torrentName(primaryPath.split('/')[1], primaryPath.split('/')[2]);
+    var msg = !same ? 'Different files in ' + names + ': not merged'
+        : used ? 'Same file in ' + names + ': both now feed the video'
+        : 'Same file in ' + names + ', not used: the video already has its second sources';
+    console.log('[torrents] ' + msg);
+}
+
+function compareHeads(heads, primaryPath, mirrorHash, mirrorIdx, mirrorPath, mirrorServer) {
+    var same = headsEqual(heads);
+    var used = same && takeMirrorSlot(primaryPath, mirrorHash, mirrorPath, mirrorServer);
+    logMirrorCheck(same, used, mirrorHash, mirrorIdx, primaryPath);
+}
+
+function readBothHeads(primaryServer, primaryPath, mirrorServer, mirrorPath, bytes, done) {
+    var heads = [];
+    var pending = 2;
+    var onHead = function(i, size, data) {
+        heads[i] = { size: size, data: data || Buffer.alloc(0) };
+        if (--pending > 0) return;
+        done(heads);
+    };
+    readHead(primaryServer, primaryPath, bytes, function(size, data) { onHead(0, size, data); });
+    readHead(mirrorServer, mirrorPath, bytes, function(size, data) { onHead(1, size, data); });
+}
+
 function verifyMirror(primaryPath, mirrorHash, mirrorIdx) {
     var mirrorPath = '/' + mirrorHash + '/' + mirrorIdx;
     var checkKey = primaryPath + '|' + mirrorPath;
@@ -152,23 +202,8 @@ function verifyMirror(primaryPath, mirrorHash, mirrorIdx) {
     var bytes = mirrorSettings().verifyBytes || 65536;
     seedPeers(mirrorHash, mirrorServer, function() {
         touchTorrent(mirrorHash, mirrorServer, null);
-        var heads = [];
-        var pending = 2;
-        var compare = function() {
-            if (--pending > 0) return;
-            var same = heads[0].size && heads[0].size === heads[1].size && heads[0].data.equals(heads[1].data);
-            var list = state.mirrors[primaryPath] = state.mirrors[primaryPath] || [];
-            var used = same && list.length < mirrorLimit(mirrorServer);
-            if (used) list.push({ hash: mirrorHash, path: mirrorPath, server: mirrorServer });
-            var names = state.serviceLog.torrentName(mirrorHash, mirrorIdx) + ' and the playing ' + state.serviceLog.torrentName(primaryPath.split('/')[1], primaryPath.split('/')[2]);
-            console.log('[torrents] ' + (!same ? 'Different files in ' + names + ': not merged' : used ? 'Same file in ' + names + ': both now feed the video' : 'Same file in ' + names + ', not used: the video already has its second sources'));
-        };
-        [primaryServer, mirrorServer].forEach(function(server, i) {
-            var path = i ? mirrorPath : primaryPath;
-            readHead(server, path, bytes, function(size, data) {
-                heads[i] = { size: size, data: data || Buffer.alloc(0) };
-                compare();
-            });
+        readBothHeads(primaryServer, primaryPath, mirrorServer, mirrorPath, bytes, function(heads) {
+            compareHeads(heads, primaryPath, mirrorHash, mirrorIdx, mirrorPath, mirrorServer);
         });
     });
     return true;
