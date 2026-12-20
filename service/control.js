@@ -180,34 +180,55 @@ function clearRoutes() {
     Object.keys(state.routes).forEach(function(hash) { delete state.routes[hash]; });
 }
 
+function applyPlaybackOverrides(overrides) {
+    if (typeof overrides['servers.useLan'] === 'boolean') state.tweaks.servers.useLan = overrides['servers.useLan'];
+    if (typeof overrides['readAhead.enabled'] === 'boolean') state.readAhead.config.enabled = overrides['readAhead.enabled'];
+    if (typeof overrides['peerBoost.enabled'] === 'boolean') {
+        state.tweaks.peerBoost = Object.assign({}, state.tweaks.peerBoost, { enabled: overrides['peerBoost.enabled'] });
+    }
+    if (typeof overrides['readAhead.mergeSources'] === 'boolean') state.readAhead.config.mergeSources = overrides['readAhead.mergeSources'];
+    state.tweaks.subtitles = state.tweaks.subtitles || {};
+    if (typeof overrides['subtitles.convert'] === 'boolean') state.tweaks.subtitles.convert = overrides['subtitles.convert'];
+    if (typeof overrides['subtitles.allowHttp'] === 'boolean') state.tweaks.subtitles.allowHttp = overrides['subtitles.allowHttp'];
+    if (typeof overrides['subtitles.syncOnTv'] === 'boolean') state.tweaks.subtitles.syncOnTv = overrides['subtitles.syncOnTv'];
+    if (typeof overrides['answerCache.enabled'] === 'boolean') state.answerSettings.enabled = overrides['answerCache.enabled'];
+    if (typeof overrides['answerCache.hlsStart.singleGroup'] === 'boolean') {
+        state.answerSettings.hlsStart = state.answerSettings.hlsStart || {};
+        state.answerSettings.hlsStart.singleGroup = overrides['answerCache.hlsStart.singleGroup'];
+        state.hlsStartAnswers.config.singleGroup = overrides['answerCache.hlsStart.singleGroup'];
+    }
+}
+
+function applyLoopbackOverrides(overrides) {
+    state.tweaks.devMode = state.tweaks.devMode || {};
+    if (typeof overrides['devMode.keepAlive'] === 'boolean') state.tweaks.devMode.keepAlive = overrides['devMode.keepAlive'];
+    if (typeof overrides['servers.secure'] === 'boolean') state.tweaks.servers.secure = overrides['servers.secure'];
+    if (typeof overrides['servers.discover.enabled'] === 'boolean') {
+        state.tweaks.servers.discover = state.tweaks.servers.discover || {};
+        state.tweaks.servers.discover.enabled = overrides['servers.discover.enabled'];
+    }
+    if (['essential', 'detailed', 'everything'].indexOf(overrides['debug.detail']) !== -1) {
+        state.tweaks.debug = state.tweaks.debug || {};
+        state.tweaks.debug.detail = overrides['debug.detail'];
+    }
+    if (typeof overrides['servers.bindLan'] === 'boolean') state.tweaks.servers.bindLan = overrides['servers.bindLan'];
+    if (typeof overrides['servers.bindHost'] === 'string' && overrides['servers.bindHost']) {
+        state.tweaks.servers.bindHost = overrides['servers.bindHost'];
+    }
+    if (typeof overrides['servers.coreUrl'] === 'string' && overrides['servers.coreUrl']) {
+        state.tweaks.servers.coreUrl = overrides['servers.coreUrl'];
+    }
+    if (Array.isArray(overrides['servers.publicOrigins'])) state.tweaks.servers.publicOrigins = overrides['servers.publicOrigins'];
+    if (overrides['servers.lanPair'] && typeof overrides['servers.lanPair'] === 'object' && !Array.isArray(overrides['servers.lanPair'])) {
+        state.tweaks.servers.lanPair = Object.assign({}, state.tweaks.servers.lanPair || {}, overrides['servers.lanPair']);
+    }
+}
+
 function serveOverrides(req, res) {
     if (!requirePost(req, res)) return;
     readBody(req, res, function(overrides) {
-        if (typeof overrides['servers.useLan'] === 'boolean') state.tweaks.servers.useLan = overrides['servers.useLan'];
-        if (typeof overrides['readAhead.enabled'] === 'boolean') state.readAhead.config.enabled = overrides['readAhead.enabled'];
-        if (typeof overrides['peerBoost.enabled'] === 'boolean') state.tweaks.peerBoost = Object.assign({}, state.tweaks.peerBoost, { enabled: overrides['peerBoost.enabled'] });
-        if (typeof overrides['readAhead.mergeSources'] === 'boolean') state.readAhead.config.mergeSources = overrides['readAhead.mergeSources'];
-        state.tweaks.subtitles = state.tweaks.subtitles || {};
-        if (typeof overrides['subtitles.convert'] === 'boolean') state.tweaks.subtitles.convert = overrides['subtitles.convert'];
-        if (typeof overrides['subtitles.allowHttp'] === 'boolean') state.tweaks.subtitles.allowHttp = overrides['subtitles.allowHttp'];
-        if (typeof overrides['subtitles.syncOnTv'] === 'boolean') state.tweaks.subtitles.syncOnTv = overrides['subtitles.syncOnTv'];
-        state.tweaks.devMode = state.tweaks.devMode || {};
-        if (typeof overrides['devMode.keepAlive'] === 'boolean') state.tweaks.devMode.keepAlive = overrides['devMode.keepAlive'];
-        if (typeof overrides['answerCache.enabled'] === 'boolean') state.answerSettings.enabled = overrides['answerCache.enabled'];
-        if (typeof overrides['answerCache.hlsStart.singleGroup'] === 'boolean') {
-            state.answerSettings.hlsStart = state.answerSettings.hlsStart || {};
-            state.answerSettings.hlsStart.singleGroup = overrides['answerCache.hlsStart.singleGroup'];
-            state.hlsStartAnswers.config.singleGroup = overrides['answerCache.hlsStart.singleGroup'];
-        }
-        if (typeof overrides['servers.secure'] === 'boolean') state.tweaks.servers.secure = overrides['servers.secure'];
-        if (typeof overrides['servers.discover.enabled'] === 'boolean') {
-            state.tweaks.servers.discover = state.tweaks.servers.discover || {};
-            state.tweaks.servers.discover.enabled = overrides['servers.discover.enabled'];
-        }
-        if (['essential', 'detailed', 'everything'].indexOf(overrides['debug.detail']) !== -1) {
-            state.tweaks.debug = state.tweaks.debug || {};
-            state.tweaks.debug.detail = overrides['debug.detail'];
-        }
+        applyPlaybackOverrides(overrides);
+        if (net.isLoopbackPeer(req.socket && req.socket.remoteAddress)) applyLoopbackOverrides(overrides);
         if (!net.lanAllowed()) {
             clearRoutes();
             require('./servers').selectUpstream();
