@@ -1017,6 +1017,8 @@ tmp/stremio-webos25/harness/implementation/node-host-notes.md	notes	Notes of the
 tmp/stremio-webos25/harness/implementation/node-host-evidence.md	evidence	Loopback proof of the Node host adapter unit	unit	transient	
 tmp/stremio-webos25/harness/implementation/samsung-keys-notes.md	notes	Notes of the Samsung shell key bridge unit	unit	transient	
 tmp/stremio-webos25/harness/implementation/samsung-keys-evidence.md	evidence	Evidence of the Samsung shell key bridge unit	unit	transient	
+tmp/stremio-webos25/harness/implementation/host-adapter-replay-notes.md	notes	Notes of the host adapter smoke replay unit	unit	transient	
+tmp/stremio-webos25/harness/implementation/host-adapter-replay-evidence.md	evidence	Evidence of host adapter smoke replay	unit	transient	
 tmp/stremio-webos25/harness/**	harness data	Gate, TV batch, tests and run data (first match wins: earlier specific rows keep their own lifecycle)	orchestrator	transient	classified at the reorganization: used by the final plan or deleted
 tmp/stremio-webos25/shots/**	evidence	Screenshots of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
 tmp/stremio-webos25/videos/**	evidence	Videos of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
