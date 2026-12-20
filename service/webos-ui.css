@@ -16,6 +16,7 @@
     --twk-weight-medium: 600;
     --twk-weight-bold: 700;
     --twk-line-tight: 1.3;
+    --twk-line-rank: 1;
     --twk-line-subtitles: 1.28;
     --twk-tracking-title: 0.02em;
     --twk-tracking-tag: 0.06em;
@@ -61,6 +62,7 @@
 
     /* Sizes */
     --twk-hairline: 1px;
+    --twk-target-min: 76px;
     --twk-focus-ring: 0.25vh;
     --twk-control: 4.4vh;
     --twk-bar: 0.8vh;
@@ -100,6 +102,7 @@
     /* Motion */
     --twk-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
     --twk-fast: 150ms;
+    --twk-motion-reduced: 1ms;
     --twk-fade: 220ms;
     --twk-slide: 280ms;
     --twk-fill: 600ms;
@@ -142,6 +145,7 @@
     --twk-nf-button-dim: rgba(109, 109, 110, 0.7);
     --twk-nf-shade-side: linear-gradient(90deg, rgba(0, 0, 0, 0.92) 0%, rgba(0, 0, 0, 0.55) 38%, rgba(0, 0, 0, 0) 70%);
     --twk-nf-shade-bottom: linear-gradient(0deg, #000000 0%, rgba(0, 0, 0, 0.6) 22%, rgba(0, 0, 0, 0) 45%);
+    --twk-nf-shade: var(--twk-nf-shade-side), var(--twk-nf-shade-bottom);
     --twk-nf-menu-shade: linear-gradient(90deg, rgba(20, 20, 20, 0.96) 0%, rgba(20, 20, 20, 0.82) 60%, rgba(20, 20, 20, 0) 100%);
     --twk-nf-menu-rest: 0.55;
     --twk-nf-move: 300ms;
@@ -163,6 +167,10 @@
     --twk-nf-search-tile-h: 7.3vw;
     --twk-nf-search-row: calc(var(--twk-nf-search-tile-h) + 3vh);
     --twk-nf-key-bg: rgba(255, 255, 255, 0.08);
+    --twk-settings-more-bg: linear-gradient(transparent, var(--twk-surface-solid) 70%);
+    --twk-profiles-title-size: 5vh;
+    --twk-profile-letter-size: 8vh;
+    --twk-nf-tile-focus-shadow: 0 0 0 var(--twk-nf-focus-ring) var(--twk-text), var(--twk-shadow-s);
 }
 
 /* Tones: text colour everywhere; tags and bars add their tone background */
@@ -561,7 +569,7 @@ html[data-twk-top="logview"] .twk-panel.twk-visible:not(.twk-logview) {
     content: '▾';
     text-align: center;
     color: var(--twk-text-soft);
-    background: linear-gradient(transparent, var(--twk-surface-solid) 70%);
+    background: var(--twk-settings-more-bg);
 }
 
 .twk-settings .twk-item {
@@ -985,7 +993,7 @@ html[data-twk-netflix="on"] #root {
 .twk-nf-shade {
     position: absolute;
     inset: 0;
-    background: var(--twk-nf-shade-side), var(--twk-nf-shade-bottom);
+    background: var(--twk-nf-shade);
 }
 
 .twk-nf-info {
@@ -1174,7 +1182,7 @@ html[data-twk-netflix="on"] #root {
 }
 
 .twk-nf-tile.twk-focus .twk-nf-tile-art {
-    box-shadow: 0 0 0 var(--twk-nf-focus-ring) var(--twk-text), var(--twk-shadow-s);
+    box-shadow: var(--twk-nf-tile-focus-shadow);
 }
 
 /* Top 10: a large rank number beside a portrait poster */
@@ -1192,7 +1200,7 @@ html[data-twk-netflix="on"] #root {
     bottom: var(--twk-nf-rank-drop);
     font-size: var(--twk-nf-rank);
     font-weight: var(--twk-weight-bold);
-    line-height: 1;
+    line-height: var(--twk-line-rank);
     color: var(--twk-nf-bg);
     -webkit-text-stroke: var(--twk-nf-rank-stroke) var(--twk-muted);
 }
@@ -1299,7 +1307,7 @@ html[data-twk-netflix="on"] #root {
     .twk-nf *,
     .twk-nf *::before {
         animation: none !important;
-        transition-duration: 1ms !important;
+        transition-duration: var(--twk-motion-reduced) !important;
     }
 }
 
@@ -1319,7 +1327,7 @@ html[data-twk-netflix="on"] #root {
 
 .twk-profiles-title {
     margin-bottom: var(--twk-space-xl);
-    font-size: 5vh;
+    font-size: var(--twk-profiles-title-size);
     font-weight: var(--twk-weight-bold);
     color: var(--twk-text);
 }
@@ -1355,7 +1363,7 @@ html[data-twk-netflix="on"] #root {
 }
 
 .twk-profile-letter {
-    font-size: 8vh;
+    font-size: var(--twk-profile-letter-size);
     font-weight: var(--twk-weight-bold);
     color: var(--twk-text);
 }
@@ -1415,7 +1423,7 @@ svg.twk-icon,
 .twk-profiles-action.twk-focus {
     border-color: var(--twk-text);
     background: var(--twk-text);
-    color: #000000;
+    color: var(--twk-nf-button-light-text);
     transform: scale(var(--twk-nf-focus-scale));
 }
 
