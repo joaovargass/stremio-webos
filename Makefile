@@ -1,11 +1,11 @@
 DEVICE ?= tv
 SERVER_VERSION = 4.20.17
-# Owner: set after downloading dl.strem.io/server/v$(SERVER_VERSION)/webos/server.js once (bytes before patch-webos-server.py).
-# Empty is refused unless ALLOW_UNVERIFIED=1.
-SERVER_DOWNLOAD_SHA256 ?=
+# SHA-256 of dl.strem.io/server/v$(SERVER_VERSION)/webos/server.js as downloaded (before patch-webos-server.py).
+# An empty value is refused unless ALLOW_UNVERIFIED=1.
+SERVER_DOWNLOAD_SHA256 ?= ecef1b5a4f67f5fd94ffc0c39e7567d6a6efdd46849ea7a2da48ccc84bd49c1d
 VIDAA_REF = 208d437e5138adff0865443a2a88c4fcee84ece6
-# Owner: sha256 of the $(VIDAA_REPO) tarball (one curl -fsS --proto '=https' -o vidaa.tar.gz … && shasum -a 256).
-VIDAA_SHA256 ?=
+# SHA-256 of the $(VIDAA_REPO) tarball after the redirect to codeload (curl -L), as saved by the recipe below.
+VIDAA_SHA256 ?= 1882d5aee965f7ee18353b5977ced335f05257751e83f4adc7516c5f74415bd2
 ALLOW_UNVERIFIED ?=
 VIDAA_REPO = https://github.com/NoobyGains/stremio-vidaa-tv/archive/$(VIDAA_REF).tar.gz
 TWEAKS = tweaks.json webos-ui.css webos-skin.css webos-shared.js webos-icons.js webos-i18n.js webos-i18n-pt.js webos-profiles.js webos-evidence.js webos-recs-store.js webos-recs.js webos-enhance-rank.js webos-enhance.js webos-retry.js webos-subs.js webos-subsync.js webos-embedsubs.js webos-doctor-core.js webos-doctor-switch.js webos-doctor.js webos-sources-cards.js webos-sources.js webos-settings.js webos-diag.js webos-details.js webos-home-trailer.js webos-home.js webos-search.js webos-layer.js webos-debug.js webos-logview.js
@@ -61,7 +61,7 @@ service/www/.build-$(VIDAA_REF).stamp: $(SERVER_STAMP) $(PATCH_DEPS) service/ind
 	test -n "$$VERSION"; \
 	tmpd=$$(mktemp -d); \
 	trap 'rm -rf "$$tmpd"' EXIT; \
-	curl -fsS --retry 3 --proto '=https' -o "$$tmpd/vidaa.tar.gz" "$(VIDAA_REPO)"; \
+	curl -fsSL --retry 3 --proto '=https' --proto-redir '=https' -o "$$tmpd/vidaa.tar.gz" "$(VIDAA_REPO)"; \
 	if [ -n "$(VIDAA_SHA256)" ]; then echo "$(VIDAA_SHA256)  $$tmpd/vidaa.tar.gz" | shasum -a 256 -c -; \
 	else echo "WARNING: VIDAA_SHA256 empty, ALLOW_UNVERIFIED=1" >&2; fi; \
 	mkdir -p "$$tmpd/extract"; \
