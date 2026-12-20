@@ -1,6 +1,8 @@
+import path from "node:path";
 import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 import { SYNTAX_FEATURES } from "./data/features.mjs";
-import { featureApplies } from "./profiles.mjs";
+import { featureApplies, featureDetail } from "./profiles.mjs";
 import { walkAst } from "./strip-text.mjs";
 
 const FN_TYPES = new Set([
@@ -8,21 +10,31 @@ const FN_TYPES = new Set([
   "FunctionExpression",
   "ArrowFunctionExpression",
 ]);
+const MIN_ACORN = [8, 11];
 
 let acornModule = null;
 
+function acornTooOld(version) {
+  const parts = String(version || "0").split(".").map((n) => Number.parseInt(n, 10) || 0);
+  const major = parts[0] ?? 0;
+  const minor = parts[1] ?? 0;
+  return major < MIN_ACORN[0] || (major === MIN_ACORN[0] && minor < MIN_ACORN[1]);
+}
+
 export function loadAcorn() {
   if (acornModule) return acornModule;
+  const here = path.dirname(fileURLToPath(import.meta.url));
   const require = createRequire(import.meta.url);
   try {
     acornModule = require("acorn");
   } catch (err) {
     if (err.code === "MODULE_NOT_FOUND") {
-      throw new Error(
-        "Cannot resolve acorn from tools/target-profiles. Install acorn in the product repository node_modules."
-      );
+      throw new Error(`Cannot resolve acorn from ${here}. Install acorn in the product repository node_modules.`);
     }
     throw err;
+  }
+  if (acornTooOld(acornModule.version)) {
+    throw new Error(`acorn ${acornModule.version} is too old; need ${MIN_ACORN.join(".")}+ (static blocks 8.8, import attributes 8.11).`);
   }
   return acornModule;
 }
@@ -58,7 +70,7 @@ function add(ctx, id, node) {
     column: node.loc.start.column + 1,
     rule: id,
     profile: ctx.profile.id,
-    detail: `Chrome ${ctx.byId.get(id).minChrome}+`,
+    detail: featureDetail(ctx.byId.get(id), ctx.profile),
   });
 }
 
@@ -69,6 +81,8 @@ function onLiteral(node, ctx) {
   if (!node.regex) return;
   const { pattern, flags } = node.regex;
   if (flags.includes("s")) add(ctx, "js/regex-dotall", node);
+  if (flags.includes("d")) add(ctx, "js/regex-indices", node);
+  if (flags.includes("v")) add(ctx, "js/regex-unicode-sets", node);
   if (/\\p\{/.test(pattern) && (flags.includes("u") || flags.includes("v"))) {
     add(ctx, "js/regex-unicode-properties", node);
   }
@@ -98,8 +112,15 @@ function onOperator(node, parent, ctx) {
   if ((node.type === "BinaryExpression" || node.type === "AssignmentExpression") && node.operator === "**") {
     add(ctx, "js/exponent", node);
   }
+  if (node.type === "BinaryExpression" && node.operator === "in" && node.left && node.left.type === "PrivateIdentifier") {
+    add(ctx, "js/private-in", node);
+  }
   if (node.type === "SpreadElement" && parent && parent.type === "ObjectExpression") add(ctx, "js/object-spread", node);
   if (node.type === "RestElement" && parent && parent.type === "ObjectPattern") add(ctx, "js/object-rest", node);
+}
+
+function importAttrs(node) {
+  return (node.attributes && node.attributes.length) || (node.assertions && node.assertions.length);
 }
 
 function onMisc(node, ctx) {
@@ -112,6 +133,10 @@ function onMisc(node, ctx) {
   if (node.type === "MetaProperty" && node.meta.name === "import" && node.property.name === "meta") {
     add(ctx, "js/import-meta", node);
   }
+  if (node.type === "ExportAllDeclaration" && node.exported) add(ctx, "js/export-ns-from", node);
+  if ((node.type === "ImportDeclaration" || node.type === "ExportNamedDeclaration" || node.type === "ExportAllDeclaration") && importAttrs(node)) {
+    add(ctx, "js/import-attributes", node);
+  }
 }
 
 function onEnter(node, parent, ctx) {
@@ -123,8 +148,6 @@ function onEnter(node, parent, ctx) {
 }
 
 export function scanSyntax(file, text, profile, findings, acorn) {
-  const enabled = new Set(SYNTAX_FEATURES.filter((f) => featureApplies(f, profile)).map((f) => f.id));
-  if (enabled.size === 0) return;
   const parsed = parseJs(text, acorn);
   if (parsed.parseError) {
     const loc = parsed.parseError.loc ?? { line: 1, column: 0 };
@@ -136,8 +159,10 @@ export function scanSyntax(file, text, profile, findings, acorn) {
       profile: profile.id,
       detail: parsed.parseError.message,
     });
-    return;
+    return false;
   }
+  const enabled = new Set(SYNTAX_FEATURES.filter((f) => featureApplies(f, profile)).map((f) => f.id));
+  if (enabled.size === 0) return true;
   const ctx = {
     file,
     profile,
@@ -153,4 +178,5 @@ export function scanSyntax(file, text, profile, findings, acorn) {
     }
     onEnter(node, parent, ctx);
   });
+  return true;
 }

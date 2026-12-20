@@ -1,4 +1,6 @@
 const SKIP_KEYS = new Set(["type", "start", "end", "loc", "range", "raw"]);
+const REGEX_PREV = "([{,;:=!?&|~^+*%<>";
+const REGEX_KW = /^(?:return|throw|case|in|of|new|void|typeof|delete|await|yield)$/;
 
 export function buildLineTable(text) {
   const starts = [0];
@@ -102,6 +104,106 @@ function skipLineComment(text, chars, start) {
   return i;
 }
 
+function identBack(text, end) {
+  let i = end;
+  while (i >= 0 && /[\w$]/.test(text[i])) i -= 1;
+  return text.slice(i + 1, end + 1);
+}
+
+function isRegexStart(text, i) {
+  let j = i - 1;
+  while (j >= 0 && (text[j] === " " || text[j] === "\t")) j -= 1;
+  if (j < 0 || text[j] === "\n") return true;
+  if (REGEX_PREV.includes(text[j])) return true;
+  return REGEX_KW.test(identBack(text, j));
+}
+
+function skipJsRegex(text, chars, start) {
+  blankChar(chars, "/");
+  let i = start + 1;
+  let cls = false;
+  while (i < text.length) {
+    const ch = text[i];
+    if (ch === "\\") {
+      i = skipEscape(text, chars, i);
+      continue;
+    }
+    blankChar(chars, ch);
+    i += 1;
+    if (ch === "[" && !cls) cls = true;
+    else if (ch === "]" && cls) cls = false;
+    else if (ch === "/" && !cls) break;
+    else if (ch === "\n") return i;
+  }
+  while (i < text.length && /[a-z]/i.test(text[i])) {
+    blankChar(chars, text[i]);
+    i += 1;
+  }
+  return i;
+}
+
+function blankTemplateExpr(text, chars, start) {
+  let i = start;
+  let depth = 0;
+  while (i < text.length) {
+    if (text[i] === "`") {
+      i = blankTemplate(text, chars, i);
+      continue;
+    }
+    if (text[i] === "'" || text[i] === '"') {
+      i = skipCssString(text, chars, i);
+      continue;
+    }
+    if (text[i] === "/" && text[i + 1] === "/") {
+      i = skipLineComment(text, chars, i);
+      continue;
+    }
+    if (text[i] === "/" && text[i + 1] === "*") {
+      i = skipCssComment(text, chars, i);
+      continue;
+    }
+    if (text[i] === "/" && isRegexStart(text, i)) {
+      i = skipJsRegex(text, chars, i);
+      continue;
+    }
+    if (text[i] === "{") depth += 1;
+    if (text[i] === "}") {
+      if (depth === 0) {
+        blankChar(chars, "}");
+        return i + 1;
+      }
+      depth -= 1;
+    }
+    pushKept(chars, text[i]);
+    i += 1;
+  }
+  return i;
+}
+
+function blankTemplate(text, chars, start) {
+  blankChar(chars, "`");
+  let i = start + 1;
+  while (i < text.length) {
+    if (text[i] === "\\") {
+      i = skipEscape(text, chars, i);
+      continue;
+    }
+    if (text[i] === "`") {
+      blankChar(chars, "`");
+      return i + 1;
+    }
+    if (text[i] === "$" && text[i + 1] === "{") {
+      blankChar(chars, "$");
+      blankChar(chars, "{");
+      i = blankTemplateExpr(text, chars, i + 2);
+      continue;
+    }
+    blankChar(chars, text[i]);
+    i += 1;
+  }
+  return i;
+}
+
 function blankJsFallback(text) {
   const chars = [];
   let i = 0;
@@ -114,8 +216,16 @@ function blankJsFallback(text) {
       i = skipCssComment(text, chars, i);
       continue;
     }
-    if (text[i] === "'" || text[i] === '"' || text[i] === "`") {
+    if (text[i] === "/" && isRegexStart(text, i)) {
+      i = skipJsRegex(text, chars, i);
+      continue;
+    }
+    if (text[i] === "'" || text[i] === '"') {
       i = skipCssString(text, chars, i);
+      continue;
+    }
+    if (text[i] === "`") {
+      i = blankTemplate(text, chars, i);
       continue;
     }
     pushKept(chars, text[i]);
@@ -127,6 +237,7 @@ function blankJsFallback(text) {
 export function stripJs(text, acorn) {
   const chars = text.split("");
   const blank = (start, end) => blankRange(chars, start, end);
+  let pos = 0;
   try {
     const parser = acorn.tokenizer(text, {
       ecmaVersion: "latest",
@@ -135,6 +246,7 @@ export function stripJs(text, acorn) {
     });
     for (;;) {
       const token = parser.getToken();
+      pos = token.end;
       if (token.type === acorn.tokTypes.eof) break;
       const blankable =
         token.type === acorn.tokTypes.string ||
@@ -143,8 +255,9 @@ export function stripJs(text, acorn) {
         token.type === acorn.tokTypes.invalidTemplate;
       if (blankable) blank(token.start, token.end);
     }
-  } catch {
-    return blankJsFallback(text);
+  } catch (err) {
+    const at = Number.isInteger(err.pos) ? err.pos : pos;
+    return chars.slice(0, at).join("") + blankJsFallback(text.slice(at));
   }
   return chars.join("");
 }

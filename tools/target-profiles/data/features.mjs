@@ -1,8 +1,8 @@
-/** First Chrome versions: @mdn/browser-compat-data 8.1.13 (javascript.operators.*, javascript.classes.*, javascript.regular_expressions.*, javascript.grammar.numeric_separators, javascript.statements.*). */
+/** First Chrome/Safari versions: @mdn/browser-compat-data 8.1.13, except js/class-fields minSafari 14.1 (PR2-008). */
 export const SYNTAX_FEATURES = [
   { id: "js/optional-chaining", minChrome: 80, minSafari: 13.1 },
   { id: "js/nullish-coalescing", minChrome: 80, minSafari: 13.1 },
-  { id: "js/class-fields", minChrome: 72, minSafari: 16 },
+  { id: "js/class-fields", minChrome: 72, minSafari: 14.1 },
   { id: "js/private-fields", minChrome: 74, minSafari: 14.1 },
   { id: "js/private-methods", minChrome: 84, minSafari: 15 },
   { id: "js/static-blocks", minChrome: 94, minSafari: 16.4 },
@@ -23,6 +23,11 @@ export const SYNTAX_FEATURES = [
   { id: "js/dynamic-import", minChrome: 63, minSafari: 11.1 },
   { id: "js/import-meta", minChrome: 64, minSafari: 11.1 },
   { id: "js/async-generators", minChrome: 63, minSafari: 12 },
+  { id: "js/private-in", minChrome: 91, minSafari: 15 },
+  { id: "js/regex-indices", minChrome: 90, minSafari: 15 },
+  { id: "js/regex-unicode-sets", minChrome: 112, minSafari: 17 },
+  { id: "js/import-attributes", minChrome: 123, minSafari: 17.2 },
+  { id: "js/export-ns-from", minChrome: 72, minSafari: 14.1 },
 ];
 
 /** Runtime APIs: @mdn/browser-compat-data 8.1.13 (javascript.builtins.*, api.*, webassembly.api.*). */
@@ -51,6 +56,18 @@ export const API_FEATURES = [
   { id: "js/intersection-observer", minChrome: 51, minSafari: 12.1, pattern: String.raw`\bIntersectionObserver\b` },
   { id: "js/bigint-call", minChrome: 67, minSafari: 14, pattern: String.raw`\bBigInt\s*\(` },
   { id: "js/wasm-shared", minChrome: 74, minSafari: 15.2, pattern: String.raw`new\s+WebAssembly\.Memory\s*\([^;]*shared\s*:\s*true` },
+  { id: "js/intl-plural-rules", minChrome: 63, minSafari: 13, pattern: String.raw`\bIntl\.PluralRules\b` },
+  { id: "js/fetch-signal", minChrome: 66, minSafari: 11.1, pattern: String.raw`\bfetch\s*\([^;]*\bsignal\s*:` },
+  { id: "js/string-trim-start", minChrome: 66, minSafari: 12, pattern: String.raw`\.(?:trimStart|trimEnd)\s*\(` },
+  { id: "js/clipboard", minChrome: 66, minSafari: 13.1, pattern: String.raw`\bnavigator\.clipboard\b` },
+  { id: "js/intl-format-to-parts", minChrome: 64, minSafari: 13, pattern: String.raw`\bNumberFormat(?:\s*\([^)]*\))?\s*\.formatToParts\s*\(` },
+  { id: "js/toggle-attribute", minChrome: 69, minSafari: 12, pattern: String.raw`\.toggleAttribute\s*\(` },
+  { id: "js/intl-locale", minChrome: 74, minSafari: 14, pattern: String.raw`\bIntl\.Locale\b` },
+  { id: "js/intl-display-names", minChrome: 81, minSafari: 14.1, pattern: String.raw`\bIntl\.DisplayNames\b` },
+  { id: "js/array-to-sorted", minChrome: 110, minSafari: 16, pattern: String.raw`\.(?:toSorted|toReversed|toSpliced|with)\s*\(` },
+  { id: "js/object-group-by", minChrome: 117, minSafari: 17.4, pattern: String.raw`\bObject\.groupBy\s*\(` },
+  { id: "js/promise-with-resolvers", minChrome: 119, minSafari: 17.4, pattern: String.raw`\bPromise\.withResolvers\s*\(` },
+  { id: "js/array-from-async", minChrome: 121, minSafari: 16.4, pattern: String.raw`\bArray\.fromAsync\s*\(` },
 ];
 
 /** CSS: @mdn/browser-compat-data 8.1.13 (css.properties.*, css.selectors.*, css.types.*, css.at-rules.*). */
@@ -64,19 +81,38 @@ export const CSS_FEATURES = [
   { id: "css/viewport-dynamic", minChrome: 108, minSafari: 15.4, pattern: String.raw`\d(?:\.\d+)?(?:dvh|svh|lvh)\b` },
   { id: "css/aspect-ratio", minChrome: 88, minSafari: 15, pattern: String.raw`(?:^|[{;])\s*aspect-ratio\s*:`, declaration: true },
   { id: "css/flex-gap", minChrome: 84, minSafari: 14.1, pattern: String.raw`(?:^|[{;\s])(?:row-gap|column-gap|gap)\s*:`, flexOnly: true },
+  { id: "css/grid-gap", minChrome: 66, minSafari: 12, pattern: String.raw`(?:^|[{;\s])(?:row-gap|column-gap|gap)\s*:`, gridOnly: true },
   { id: "css/inset", minChrome: 87, minSafari: 14.1, pattern: String.raw`(?:^|[{;\s])inset\s*:` },
-  { id: "css/backdrop-filter", minChrome: 76, minSafari: 18, pattern: String.raw`\bbackdrop-filter\s*:` },
-  { id: "css/overscroll-behavior", minChrome: 63, minSafari: 16, pattern: String.raw`\boverscroll-behavior(?:-block|-inline|-x|-y)?\s*:` },
+  { id: "css/backdrop-filter", minChrome: 76, minSafari: 18, pattern: String.raw`(?:^|[;{\s])backdrop-filter\s*:` },
+  { id: "css/overscroll-behavior", minChrome: 63, minSafari: 16, pattern: String.raw`(?:^|[;{\s])overscroll-behavior(?:-block|-inline|-x|-y)?\s*:` },
   { id: "css/env", minChrome: 69, minSafari: 11.1, pattern: String.raw`(?:^|[^\w-])env\s*\(` },
   { id: "css/color-mix", minChrome: 111, minSafari: 16.2, pattern: String.raw`color-mix\s*\(` },
   { id: "css/container", minChrome: 105, minSafari: 16, pattern: String.raw`@container\b` },
   { id: "css/logical-longhand", minChrome: 69, minSafari: 12.1, pattern: String.raw`\b(?:padding|margin|border(?:-width|-style|-color)?|inset|scroll-margin|scroll-padding)-(?:block|inline)-(?:start|end)\s*:` },
   { id: "css/logical-shorthand", minChrome: 87, minSafari: 14.1, pattern: String.raw`\b(?:padding|margin|border(?:-width|-style|-color)?|inset|scroll-margin|scroll-padding)-(?:block|inline)\s*:` },
-  { id: "css/content-visibility", minChrome: 85, minSafari: 18, pattern: String.raw`\bcontent-visibility\s*:` },
-  { id: "css/sticky", minChrome: 56, minSafari: 13, pattern: String.raw`\bposition\s*:\s*sticky\b` },
+  { id: "css/content-visibility", minChrome: 85, minSafari: 18, pattern: String.raw`(?:^|[;{\s])content-visibility\s*:` },
+  { id: "css/sticky", minChrome: 56, minSafari: 13, pattern: String.raw`(?:^|[;{\s])position\s*:\s*(?:-webkit-)?sticky\b` },
   { id: "css/conic-gradient", minChrome: 69, minSafari: 12.1, pattern: String.raw`conic-gradient\s*\(` },
   { id: "css/layer", minChrome: 99, minSafari: 15.4, pattern: String.raw`@layer\b` },
+  { id: "css/display-contents", minChrome: 65, minSafari: 11.1, pattern: String.raw`(?:^|[;{\s])display\s*:\s*contents\b` },
+  { id: "css/color-scheme", minChrome: 81, minSafari: 13, pattern: String.raw`(?:^|[;{\s])color-scheme\s*:` },
+  { id: "css/property", minChrome: 85, minSafari: 16.4, pattern: String.raw`@property\b` },
+  { id: "css/accent-color", minChrome: 93, minSafari: 15.4, pattern: String.raw`(?:^|[;{\s])accent-color\s*:` },
+  { id: "css/scrollbar-gutter", minChrome: 94, minSafari: 18.2, pattern: String.raw`(?:^|[;{\s])scrollbar-gutter\s*:` },
+  { id: "css/prefers-reduced-motion", minChrome: 74, minSafari: 10.1, pattern: String.raw`\bprefers-reduced-motion\b`, preludeOk: true },
+  { id: "css/prefers-color-scheme", minChrome: 76, minSafari: 12.1, pattern: String.raw`\bprefers-color-scheme\b`, preludeOk: true },
+  { id: "css/popover-open", minChrome: 114, minSafari: 17, pattern: String.raw`:popover-open\b` },
+  { id: "css/subgrid", minChrome: 117, minSafari: 16, pattern: String.raw`\bsubgrid\b` },
+  { id: "css/starting-style", minChrome: 117, minSafari: 17.5, pattern: String.raw`@starting-style\b` },
+  { id: "css/view-transitions", minChrome: 111, minSafari: 18, pattern: String.raw`(?:view-transition-name\s*:|::view-transition)` },
+  { id: "css/anchor-positioning", minChrome: 125, minSafari: 26, pattern: String.raw`(?:^|[;{\s])(?:anchor-name|position-anchor)\s*:` },
 ];
 
 export const ALL_FEATURES = [...SYNTAX_FEATURES, ...API_FEATURES, ...CSS_FEATURES];
 export const FEATURE_IDS = ALL_FEATURES.map((feature) => feature.id);
+
+for (const feature of ALL_FEATURES) {
+  if (typeof feature.minChrome !== "number" || typeof feature.minSafari !== "number") {
+    throw new Error(`Feature ${feature.id} needs minChrome and minSafari`);
+  }
+}

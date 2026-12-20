@@ -32,8 +32,8 @@ export function scanFile(filePath, text, profile) {
   const lines = buildLineTable(text);
   if (JS_EXT.has(ext)) {
     const acorn = loadAcorn();
-    scanSyntax(filePath, text, profile, findings, acorn);
-    scanApis(filePath, stripJs(text, acorn), profile, findings, lines);
+    const parsed = scanSyntax(filePath, text, profile, findings, acorn);
+    if (parsed) scanApis(filePath, stripJs(text, acorn), profile, findings, lines);
   } else if (CSS_EXT.has(ext)) {
     scanCss(filePath, stripCss(text), profile, findings, lines);
   }

@@ -3,6 +3,7 @@
 // Usage: node tools/target-profiles/check_profiles.mjs --profile <id> [--json] [paths...]
 // Walking skips node_modules, www, bin, and .git (an explicit root named www is still scanned).
 // Files named server.js and mlkem.cjs are skipped. Credential-like names are refused unread.
+// --help prints this usage as text even with --json. Explicit paths resolve against process.cwd().
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,24 +13,31 @@ import { CSS_EXT, JS_EXT, loadAcorn, scanFile } from "./rules.mjs";
 const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
 const IGNORE_DIR_NAMES = new Set(["node_modules", "www", "bin", ".git"]);
 const IGNORE_FILE_BASENAMES = new Set(["server.js", "mlkem.cjs"]);
-const CREDENTIAL_RE =
-  /(?:^|[/\\])(?:\.env(?:\.[^/\\]*)?|[^/\\]*secrets?\.[^/\\]*|[^/\\]*credentials[^/\\]*|[^/\\]*tokens?[^/\\]*|id_rsa[^/\\]*|[^/\\]+\.(?:pem|key|crt|p12|pfx))$/i;
+const CREDENTIAL_EXT_RE = /\.(?:pem|key|p12|pfx|crt|jks|keystore)$/i;
+const CREDENTIAL_NAME_RE =
+  /^(?:\.env(?:\..+)?|id_(?:rsa|dsa|ecdsa|ed25519)(?:\..+)?|secrets?\..+|credentials.*|token|tokens|tokens?\.(?:json|ya?ml|toml|env|txt))$/i;
 const TOP_FILES = 15;
 
 function usageText() {
   const list = PROFILE_IDS.join(", ");
   return `Usage: node tools/target-profiles/check_profiles.mjs --profile <${list}> [--json] [paths...]
 Walking skips node_modules, www, bin, .git. Files named server.js and mlkem.cjs are skipped.
-Credential-like paths (.env*, secrets.*, credentials, tokens, keys, *.pem/*.key/*.crt/*.p12/*.pfx, id_rsa) are refused.
+Credential-like paths (.env*, *.pem/*.key/*.p12/*.pfx/*.crt, secrets.*, credentials*, id_rsa*, token/tokens.json) are refused unread and listed.
+--help prints this text even when --json is set. Explicit paths resolve against the current working directory.
 Exit 0 clean, 1 findings, 2 bad input. Zero scanned files is exit 2.
 `;
 }
 
 function takeProfile(arg, argv, i, profile) {
   if (profile != null) return { error: "Repeated --profile", consumed: 0 };
-  if (arg.startsWith("--profile=")) return { profile: arg.slice("--profile=".length), consumed: 1 };
-  if (!argv[i + 1]) return { error: "Missing --profile value", consumed: 0 };
-  return { profile: argv[i + 1], consumed: 2 };
+  if (arg.startsWith("--profile=")) {
+    const value = arg.slice("--profile=".length);
+    if (!value || value.startsWith("-")) return { error: "Missing --profile value", consumed: 0 };
+    return { profile: value, consumed: 1 };
+  }
+  const value = argv[i + 1];
+  if (!value || value.startsWith("-")) return { error: "Missing --profile value", consumed: 0 };
+  return { profile: value, consumed: 2 };
 }
 
 function parseArgs(argv) {
@@ -62,7 +70,8 @@ function emitError(json, message) {
 }
 
 function isCredential(absPath) {
-  return CREDENTIAL_RE.test(absPath.replaceAll("\\", "/"));
+  const name = path.basename(absPath);
+  return CREDENTIAL_EXT_RE.test(name) || CREDENTIAL_NAME_RE.test(name);
 }
 
 function shouldSkipFile(absPath, name, explicit) {
@@ -87,9 +96,12 @@ function collectFiles(rootDir, skipped) {
     if (ent.isDirectory()) {
       if (IGNORE_DIR_NAMES.has(ent.name)) continue;
       files.push(...collectFiles(full, skipped));
-    } else if (ent.isFile() && !shouldSkipFile(full, ent.name, false)) {
-      files.push(full);
+      continue;
     }
+    if (!ent.isFile()) continue;
+    const why = shouldSkipFile(full, ent.name, false);
+    if (why === "credential-like path refused") skipped.push(`${rel(full)}: ${why}`);
+    else if (!why) files.push(full);
   }
   return files;
 }
@@ -118,7 +130,7 @@ function resolveScanPaths(pathsArg, skipped) {
 function resolveExplicit(pathsArg, skipped) {
   const resolved = [];
   for (const p of pathsArg) {
-    const abs = path.isAbsolute(p) ? p : path.join(repoRoot, p);
+    const abs = path.isAbsolute(p) ? p : path.resolve(process.cwd(), p);
     if (!fs.existsSync(abs)) return { error: `Path not found: ${p}` };
     const stRes = statPath(abs, p);
     if (stRes.error) return { error: stRes.error };
@@ -150,15 +162,25 @@ function summarize(findings) {
     byRule: Object.fromEntries([...byRule.entries()].sort((a, b) => b[1] - a[1])),
     topFiles: ranked.slice(0, TOP_FILES).map(([file, count]) => ({ file: rel(file), count })),
     truncated: ranked.length > TOP_FILES,
+    rankedFiles: ranked.length,
   };
 }
 
-function formatJson(profile, files, findings, summary) {
+function formatSkipped(skipped) {
+  if (skipped.length === 0) return "";
+  let out = `Skipped ${skipped.length} file(s):\n`;
+  for (const line of skipped) out += `  ${line}\n`;
+  return out;
+}
+
+function formatJson(profile, files, findings, summary, skipped) {
   return `${JSON.stringify(
     {
       profile: profile.id,
       label: profile.label,
       filesScanned: files.length,
+      skippedCount: skipped.length,
+      skipped,
       summary,
       findings: findings.map((f) => ({
         file: rel(f.file),
@@ -174,14 +196,15 @@ function formatJson(profile, files, findings, summary) {
   )}\n`;
 }
 
-function formatText(profile, files, findings, summary) {
-  let out = `Profile ${profile.id} (${profile.label}): ${files.length} files, ${summary.total} finding(s)\n`;
+function formatText(profile, files, findings, summary, skipped) {
+  let out = `Profile ${profile.id} (${profile.label}): ${files.length} files, ${summary.total} finding(s), ${skipped.length} skipped\n`;
+  out += formatSkipped(skipped);
   if (summary.total === 0) return out;
   out += "Counts by rule:\n";
   for (const [rule, count] of Object.entries(summary.byRule)) out += `  ${rule}: ${count}\n`;
   out += "Top files:\n";
   for (const { file, count } of summary.topFiles) out += `  ${count}\t${file}\n`;
-  if (summary.truncated) out += `  (truncated; ${Object.keys(summary.byRule).length} rules)\n`;
+  if (summary.truncated) out += `  (truncated; ${summary.rankedFiles} files)\n`;
   for (const f of findings) {
     const col = f.column != null ? `:${f.column}` : "";
     const extra = f.detail ? ` (${f.detail})` : "";
@@ -240,7 +263,9 @@ function run(argv) {
   }
   const findings = scanAll(resolved.files, profile);
   const summary = summarize(findings);
-  const body = args.json ? formatJson(profile, resolved.files, findings, summary) : formatText(profile, resolved.files, findings, summary);
+  const body = args.json
+    ? formatJson(profile, resolved.files, findings, summary, skipped)
+    : formatText(profile, resolved.files, findings, summary, skipped);
   process.stdout.write(body);
   return findings.length > 0 ? 1 : 0;
 }

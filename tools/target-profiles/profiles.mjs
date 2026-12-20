@@ -29,8 +29,14 @@ export const PROFILES = {
 export const PROFILE_IDS = Object.keys(PROFILES);
 
 export function featureApplies(feature, profile) {
-  if (profile.safariVersion != null) {
-    return feature.minSafari != null && feature.minSafari > profile.safariVersion;
+  if (feature.minChrome == null || feature.minSafari == null) {
+    throw new Error(`Feature ${feature.id} needs minChrome and minSafari`);
   }
+  if (profile.safariVersion != null) return feature.minSafari > profile.safariVersion;
   return feature.minChrome > (profile.chromeVersion ?? 0);
+}
+
+export function featureDetail(feature, profile) {
+  if (profile.safariVersion != null) return `Safari ${feature.minSafari}+`;
+  return `Chrome ${feature.minChrome}+`;
 }
