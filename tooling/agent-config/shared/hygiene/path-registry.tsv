@@ -924,6 +924,10 @@ tmp/stremio-webos25/harness/implementation/ledger-fixes-notes.md	notes	Notes of 
 tmp/stremio-webos25/harness/implementation/css-lint-notes.md	notes	Notes of the CSS token lint calibration	unit	transient	
 tmp/stremio-webos25/harness/implementation/css-lint-evidence.md	evidence	Evidence of CSS token lint calibration	unit	transient	
 tmp/stremio-webos25/harness/implementation/small-tools-fixes-2-evidence.md	evidence	Evidence of small tools fixes round 2	unit	transient	
+tmp/stremio-webos25/harness/implementation/ledger-fixes-evidence.md	evidence	Evidence of the ledger and intake gate fixes	unit	transient	
+tmp/stremio-webos25/harness/implementation/plan-assembler-fixes-notes.md	notes	plan assembler fixes notes	unit	transient	
+tmp/stremio-webos25/harness/implementation/target-profile-checker-notes.md	notes	target profile checker notes	unit	transient	
+tmp/stremio-webos25/harness/implementation/target-profile-checker-evidence.md	evidence	target profile checker evidence	unit	consolidate	
 tmp/stremio-webos25/harness/**	harness data	Gate, TV batch, tests and run data (first match wins: earlier specific rows keep their own lifecycle)	orchestrator	transient	classified at the reorganization: used by the final plan or deleted
 tmp/stremio-webos25/shots/**	evidence	Screenshots of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
 tmp/stremio-webos25/videos/**	evidence	Videos of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
