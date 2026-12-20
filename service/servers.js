@@ -9,6 +9,7 @@ function probe(candidate, callback, timeoutMs) {
     var done = false;
     var finish = function(ok) { if (!done) { done = true; callback(ok); } };
     var req = http.get(opts, function(res) {
+        res.on('error', function() { finish(false); });
         res.resume();
         finish(res.statusCode === 200);
     });

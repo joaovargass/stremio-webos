@@ -38,8 +38,14 @@ function pickTranscoder(source) {
     return lanTranscoder(source) || localTranscoder();
 }
 
+function validHlsSessionId(id) {
+    if (id === 'probe') return true;
+    return typeof id === 'string' && id.length >= 8 && id.length <= 64 && /^[0-9a-f]+$/i.test(id);
+}
+
 function transcoderFor(req, source) {
     var id = (/^\/hlsv2\/([^/?]+)/.exec(req.url) || [])[1];
+    if (id && !validHlsSessionId(id)) id = null;
     var pinned = id && id !== 'probe' ? state.hlsSessions[id] : null;
     if (pinned && (net.isLocal(pinned) || (state.serverStatus[url.format(pinned)] && net.allowed(url.format(pinned))))) return pinned;
     var target = pickTranscoder(source);

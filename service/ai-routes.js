@@ -20,14 +20,31 @@ function failAiJob(job, req, period, reason) {
     console.warn('[recommendations] The computer could not pick ' + period + ' rows: ' + reason);
 }
 
+var AI_BODY_MAX = 262144;
+var AI_ANSWER_MAX = 524288;
+
 function startAiJob(period, body) {
     var target = aiServer();
     if (!target) return false;
+    if (Buffer.byteLength(body) > AI_BODY_MAX) return false;
     var recs = state.tweaks.recommendations || {};
+    var prior = state.aiJobs[period];
+    if (prior && prior.req) {
+        try { prior.req.destroy(); } catch (_) {}
+        clearTimeout(prior.deadlineTimer);
+    }
     var job = state.aiJobs[period] = { status: 'working', at: Date.now() };
     var req = http.request({ hostname: target.hostname, port: target.port, path: target.path, method: 'POST', headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) } }, function(res) {
         var parts = [];
-        res.on('data', function(part) { parts.push(part); });
+        var bytes = 0;
+        res.on('data', function(part) {
+            bytes += part.length;
+            if (bytes <= AI_ANSWER_MAX) parts.push(part);
+        });
+        res.on('error', function(err) {
+            clearTimeout(deadline);
+            failAiJob(job, req, period, err.message);
+        });
         res.on('end', function() {
             clearTimeout(deadline);
             var answer = null;
@@ -39,6 +56,8 @@ function startAiJob(period, body) {
         });
     });
     var deadline = setTimeout(function() { failAiJob(job, req, period, 'deadline'); }, recs.aiDeadlineMs || 360000);
+    job.req = req;
+    job.deadlineTimer = deadline;
     req.setTimeout(recs.aiTimeoutMs || 300000, function() { req.destroy(new Error('no answer in time')); });
     req.on('error', function(err) {
         clearTimeout(deadline);

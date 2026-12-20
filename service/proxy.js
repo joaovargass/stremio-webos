@@ -19,6 +19,24 @@ function sendBody(req, proxy) {
     req.pipe(proxy);
 }
 
+var HOP_BY_HOP = { connection: 1, 'keep-alive': 1, 'proxy-authenticate': 1, 'proxy-authorization': 1, te: 1, trailer: 1, trailers: 1, 'transfer-encoding': 1, upgrade: 1, host: 1, 'proxy-connection': 1 };
+
+function upstreamHeaders(reqHeaders, target) {
+    var out = {};
+    Object.keys(reqHeaders || {}).forEach(function(name) {
+        if (!HOP_BY_HOP[String(name).toLowerCase()]) out[name] = reqHeaders[name];
+    });
+    out.host = target.port ? target.hostname + ':' + target.port : target.hostname;
+    return out;
+}
+
+function pipeUpstream(proxyRes, res) {
+    proxyRes.on('error', function() {
+        if (res.headersSent) res.destroy();
+    });
+    proxyRes.pipe(res);
+}
+
 function traceRequest(req, res) {
     var started = Date.now();
     var headersAt = null;
@@ -34,11 +52,11 @@ function traceRequest(req, res) {
 }
 
 function proxyRequest(req, res, target, source, path, onResponse) {
-    var opts = { hostname: target.hostname, port: target.port, path: routing.rewriteLoopback(path || req.url, target, source), method: req.method, headers: req.headers };
+    var opts = { hostname: target.hostname, port: target.port, path: routing.rewriteLoopback(path || req.url, target, source), method: req.method, headers: upstreamHeaders(req.headers, target) };
     var proxy = http.request(opts, function(proxyRes) {
         if (onResponse) return onResponse(proxyRes);
         res.writeHead(proxyRes.statusCode, proxyRes.headers);
-        proxyRes.pipe(res);
+        pipeUpstream(proxyRes, res);
     });
     control.attachUpstreamTimeout(proxy, res);
     proxy.on('error', function() {
@@ -46,7 +64,7 @@ function proxyRequest(req, res, target, source, path, onResponse) {
         res.writeHead(502);
         res.end();
     });
-    res.on('close', function() { if (!onResponse) proxy.destroy(); });
+    res.on('close', function() { if (!onResponse && !res.writableEnded) proxy.destroy(); });
     sendBody(req, proxy);
 }
 
@@ -89,12 +107,15 @@ function proxyHls(req, res, transcoder, source, onResponse) {
         proxyRequest(req, res, other, source, null, onResponse);
         return true;
     };
-    var opts = { hostname: transcoder.hostname, port: transcoder.port, path: routing.rewriteLoopback(cappedHlsUrl(req.url, transcoder), transcoder, source), method: req.method, headers: req.headers };
+    var opts = { hostname: transcoder.hostname, port: transcoder.port, path: routing.rewriteLoopback(cappedHlsUrl(req.url, transcoder), transcoder, source), method: req.method, headers: upstreamHeaders(req.headers, transcoder) };
     var proxy = http.request(opts, function(proxyRes) {
+        proxyRes.on('error', function() {
+            if (res.headersSent) res.destroy();
+        });
         if (proxyRes.statusCode >= 500 && moveOn('HTTP ' + proxyRes.statusCode)) return proxyRes.resume();
         if (onResponse) return onResponse(proxyRes);
         res.writeHead(proxyRes.statusCode, proxyRes.headers);
-        proxyRes.pipe(res);
+        pipeUpstream(proxyRes, res);
     });
     control.attachUpstreamTimeout(proxy, res);
     proxy.on('error', function(err) {
@@ -103,7 +124,7 @@ function proxyHls(req, res, transcoder, source, onResponse) {
         res.writeHead(502);
         res.end();
     });
-    res.on('close', function() { if (!moved && !onResponse) proxy.destroy(); });
+    res.on('close', function() { if (!moved && !onResponse && !res.writableEnded) proxy.destroy(); });
     sendBody(req, proxy);
 }
 
