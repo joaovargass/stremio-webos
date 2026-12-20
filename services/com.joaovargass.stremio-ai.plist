@@ -12,10 +12,14 @@
         <key>OLLAMA_MODEL</key><string>__OLLAMA_MODEL__</string>
     </dict>
     <key>RunAtLoad</key><true/>
-    <key>KeepAlive</key><true/>
+    <key>KeepAlive</key>
+    <dict>
+        <key>SuccessfulExit</key><false/>
+        <key>Crashed</key><true/>
+    </dict>
     <key>ThrottleInterval</key><integer>60</integer>
     <key>ProcessType</key><string>Background</string>
-    <key>StandardOutPath</key><string>__DEST__/airecs.log</string>
-    <key>StandardErrorPath</key><string>__DEST__/airecs.log</string>
+    <key>StandardOutPath</key><string>__DEST__/airecs.out.log</string>
+    <key>StandardErrorPath</key><string>__DEST__/airecs.err.log</string>
 </dict>
 </plist>

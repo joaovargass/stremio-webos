@@ -15,10 +15,14 @@
         <key>GATEWAY_PORT</key><string>__GATEWAY_PORT__</string>
     </dict>
     <key>RunAtLoad</key><true/>
-    <key>KeepAlive</key><true/>
+    <key>KeepAlive</key>
+    <dict>
+        <key>SuccessfulExit</key><false/>
+        <key>Crashed</key><true/>
+    </dict>
     <key>ThrottleInterval</key><integer>60</integer>
     <key>ProcessType</key><string>Background</string>
-    <key>StandardOutPath</key><string>__DEST__/discovery.log</string>
-    <key>StandardErrorPath</key><string>__DEST__/discovery.log</string>
+    <key>StandardOutPath</key><string>__DEST__/discovery.out.log</string>
+    <key>StandardErrorPath</key><string>__DEST__/discovery.err.log</string>
 </dict>
 </plist>

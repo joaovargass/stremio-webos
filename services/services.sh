@@ -15,12 +15,26 @@ DEST="$HOME/Library/Application Support/stremio-lan-server"
 NODE_BIN="${NODE_BIN:-/opt/homebrew/opt/node/bin/node}"
 [ -x "$NODE_BIN" ] || NODE_BIN="$(command -v node)"
 export NODE_BIN
-if [[ -f "$DEST/install.env" ]]; then
-  set -a
-  source "$DEST/install.env"
-  set +a
-  export NODE_BIN FFMPEG_DIR STREMIO_PORT SUBSYNC_PORT AI_PORT GATEWAY_PORT DISCOVERY_PORT OLLAMA_MODEL
-fi
+load_install_env() {
+  local file="$1" line key
+  [[ -f "$file" ]] || return 0
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line="${line%%#*}"
+    line="${line#"${line%%[![:space:]]*}"}"
+    [[ -z "$line" ]] && continue
+    case "$line" in
+      NODE_BIN=*|FFMPEG_DIR=*|STREMIO_PORT=*|SUBSYNC_PORT=*|AI_PORT=*|GATEWAY_PORT=*|DISCOVERY_PORT=*|OLLAMA_MODEL=*)
+        export "$line"
+        ;;
+      *)
+        key="${line%%=*}"
+        echo "install.env ignored key: $key" >&2
+        ;;
+    esac
+  done <"$file"
+}
+load_install_env "$DEST/install.env"
+export NODE_BIN FFMPEG_DIR STREMIO_PORT SUBSYNC_PORT AI_PORT GATEWAY_PORT DISCOVERY_PORT OLLAMA_MODEL
 FAILURES=0
 
 labels_for() {
@@ -37,13 +51,17 @@ resolved_plist() {
   local template="$DIR/$label.plist"
   local rendered
   # macOS mktemp only replaces trailing Xs: a private folder keeps the .plist name
-  rendered="$(mktemp -d "${TMPDIR:-/tmp}/stremio-services.XXXXXX")/$label.plist"
-  if [[ "$label" == com.indicium.amp-watch ]]; then
-    sed "s|__HOME__|$HOME|g" "$template" > "$rendered"
-  else
-    "$RENDER" "$template" > "$rendered"
-  fi
+  local dir="$(
+    mktemp -d "${TMPDIR:-/tmp}/stremio-services.XXXXXX"
+  )"
+  rendered="$dir/$label.plist"
+  "$RENDER" "$template" > "$rendered"
   print -r -- "$rendered"
+}
+
+remove_render_tree() {
+  local plist="$1"
+  rm -rf "$(dirname "$plist")"
 }
 
 action="${1:-status}"
@@ -77,7 +95,7 @@ for label in $(labels_for "$group"); do
           echo "failed      $label" >&2
           FAILURES=$((FAILURES + 1))
         fi
-        rm -f "$plist"
+        remove_render_tree "$plist"
       fi ;;
     off)
       if launchctl print "gui/$UIDN/$label" >/dev/null 2>&1; then

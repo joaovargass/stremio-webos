@@ -3,6 +3,7 @@
 <plist version="1.0">
 <dict>
     <key>Label</key><string>com.joaovargass.stremio-lan-server</string>
+    <!-- caffeinate -i keeps the Mac awake while this job is loaded; disable the service to allow sleep. -->
     <key>ProgramArguments</key>
     <array>
         <string>/usr/bin/caffeinate</string><string>-i</string>
@@ -20,10 +21,14 @@
         <key>FFPROBE_BIN</key><string>__FFPROBE_BIN__</string>
     </dict>
     <key>RunAtLoad</key><true/>
-    <key>KeepAlive</key><true/>
+    <key>KeepAlive</key>
+    <dict>
+        <key>SuccessfulExit</key><false/>
+        <key>Crashed</key><true/>
+    </dict>
     <key>ThrottleInterval</key><integer>60</integer>
     <key>ProcessType</key><string>Background</string>
-    <key>StandardOutPath</key><string>__DEST__/server.log</string>
-    <key>StandardErrorPath</key><string>__DEST__/server.log</string>
+    <key>StandardOutPath</key><string>__DEST__/server.out.log</string>
+    <key>StandardErrorPath</key><string>__DEST__/server.err.log</string>
 </dict>
 </plist>

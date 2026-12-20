@@ -5,7 +5,9 @@ set -euo pipefail
 
 template="${1:?template path}"
 HOME_DIR="${HOME:?}"
-NODE_BIN="${NODE_BIN:-$(command -v node)}"
+if [ -z "${NODE_BIN:-}" ]; then
+    NODE_BIN="$(command -v node)" || { echo "ERROR: node not found in PATH" >&2; exit 1; }
+fi
 BREW_PREFIX="${HOMEBREW_PREFIX:-$(brew --prefix 2>/dev/null || echo /opt/homebrew)}"
 FFMPEG_DIR="${FFMPEG_DIR:-$BREW_PREFIX/bin}"
 STREMIO_PORT="${STREMIO_PORT:-11480}"
@@ -21,11 +23,19 @@ require_digits() {
     esac
 }
 
-require_digits STREMIO_PORT "$STREMIO_PORT"
-require_digits SUBSYNC_PORT "$SUBSYNC_PORT"
-require_digits AI_PORT "$AI_PORT"
-require_digits GATEWAY_PORT "$GATEWAY_PORT"
-require_digits DISCOVERY_PORT "$DISCOVERY_PORT"
+require_port() {
+    require_digits "$1" "$2"
+    if [ "$2" -lt 1 ] || [ "$2" -gt 65535 ]; then
+        echo "ERROR: $1 must be between 1 and 65535 (got $2)" >&2
+        exit 1
+    fi
+}
+
+require_port STREMIO_PORT "$STREMIO_PORT"
+require_port SUBSYNC_PORT "$SUBSYNC_PORT"
+require_port AI_PORT "$AI_PORT"
+require_port GATEWAY_PORT "$GATEWAY_PORT"
+require_port DISCOVERY_PORT "$DISCOVERY_PORT"
 case "$OLLAMA_MODEL" in
     *[!A-Za-z0-9._:-]*|'') echo "ERROR: OLLAMA_MODEL has invalid characters" >&2; exit 1 ;;
 esac
@@ -33,6 +43,8 @@ esac
 GATEWAY_PORTS="${STREMIO_PORT},${SUBSYNC_PORT},${AI_PORT}"
 DEST="$HOME_DIR/Library/Application Support/stremio-lan-server"
 VENV_FFS="$HOME_DIR/.local/share/stremio-subsync/venv/bin/ffs"
+VENV_BIN="$(dirname "$VENV_FFS")"
+SUBSYNC_PATH="${VENV_BIN}:${FFMPEG_DIR}:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
 
 xml_escape() {
     local s=$1
@@ -71,6 +83,7 @@ sed \
   -e "s|__DISCOVERY_PORT__|$(plist_subst "$DISCOVERY_PORT")|g" \
   -e "s|__GATEWAY_PORTS__|$(plist_subst "$GATEWAY_PORTS")|g" \
   -e "s|__OLLAMA_MODEL__|$(plist_subst "$OLLAMA_MODEL")|g" \
+  -e "s|__SUBSYNC_PATH__|$(plist_subst "$SUBSYNC_PATH")|g" \
   "$template"
 )"
 
