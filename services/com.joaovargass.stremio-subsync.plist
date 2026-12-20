@@ -4,19 +4,20 @@
 <dict>
     <key>Label</key><string>com.joaovargass.stremio-subsync</string>
     <key>ProgramArguments</key>
-    <array><string>/opt/homebrew/opt/node/bin/node</string><string>/Users/indicium.tech/Library/Application Support/stremio-lan-server/subsync.js</string></array>
-    <key>WorkingDirectory</key><string>/Users/indicium.tech/Library/Application Support/stremio-lan-server</string>
+    <array><string>__NODE_BIN__</string><string>__DEST__/subsync.js</string></array>
+    <key>WorkingDirectory</key><string>__DEST__</string>
     <key>EnvironmentVariables</key>
     <dict>
-        <key>SUBSYNC_PORT</key><string>11481</string>
-        <key>FFMPEG_BIN</key><string>/opt/homebrew/bin/ffmpeg</string>
-        <key>FFS_BIN</key><string>/Users/indicium.tech/.local/share/stremio-subsync/venv/bin/ffs</string>
-        <key>PATH</key><string>/opt/homebrew/bin:/usr/bin:/bin</string>
+        <key>SUBSYNC_PORT</key><string>__SUBSYNC_PORT__</string>
+        <key>FFMPEG_BIN</key><string>__FFMPEG_BIN__</string>
+        <key>FFS_BIN</key><string>__FFS_BIN__</string>
+        <key>PATH</key><string>__FFMPEG_DIR__:/usr/bin:/bin</string>
     </dict>
     <key>RunAtLoad</key><true/>
     <key>KeepAlive</key><true/>
+    <key>ThrottleInterval</key><integer>60</integer>
     <key>ProcessType</key><string>Background</string>
-    <key>StandardOutPath</key><string>/Users/indicium.tech/Library/Application Support/stremio-lan-server/subsync.log</string>
-    <key>StandardErrorPath</key><string>/Users/indicium.tech/Library/Application Support/stremio-lan-server/subsync.log</string>
+    <key>StandardOutPath</key><string>__DEST__/subsync.log</string>
+    <key>StandardErrorPath</key><string>__DEST__/subsync.log</string>
 </dict>
 </plist>
