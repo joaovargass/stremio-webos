@@ -1,52 +1,36 @@
-/** Named browser target profiles for static compatibility checks. */
+/** Named browser target profiles. Features apply when minChrome/minSafari is greater than the profile ceiling. */
 
-/** @typedef {{ id: string, label: string, ecmaVersion: number | null, rules: string[] }} TargetProfile */
-
-const STRICT_JS = [
-  "js/optional-chaining",
-  "js/nullish-coalescing",
-  "js/class-fields",
-  "js/bigint",
-  "js/resize-observer",
-  "js/structured-clone",
-  "js/promise-all-settled",
-  "js/wasm-post-mvp",
-];
-
-const STRICT_CSS = [
-  "css/flex-gap",
-  "css/aspect-ratio",
-  "css/inset",
-  "css/is-where",
-  "css/backdrop-filter",
-];
+/** @typedef {{ id: string, label: string, chromeVersion?: number, safariVersion?: number }} TargetProfile */
 
 /** @type {Record<string, TargetProfile>} */
 export const PROFILES = {
   "samsung-m63": {
     id: "samsung-m63",
     label: "Samsung Tizen 5.0 (Chromium M63)",
-    ecmaVersion: 8,
-    rules: ["syntax/ecma-ceiling", ...STRICT_JS, ...STRICT_CSS],
+    chromeVersion: 63,
   },
   "lg-chrome68": {
     id: "lg-chrome68",
     label: "LG webOS Chrome 68 class",
-    ecmaVersion: 9,
-    rules: ["syntax/ecma-ceiling", ...STRICT_JS, ...STRICT_CSS],
+    chromeVersion: 68,
   },
   "mac-safari": {
     id: "mac-safari",
-    label: "macOS Safari (permissive)",
-    ecmaVersion: null,
-    rules: [],
+    label: "macOS Safari 16.4",
+    safariVersion: 16.4,
   },
   "web-modern": {
     id: "web-modern",
-    label: "Modern desktop browser (permissive)",
-    ecmaVersion: null,
-    rules: [],
+    label: "Modern desktop Chrome 120",
+    chromeVersion: 120,
   },
 };
 
 export const PROFILE_IDS = Object.keys(PROFILES);
+
+export function featureApplies(feature, profile) {
+  if (profile.safariVersion != null) {
+    return feature.minSafari != null && feature.minSafari > profile.safariVersion;
+  }
+  return feature.minChrome > (profile.chromeVersion ?? 0);
+}
