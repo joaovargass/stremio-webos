@@ -1003,6 +1003,10 @@ tmp/stremio-webos25/harness/implementation/mac-fixes-notes.md	notes	Notes of the
 tmp/stremio-webos25/harness/implementation/mac-fixes-evidence.md	evidence	Evidence of the Mac helper services fixes unit	unit	transient	
 tmp/stremio-webos25/harness/implementation/product-rerun-notes.md	notes	Notes of the product pages rerun unit	unit	transient	
 tmp/stremio-webos25/harness/implementation/product-rerun-evidence.md	evidence	Evidence of the product pages rerun unit	unit	transient	
+tmp/stremio-webos25/harness/implementation/samsung-shell-notes.md	notes	Notes of the Samsung shell widget unit	unit	transient	
+tmp/stremio-webos25/harness/implementation/samsung-shell-evidence.md	evidence	Evidence of the Samsung shell widget unit	unit	transient	
+tmp/stremio-webos25/harness/implementation/pwa-https-proof-notes.md	notes	Notes of the PWA over local HTTPS proof unit	unit	transient	
+tmp/stremio-webos25/harness/implementation/pwa-https-proof-evidence.md	evidence	Evidence of the PWA over local HTTPS proof unit	unit	transient	
 tmp/stremio-webos25/harness/**	harness data	Gate, TV batch, tests and run data (first match wins: earlier specific rows keep their own lifecycle)	orchestrator	transient	classified at the reorganization: used by the final plan or deleted
 tmp/stremio-webos25/shots/**	evidence	Screenshots of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
 tmp/stremio-webos25/videos/**	evidence	Videos of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
@@ -1026,6 +1030,8 @@ tmp/stremio-webos25/research/web-targets-runbook.md	documentation	runbook for th
 tmp/stremio-webos25/research/mac-app-runbook.md	runbook	rebuild mac Tauri Stremio shell proof	unit	consolidate	
 tmp/stremio-webos25/research/lg-simulation-runbook.md	runbook	LG Chromium engines and webOS CLI simulation runbook	unit	consolidate	
 tmp/stremio-webos25/research/samsung-thin-shell-research.md	research	Samsung Tizen thin shell research: hosted start page limits, key registration, packaging, M63 gaps	unit	consolidate	
+tmp/stremio-webos25/research/webos25-engine-research.md	research	LG webOS 25 engine (Chromium 120) and web feature support research for the lg-chrome120 profile	unit	consolidate	
+tmp/stremio-webos25/research/pwa-https-research.md	research	PWA over HTTPS from a home server research: stremio-web PWA state, HTTPS options ranking, mixed content, auth, Caddy recipe	unit	consolidate	
 tmp/stremio-webos25/research/**	research	Saved research notes	orchestrator	consolidate	kept where a decision of the final plan cites it, merged by topic
 tmp/stremio-webos25/opus/**	audit	Earlier audit documents	orchestrator	consolidate	findings folded into the plan, documents deleted
 tmp/stremio-webos25/rubric/**	rubric	Gate rubrics	orchestrator	permanent	used by the gate
