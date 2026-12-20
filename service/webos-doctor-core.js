@@ -108,7 +108,7 @@
 
     function heavyForTv(hash) {
         // A source whose bitrate the TV server measurably cannot sustain
-        var bitrate = hash ? (window.__stremioStreamBitrate || {})[hash] : null;
+        var bitrate = hash ? (window.__stremioStreamBitrate || {})[String(hash).toLowerCase()] : null;
         var learned = core.learned;
         return !!bitrate && learned.n >= 60 && bitrate > learned.rate * 1.1;
     }

@@ -146,6 +146,7 @@
 
     function edit(profile) {
         // Rename or delete: the name field opens the TV keyboard, Save and Delete follow it
+        if (editing && editing.box && editing.box.parentNode) editing.box.parentNode.removeChild(editing.box);
         editing = { profile: profile, field: 0 };
         var box = gate.appendChild(element('div', 'twk-profiles-edit'));
         var input = box.appendChild(element('input', 'twk-profiles-input'));
@@ -156,6 +157,7 @@
         var remove = box.appendChild(element('div', 'twk-profiles-action', t('profiles.delete')));
         var cancel = box.appendChild(element('div', 'twk-profiles-action', t('profiles.cancel')));
         if (state.list.length < 2) remove.classList.add('twk-disabled');
+        editing.box = box;
         editing.nodes = [input, save, remove, cancel];
         editing.run = [
             function () { input.focus(); },

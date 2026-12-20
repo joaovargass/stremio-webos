@@ -345,6 +345,7 @@
         "requestTimeoutMs": 8000,
         "catalogTtlMs": 21600000,
         "catalogCacheMax": 40,
+        "metaCacheMax": 300,
         "seenMax": 400,
         "seenMaxDays": 90,
         "seenWriteMs": 2000,

@@ -28,6 +28,7 @@
 
     function compact(meta) {
         // The fields the profile, the scoring and the screens use, so the cache stays small
+        if (!meta) return null;
         return {
             id: meta.id, type: meta.type, name: meta.name, genres: meta.genres || meta.genre || [],
             cast: (meta.cast || []).slice(0, 3), people: (meta.director || []).concat(meta.writer || []).slice(0, 4),
@@ -58,6 +59,15 @@
         keys.slice(0, keys.length - max).forEach(function (key) { delete catalogCache[key]; });
     }
 
+    function pruneMeta() {
+        // Drop the oldest compact metas past the cap so page storage cannot fill up
+        var max = config.metaCacheMax || 300;
+        var keys = Object.keys(metaCache);
+        if (keys.length <= max) return false;
+        keys.slice(0, keys.length - max).forEach(function (id) { delete metaCache[id]; });
+        return true;
+    }
+
     function catalog(type, id, extra) {
         // One page of a Cinemeta catalog, kept in memory for a few hours
         pruneCatalog();
@@ -65,9 +75,12 @@
         var cached = catalogCache[path];
         if (cached && Date.now() - cached.at < (config.catalogTtlMs || 21600000)) return cached.promise;
         var promise = fetchJson(config.cinemetaUrl.replace(/\/$/, '') + '/catalog/' + path + '.json').then(function (body) {
-            return ((body && body.metas) || []).map(compact);
+            return ((body && body.metas) || []).map(compact).filter(Boolean);
         });
         catalogCache[path] = { at: Date.now(), promise: promise };
+        promise.then(null, function () {
+            if (catalogCache[path] && catalogCache[path].promise === promise) delete catalogCache[path];
+        });
         pruneCatalog();
         return promise;
     }
@@ -78,6 +91,7 @@
         return fetchJson(config.cinemetaUrl.replace(/\/$/, '') + '/meta/' + type + '/' + encodeURIComponent(id) + '.json').then(function (body) {
             if (!body || !body.meta) return null;
             metaCache[id] = compact(body.meta);
+            pruneMeta();
             writeJson(META_KEY, metaCache);
             return metaCache[id];
         });
@@ -129,6 +143,8 @@
         seenDirty = true;
         if (!seenTimer) seenTimer = setTimeout(flushSeen, config.seenWriteMs || 2000);
     }
+
+    if (pruneMeta()) writeJson(META_KEY, metaCache);
 
     window.__twkRecsStore = {
         readJson: readJson,

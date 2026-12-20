@@ -31,7 +31,8 @@
         scroll.addEventListener('wheel', pauseFollowing);
         scroll.addEventListener('touchmove', pauseFollowing);
         scroll.addEventListener('scroll', function () {
-            if (!scroll.__twkProgrammaticScroll) pauseFollowing();
+            if (scroll.scrollTop + scroll.clientHeight >= scroll.scrollHeight - 2) return;
+            pauseFollowing();
         });
     }
 
@@ -64,10 +65,7 @@
     }
 
     function scrollToEnd() {
-        // Programmatic scrolls are marked so they do not count as the viewer scrolling
-        scroll.__twkProgrammaticScroll = true;
         scroll.scrollTop = scroll.scrollHeight;
-        requestAnimationFrame(function () { scroll.__twkProgrammaticScroll = false; });
     }
 
     function updateEntries(shown, detail) {

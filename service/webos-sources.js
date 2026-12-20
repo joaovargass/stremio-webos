@@ -32,13 +32,13 @@
         // The player hash ends with type, meta id and video id; a title page has type and meta id, and the video id for an episode
         var parts = (location.hash || '').split('/');
         if (parts[1] === 'detail' && parts.length >= 4) {
-            return { type: decodeURIComponent(parts[2]), metaId: decodeURIComponent(parts[3]), videoId: decodeURIComponent(parts[4] || parts[3]) };
+            return { type: shared.safeDecode(parts[2]), metaId: shared.safeDecode(parts[3]), videoId: shared.safeDecode(parts[4] || parts[3]) };
         }
         if (parts.length < 4) return null;
         return {
-            type: decodeURIComponent(parts[parts.length - 3]),
-            metaId: decodeURIComponent(parts[parts.length - 2]),
-            videoId: decodeURIComponent(parts[parts.length - 1])
+            type: shared.safeDecode(parts[parts.length - 3]),
+            metaId: shared.safeDecode(parts[parts.length - 2]),
+            videoId: shared.safeDecode(parts[parts.length - 1])
         };
     }
 
@@ -185,6 +185,10 @@
 
     function refreshDetails() {
         // Rewrite only the measured line of a row whose text changed, so the rows and the focus stay as they are
+        if (!items.filter(isSource).length && (window.__stremioRankedStreams || []).length) {
+            fill(null);
+            return;
+        }
         var latest = {};
         (window.__stremioRankedStreams || []).forEach(function (s) { latest[streamKey(s)] = s; });
         items.forEach(function (stream, i) {
@@ -218,7 +222,8 @@
         if (stream === SYNC) return window.__stremioSyncNow && window.__stremioSyncNow();
         if (!stream) return;
         if (onPlayer() && window.__stremioDoctor) return window.__stremioDoctor.playStream(stream, t('doctor.switch'));
-        if (stream.deepLinks && stream.deepLinks.player && window.__stremioHistory) window.__stremioHistory.navigate(stream.deepLinks.player.replace(/^#/, ''));
+        var path = shared.playerPath(stream);
+        if (path && window.__stremioHistory) window.__stremioHistory.navigate(path);
     }
 
     function onKey(e) {
@@ -288,17 +293,18 @@
             video.currentTime = 0;
             // The saved progress must start over too, or the next reload or source switch jumps back to it
             var parts = hash.split('/');
-            var playerMeta = decodeURIComponent(parts[parts.length - 2] || '');
+            var playerMeta = shared.safeDecode(parts[parts.length - 2] || '');
             if (playerMeta && window.core) Promise.resolve(window.core.dispatch({ action: 'Ctx', args: { action: 'RewindLibraryItem', args: playerMeta } }, 'ctx')).catch(function () {});
             notice(t('restart.startingOver'));
             return;
         }
         var best = (window.__stremioRankedStreams || [])[0];
-        var metaId = decodeURIComponent(hash.split('/')[3] || '');
-        if (hash.indexOf('#/detail') !== 0 || !best || !metaId || !window.core) return;
+        var metaId = shared.safeDecode(hash.split('/')[3] || '');
+        var path = shared.playerPath(best);
+        if (hash.indexOf('#/detail') !== 0 || !best || !metaId || !path || !window.core) return;
         notice(t('restart.startingOver'));
         Promise.resolve(window.core.dispatch({ action: 'Ctx', args: { action: 'RewindLibraryItem', args: metaId } }, 'ctx')).catch(function () {}).then(function () {
-            if (window.__stremioDoctor) window.__stremioDoctor.navigate(best.deepLinks.player.replace(/^#/, ''));
+            if (window.__stremioDoctor) window.__stremioDoctor.navigate(path);
         });
     }
 

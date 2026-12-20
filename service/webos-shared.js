@@ -238,12 +238,23 @@
         return TORRENT_URL.exec(url || '');
     }
 
+    function safeDecode(value) {
+        // Route and media values can hold a stray %; keep the raw text instead of throwing
+        try { return decodeURIComponent(value); } catch (_e) { return value; }
+    }
+
+    function playerPath(stream) {
+        // Player deep link without the leading hash, or empty when the stream has none
+        var link = stream && stream.deepLinks && stream.deepLinks.player;
+        return link ? String(link).replace(/^#/, '') : '';
+    }
+
     function sourceTorrent(src) {
         // The torrent behind a video, also while the TV plays an HLS conversion of it
         var direct = torrentOf(src);
         if (direct) return direct;
         var media = /[?&]mediaURL=([^&]+)/.exec(src || '');
-        return media && /\/hlsv2\//.test(src) ? torrentOf(decodeURIComponent(media[1])) : null;
+        return media && /\/hlsv2\//.test(src) ? torrentOf(safeDecode(media[1])) : null;
     }
 
     function bufferAhead(video) {
@@ -281,7 +292,7 @@
     // Back closes the top panel before the app sees the key, so it never leaves the screen behind the panel
     window.addEventListener('keydown', function (event) {
         if (!panels.current() || BACK_KEYS.indexOf(event.keyCode) === -1) return;
-        if (event.keyCode === 8 && isTextField(document.activeElement)) return;
+        if (isTextField(document.activeElement)) return;
         event.preventDefault();
         event.stopImmediatePropagation();
         panels.closeCurrent();
@@ -322,6 +333,8 @@
         onPlayer: onPlayer,
         torrentOf: torrentOf,
         sourceTorrent: sourceTorrent,
+        safeDecode: safeDecode,
+        playerPath: playerPath,
         bufferAhead: bufferAhead,
         languageCode: languageCode,
         sameLanguage: sameLanguage,

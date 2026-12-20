@@ -161,7 +161,7 @@
 
     function rememberBitrate(stream, bitrate) {
         if (!bitrate || !stream.infoHash) return;
-        window.__stremioStreamBitrate[stream.infoHash] = bitrate;
+        window.__stremioStreamBitrate[String(stream.infoHash).toLowerCase()] = bitrate;
         pruneOldest(window.__stremioStreamBitrate, 40);
     }
 
@@ -293,7 +293,16 @@
     function rankMetaDetails(state) {
         // Sort streams inside each addon group, then groups by their best stream
         var rank = config.ranking;
-        if (!rules || !rank.enabled || !state || !Array.isArray(state.streams)) return state;
+        if (!state || !Array.isArray(state.streams)) return state;
+        if (!rules || !rank.enabled) {
+            var selected = state.selected || {};
+            return finishRanking(state, {
+                signature: '',
+                groups: state.streams,
+                rankedFor: selected.streamPath ? selected.streamPath.id : null,
+                rankedStreams: uniqueRanked(state.streams.map(function (group) { return { group: group, best: 0 }; }))
+            });
+        }
         var context = rankingContext(state);
         var signature = rankingSignature(state, context);
         if (lastRanking && lastRanking.signature === signature) return finishRanking(state, lastRanking);
@@ -386,7 +395,6 @@
         summary: summary,
         prewarm: prewarm,
         liveLabel: liveLabel,
-        // Measure the current title's sources again, for the refresh row of the picker
         retest: function () { testSources(window.__stremioRankedFor, window.__stremioRankedStreams || [], true); }
     };
 })();

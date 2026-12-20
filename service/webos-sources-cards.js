@@ -70,7 +70,7 @@
             window.__twkNoAutoPlay = false;
             return;
         }
-        var videoId = decodeURIComponent(match[3]);
+        var videoId = shared.safeDecode(match[3]);
         var started = Date.now();
         var wait = setInterval(function () {
             // The ranked list of this episode arrives once the addons answered
@@ -78,10 +78,11 @@
             var best = window.__stremioRankedFor === videoId ? (window.__stremioRankedStreams || [])[0] : null;
             if (!best && Date.now() - started < (simple.autoPlayWaitMs || 15000)) return;
             clearInterval(wait);
-            if (!best) return;
+            var path = shared.playerPath(best);
+            if (!path) return;
             var short = window.__stremioTweaks && window.__stremioTweaks.summary ? window.__stremioTweaks.summary(best) : '';
             notice(t('simple.playingBest', { summary: short || t('doctor.nextSource') }));
-            if (window.__stremioDoctor) window.__stremioDoctor.navigate(best.deepLinks.player.replace(/^#/, ''), true);
+            if (window.__stremioDoctor) window.__stremioDoctor.navigate(path, true);
         }, 300);
     }
 

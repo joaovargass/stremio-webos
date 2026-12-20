@@ -40,8 +40,14 @@
         lines.push(line);
         // Each level has its own share of the ring, so a burst of detail lines never drops a warning
         if (++held[rank] > RING_LIMITS[rank]) {
-            lines.splice(lines.findIndex(function (old) { return rankOf(old) === rank; }), 1);
-            held[rank]--;
+            var idx = lines.findIndex(function (old) { return rankOf(old) === rank; });
+            if (idx >= 0) {
+                lines.splice(idx, 1);
+                held[rank]--;
+            } else {
+                held = [0, 0, 0];
+                lines.forEach(function (old) { held[rankOf(old)]++; });
+            }
         }
         window.dispatchEvent(new CustomEvent('twk-debug-line', { detail: line }));
         if (!shows(line) || pending) return;

@@ -69,7 +69,7 @@
 
     function keepsSubtitles(stream, current) {
         // When only files carry the viewer's subtitle language, a switch goes only to a file known to carry it, unless the current one is known not to
-        var wanted = window.__stremioSubs ? window.__stremioSubs.onlyInFile(decodeURIComponent(core.currentVideoId())) : null;
+        var wanted = window.__stremioSubs ? window.__stremioSubs.onlyInFile(core.shared.safeDecode(core.currentVideoId())) : null;
         if (!wanted || !current) return true;
         var has = function (s) {
             var langs = core.subtitleLangs[window.__twkEvidence.key(s)];
@@ -304,6 +304,8 @@
 
     function playStream(stream, prefix) {
         // Replace the current player entry with the chosen stream
+        var path = core.shared.playerPath(stream);
+        if (!path) return core.toast(t('doctor.noOtherSource'), 5000);
         // A short quality summary reads better than the release file name
         var short = window.__stremioTweaks && window.__stremioTweaks.summary ? window.__stremioTweaks.summary(stream) : '';
         var title = short || String(stream.description || stream.title || '').split('\n').filter(function (l) { return l && l.indexOf('⭐') !== 0 && l.indexOf('⚠') !== 0; })[0] || t('doctor.nextSource');
@@ -324,7 +326,7 @@
         var at = video ? video.__lastTime || video.currentTime || 0 : 0;
         core.pendingResume = { ms: Math.round(at * 1000), until: Date.now() + 30000 };
         // Replacing the player entry reloads the player and keeps the title page under it for Back
-        core.navigate(stream.deepLinks.player.replace(/^#/, ''), true);
+        core.navigate(path, true);
     }
 
     function remedy(video, hash, proxy, reason) {

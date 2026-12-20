@@ -15,7 +15,9 @@
         if (video.readyState >= 1) video.__twkResumeMs = Math.round((video.__lastTime || video.currentTime || 0) * 1000);
         var wasPlaying = !video.paused && !video.ended;
         if (window.__stremioInvalidateRetryAttempt) window.__stremioInvalidateRetryAttempt();
-        video.src = video.getAttribute('src');
+        var src = video.getAttribute('src') || video.currentSrc;
+        if (!src) return;
+        video.src = src;
         try { video.load(); } catch (_e) {}
         if (!wasPlaying) return;
         // The reload itself interrupts any earlier play request; only another refusal is worth a line

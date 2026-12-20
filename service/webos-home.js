@@ -110,6 +110,8 @@
         // Draw a page, keeping the viewer's place when it replaces a quicker one
         var self = this;
         var first = !this.page.rows.length && !this.page.billboard.length;
+        clearTimeout(this.timers.meta);
+        this.timers.meta = 0;
         this.page = page;
         page.onButtons = function () { if (!self.alive) return; self.renderButtons(); self.paint(); };
         this.renderButtons();
@@ -270,7 +272,10 @@
         clearTimeout(this.timers.trailer);
         clearTimeout(this.timers.next);
         clearTimeout(this.timers.meta);
-        this.timers.meta = setTimeout(function () { self.showMeta(self.focused().meta); }, config.metaSettleMs || 200);
+        this.timers.meta = setTimeout(function () {
+            var entry = self.focused();
+            if (entry) self.showMeta(entry.meta);
+        }, config.metaSettleMs || 200);
         this.paint();
     };
 

@@ -98,7 +98,8 @@
 
     function needed(stream) {
         // The bitrate the file needs, from its size and the runtime; 1 MB/s when either is unknown
-        return (window.__stremioStreamBitrate || {})[stream.infoHash] || 1048576;
+        var hash = stream && stream.infoHash ? String(stream.infoHash).toLowerCase() : '';
+        return (window.__stremioStreamBitrate || {})[hash] || 1048576;
     }
 
     function assess(stream) {
