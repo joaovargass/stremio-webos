@@ -992,6 +992,8 @@ tmp/stremio-webos25/harness/implementation/engine-modules-fixes-evidence.md	evid
 tmp/stremio-webos25/harness/implementation/product-lg-run-notes.md	notes	LG product engine run worker notes	unit	transient	
 tmp/stremio-webos25/harness/implementation/product-lg-evidence.md	evidence	LG Chromium 68-108 product page CDP evidence	unit	consolidate	
 tmp/stremio-webos25/harness/implementation/build-tools-fixes-notes.md	notes	Implementation notes for build tools review fixes BT-001 through BT-020	unit	transient	
+tmp/stremio-webos25/harness/implementation/tv-fixes-b-notes.md	notes	Notes of the TV service network and security fixes unit	unit	transient	
+tmp/stremio-webos25/harness/implementation/build-tools-fixes-evidence.md	evidence	Evidence table for build tools review fixes BT-001 through BT-020 and the stub suite	unit	consolidate	
 tmp/stremio-webos25/harness/**	harness data	Gate, TV batch, tests and run data (first match wins: earlier specific rows keep their own lifecycle)	orchestrator	transient	classified at the reorganization: used by the final plan or deleted
 tmp/stremio-webos25/shots/**	evidence	Screenshots of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
 tmp/stremio-webos25/videos/**	evidence	Videos of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
