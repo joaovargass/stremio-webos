@@ -973,6 +973,17 @@ tmp/stremio-webos25/harness/implementation/cursor-provider-test-notes.md	notes	C
 tmp/stremio-webos25/harness/implementation/build-fixes-notes.md	notes	Working notes for Mac make-build patch and palette fixes	build-fixes unit	transient	
 tmp/stremio-webos25/harness/implementation/launcher-backup_samsung-sim/chromium_engine_lifecycle.mjs	notes	pre-edit backup of Chromium 63 launcher lifecycle	unit	transient	
 tmp/stremio-webos25/harness/implementation/launcher-backup_samsung-sim/chromium_engine_http.mjs	notes	pre-edit backup of Chromium 63 launcher HTTP helpers	unit	transient	
+tmp/stremio-webos25/harness/implementation/product-m63-run-notes.md	notes	Chromium 63 product pages live-run notes	product-m63 test unit	transient	
+tmp/stremio-webos25/harness/implementation/lg-engines-notes.md	notes	LG Chromium engines implementation notes	unit	transient	
+tmp/stremio-webos25/harness/implementation/product-m63-evidence.md	evidence	Chromium 63 product pages live-run evidence	product-m63 test unit	consolidate	
+tmp/stremio-webos25/harness/implementation/web-launcher-fixes-notes.md	note	Web launcher ME fixes unit notes	unit	transient	
+tmp/stremio-webos25/harness/implementation/web-launcher-fixes-evidence.md	evidence	Web launcher ME fixes verification	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/mac-app-proof-notes.md	notes	mac Tauri proof unit working notes	unit	transient	
+tmp/stremio-webos25/harness/implementation/mac-app-proof-evidence.md	evidence	mac Tauri WKWebView proof commands and outputs	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/profile-checker-fixes2-notes.md	notes	profile checker second-pass fix notes	unit	transient	
+tmp/stremio-webos25/harness/implementation/lg-engines-evidence.md	evidence	LG Chromium engine download launch and webOS CLI packaging evidence	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/launcher-backup_lg-engines/**	notes	pre-edit backup of Chromium engine launcher modules	unit	transient	
+tmp/stremio-webos25/harness/implementation/profile-checker-fixes2-evidence.md	evidence	profile checker second-pass review-fix evidence	unit	consolidate	
 tmp/stremio-webos25/harness/**	harness data	Gate, TV batch, tests and run data (first match wins: earlier specific rows keep their own lifecycle)	orchestrator	transient	classified at the reorganization: used by the final plan or deleted
 tmp/stremio-webos25/shots/**	evidence	Screenshots of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
 tmp/stremio-webos25/videos/**	evidence	Videos of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
@@ -993,6 +1004,8 @@ tmp/stremio-webos25/research/exhaustive_read_deterministic_checks_2026-12-18.md	
 tmp/stremio-webos25/research/R130-judging-parameters.md	research	Document parameter checks and source-read status	unit	permanent	
 tmp/stremio-webos25/research/samsung-simulation-runbook.md	research	Samsung Chromium 63 and Tizen CLI simulation runbook	unit	permanent	
 tmp/stremio-webos25/research/web-targets-runbook.md	documentation	runbook for the official Stremio web client and modern desktop engines	unit	permanent	
+tmp/stremio-webos25/research/mac-app-runbook.md	runbook	rebuild mac Tauri Stremio shell proof	unit	consolidate	
+tmp/stremio-webos25/research/lg-simulation-runbook.md	runbook	LG Chromium engines and webOS CLI simulation runbook	unit	consolidate	
 tmp/stremio-webos25/research/**	research	Saved research notes	orchestrator	consolidate	kept where a decision of the final plan cites it, merged by topic
 tmp/stremio-webos25/opus/**	audit	Earlier audit documents	orchestrator	consolidate	findings folded into the plan, documents deleted
 tmp/stremio-webos25/rubric/**	rubric	Gate rubrics	orchestrator	permanent	used by the gate
