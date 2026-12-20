@@ -5,6 +5,7 @@ var state = require('./state');
 var net = require('./network-addresses');
 var util = require('./launch-util');
 var routing = require('./routing');
+var control = require('./control');
 
 function readRange(server, filePath, range, done) {
     var finish = util.once(done);
@@ -13,24 +14,28 @@ function readRange(server, filePath, range, done) {
         res.on('end', function() { finish(total ? parseInt(total[1], 10) : null); });
         res.resume();
     });
-    req.setTimeout((state.tweaks.prewarm || {}).timeoutMs || 120000, function() { req.destroy(); });
+    req.setTimeout((state.tweaks.prewarm || {}).timeoutMs || 120000, function() { req.destroy(); finish(null); });
     req.on('error', function() { finish(null); });
 }
 
 function seedPeers(hash, server, done) {
     var boost = state.tweaks.peerBoost || {};
     var key = hash + '@' + server.host;
-    var finish = util.once(done);
+    var waitTimer = null;
+    var finish = util.once(function() {
+        if (waitTimer) clearTimeout(waitTimer);
+        done();
+    });
     if (state.ownServer && net.isLocal(server)) require('./app-cache').ensureCacheDir(hash);
     if (state.seeded[key] || !state.tweaks.trackers || boost.enabled === false) return finish();
     state.seeded[key] = true;
     var sources = state.tweaks.trackers.map(function(t) { return 'tracker:' + t; }).concat(['dht:' + hash]);
     var body = JSON.stringify({ torrent: { infoHash: hash }, peerSearch: Object.assign({ sources: sources }, state.tweaks.peerSearch) });
+    waitTimer = setTimeout(finish, boost.waitMs || 500);
     var req = http.request({ hostname: server.hostname, port: server.port, path: '/' + hash + '/create', method: 'POST', headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) } }, function(res) {
         res.resume();
         finish();
     });
-    setTimeout(finish, boost.waitMs || 500);
     req.setTimeout((state.tweaks.prewarm || {}).timeoutMs || 120000, function() { req.destroy(); });
     req.on('error', function() { finish(); });
     req.end(body);
@@ -89,8 +94,9 @@ function warmTorrent(hash, server, query) {
     });
 }
 
-function serveWarm(reqUrl, res) {
-    var query = url.parse(reqUrl, true).query;
+function serveWarm(req, res) {
+    if (!control.requirePost(req, res)) return;
+    var query = url.parse(req.url, true).query;
     var hash = String(query.hash || '').toLowerCase();
     var valid = /^[0-9a-f]{40}$/.test(hash);
     if (valid && query.lan === '1' && routing.remoteFallback() && !state.routes[hash]) routing.setRoute(hash, routing.remoteFallback());
@@ -168,8 +174,9 @@ function verifyMirror(primaryPath, mirrorHash, mirrorIdx) {
     return true;
 }
 
-function serveMirror(reqUrl, res) {
-    var query = url.parse(reqUrl, true).query;
+function serveMirror(req, res) {
+    if (!control.requirePost(req, res)) return;
+    var query = url.parse(req.url, true).query;
     var hash = String(query.hash || '').toLowerCase();
     var other = String(query.with || '').toLowerCase();
     var valid = /^[0-9a-f]{40}$/.test(hash) && /^[0-9a-f]{40}$/.test(other) && hash !== other;
@@ -179,8 +186,9 @@ function serveMirror(reqUrl, res) {
     res.end(JSON.stringify({ file: primaryPath, checking: !!started, mirrors: (state.mirrors[primaryPath] || []).map(function(m) { return m.path; }) }));
 }
 
-function serveForget(reqUrl, res) {
-    var hash = String(url.parse(reqUrl, true).query.hash || '').toLowerCase();
+function serveForget(req, res) {
+    if (!control.requirePost(req, res)) return;
+    var hash = String(url.parse(req.url, true).query.hash || '').toLowerCase();
     var removed = Object.keys(state.touched).filter(function(key) {
         return state.touched[key].hash === hash && state.touched[key].open === 0;
     }).map(function(key) {
@@ -193,9 +201,7 @@ function serveForget(reqUrl, res) {
     res.end(JSON.stringify({ hash: hash, removed: removed }));
 }
 
-function removeIdleTorrents() {
-    var played = (state.tweaks.servers.idleTorrentMinutes || 0) * 60000;
-    var warmed = (state.tweaks.servers.warmIdleMinutes || 0) * 60000;
+function expireIdleTouched(played, warmed) {
     if (!played) return;
     Object.keys(state.touched).forEach(function(key) {
         var entry = state.touched[key];
@@ -204,6 +210,25 @@ function removeIdleTorrents() {
         removeTorrent(entry);
         console.log('[torrents] Removed ' + state.serviceLog.torrentName(entry.hash) + ' from ' + entry.server.host + ': nothing read it for ' + Math.round(limit / 60000) + ' minutes');
     });
+}
+
+function capTouchedMaps() {
+    var max = (state.tweaks.servers || {}).touchedMax || 256;
+    Object.keys(state.touched).sort(function(a, b) {
+        return (state.touched[a].at || 0) - (state.touched[b].at || 0);
+    }).forEach(function(key) {
+        if (Object.keys(state.touched).length <= max) return;
+        var entry = state.touched[key];
+        if (!entry || entry.open > 0) return;
+        removeTorrent(entry);
+    });
+}
+
+function removeIdleTorrents() {
+    var played = (state.tweaks.servers.idleTorrentMinutes || 0) * 60000;
+    var warmed = (state.tweaks.servers.warmIdleMinutes || 0) * 60000;
+    expireIdleTouched(played, warmed);
+    capTouchedMaps();
 }
 
 module.exports = {

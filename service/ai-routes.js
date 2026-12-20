@@ -12,25 +12,37 @@ function aiServer() {
     return computer && info.aiPort ? url.parse('http://' + net.urlHost(url.parse(computer).hostname) + ':' + info.aiPort + '/recommend') : null;
 }
 
+function failAiJob(job, req, period, reason) {
+    if (job.status !== 'working') return;
+    job.status = 'failed';
+    job.answer = null;
+    try { req.destroy(); } catch (_) {}
+    console.warn('[recommendations] The computer could not pick ' + period + ' rows: ' + reason);
+}
+
 function startAiJob(period, body) {
     var target = aiServer();
     if (!target) return false;
+    var recs = state.tweaks.recommendations || {};
     var job = state.aiJobs[period] = { status: 'working', at: Date.now() };
     var req = http.request({ hostname: target.hostname, port: target.port, path: target.path, method: 'POST', headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) } }, function(res) {
         var parts = [];
         res.on('data', function(part) { parts.push(part); });
         res.on('end', function() {
+            clearTimeout(deadline);
             var answer = null;
             try { answer = JSON.parse(Buffer.concat(parts).toString('utf8')); } catch (_) {}
+            if (job.status !== 'working') return;
             job.status = res.statusCode === 200 && answer && answer.rows ? 'ready' : 'failed';
             job.answer = job.status === 'ready' ? answer : null;
             console.log('[recommendations] ' + (job.status === 'ready' ? 'The computer picked ' + answer.rows.length + ' ' + period + ' rows with ' + answer.model + ' in ' + Math.round((Date.now() - job.at) / 1000) + ' s' : 'The computer could not pick ' + period + ' rows (HTTP ' + res.statusCode + ')'));
         });
     });
-    req.setTimeout((state.tweaks.recommendations || {}).aiTimeoutMs || 300000, function() { req.destroy(new Error('no answer in time')); });
+    var deadline = setTimeout(function() { failAiJob(job, req, period, 'deadline'); }, recs.aiDeadlineMs || 360000);
+    req.setTimeout(recs.aiTimeoutMs || 300000, function() { req.destroy(new Error('no answer in time')); });
     req.on('error', function(err) {
-        job.status = 'failed';
-        console.warn('[recommendations] The computer could not pick ' + period + ' rows: ' + err.message);
+        clearTimeout(deadline);
+        failAiJob(job, req, period, err.message);
     });
     req.end(body);
     return true;

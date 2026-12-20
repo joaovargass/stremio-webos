@@ -17,7 +17,10 @@ var pairing = null;
 var patched = false;
 
 function isLoopback(host) {
-    return !host || /^(127\.|localhost$|::1$)/.test(host);
+    var name = String(host || '').toLowerCase().replace(/^\[|\]$/g, '');
+    if (name.indexOf('::ffff:') === 0) name = name.slice(7);
+    name = name.split('%')[0];
+    return !name || /^(127\.|localhost$|::1$)/.test(name);
 }
 
 function exportKeys() {
@@ -61,13 +64,18 @@ function patchAgent() {
         if (isLoopback(host) || settings.ports.indexOf(port) === -1) return plain.apply(this, arguments);
         var refuse = function(message) { process.nextTick(callback, new Error(message)); };
         if (!pairings.length) return settings.required() ? refuse('computer ' + host + ' is not paired') : plain.apply(this, arguments);
-        if (misses[host] && Date.now() - misses[host] < settings.missMs) return refuse('computer ' + host + ' has no secure gateway');
+        if (misses[host] && Date.now() - misses[host] < settings.missMs) {
+            return settings.required() ? refuse('computer ' + host + ' has no secure gateway') : plain.apply(this, arguments);
+        }
         var known = routes[host];
+        var agent = this;
+        var args = arguments;
         connectVia(host, port, known ? [known] : pairings, function(err, channel) {
             if (!err) return callback(null, channel);
             // The route learned earlier may be stale, so the next request tries every key again
             delete routes[host];
             if (!known) misses[host] = Date.now();
+            if (!settings.required()) return plain.apply(agent, args);
             callback(err);
         });
     };
@@ -76,6 +84,7 @@ function patchAgent() {
 function init(options) {
     // required(): whether plain requests to a computer are refused
     Object.keys(options).forEach(function(key) { if (options[key] !== undefined) settings[key] = options[key]; });
+    settings.pairCodeDigits = secure.PAIR_CODE_DIGITS;
     patchAgent();
 }
 
@@ -92,9 +101,9 @@ function stopPairing() {
     pairing = null;
 }
 
-function randomPairCode(digits) {
-    // Ten digits by default so an offline guess of the HKDF salt cannot finish inside the pairing window
-    var n = digits > 6 ? digits : 10;
+function randomPairCode() {
+    // Length is PAIR_CODE_DIGITS in securechannel.js, the same constant the gateway and pair.sh use
+    var n = secure.PAIR_CODE_DIGITS;
     var bytes = crypto.randomBytes(n);
     var out = '';
     for (var i = 0; i < n; i++) out += String(bytes[i] % 10);
@@ -148,7 +157,7 @@ function pairingAttempt(session, hostsOf) {
 function startPairing(hostsOf, windowMs, pollMs) {
     // Show a new code and, until the window ends, offer it to the gateways found by discovery; the person types it on the computer
     stopPairing();
-    var code = randomPairCode(settings.pairCodeDigits || 10);
+    var code = randomPairCode();
     var session = pairing = {
         code: code,
         expiresAt: Date.now() + windowMs,

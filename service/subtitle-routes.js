@@ -14,37 +14,44 @@ function subtitleTargets(from) {
     return (state.tweaks.subtitles || {}).allowHttp ? [secure, from] : [secure];
 }
 
-function fetchFile(target, redirects, done) {
-    var settings = state.tweaks.subtitles || {};
-    var finish = util.once(done);
-    if (!control.fetchTargetAllowed(target, true)) return finish(null);
-    var parsed = url.parse(target);
-    var client = parsed.protocol === 'https:' ? https : http;
-    var req = client.get(Object.assign(parsed, { headers: { 'User-Agent': 'Stremio', 'Accept-Encoding': 'gzip' } }), function(res) {
-        if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && redirects > 0) {
-            res.resume();
-            var next = url.resolve(target, res.headers.location);
-            var downgrade = parsed.protocol === 'https:' && url.parse(next).protocol !== 'https:';
-            if (downgrade && !settings.allowHttp) return finish(null);
-            if (!control.fetchTargetAllowed(next, true)) return finish(null);
-            return fetchFile(next, redirects - 1, finish);
-        }
-        if (res.statusCode !== 200) {
-            res.resume();
+function onSubtitleBody(req, res, settings, finish) {
+    var parts = [];
+    var size = 0;
+    res.on('data', function(part) {
+        size += part.length;
+        if (size > (settings.convertMaxBytes || 4194304)) {
+            req.destroy();
             return finish(null);
         }
-        var parts = [];
-        var size = 0;
-        res.on('data', function(part) {
-            size += part.length;
-            if (size > (settings.convertMaxBytes || 4194304)) {
-                req.destroy();
-                return finish(null);
-            }
-            parts.push(part);
-        });
-        res.on('end', function() { finish(Buffer.concat(parts)); });
-        res.on('error', function() { finish(null); });
+        parts.push(part);
+    });
+    res.on('end', function() { finish(Buffer.concat(parts)); });
+    res.on('error', function() { finish(null); });
+}
+
+function onSubtitleResponse(req, res, target, parsed, settings, redirects, finish) {
+    if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && redirects > 0) {
+        res.resume();
+        var next = url.resolve(target, res.headers.location);
+        var downgrade = parsed.protocol === 'https:' && url.parse(next).protocol !== 'https:';
+        if (downgrade && !settings.allowHttp) return finish(null);
+        return fetchFile(next, redirects - 1, finish);
+    }
+    if (res.statusCode !== 200) {
+        res.resume();
+        return finish(null);
+    }
+    onSubtitleBody(req, res, settings, finish);
+}
+
+function startSubtitleGet(target, parsed, pin, settings, redirects, finish) {
+    var client = parsed.protocol === 'https:' ? https : http;
+    var options = Object.assign({}, parsed, {
+        headers: { 'User-Agent': 'Stremio', 'Accept-Encoding': 'gzip' },
+        lookup: control.pinLookup(pin)
+    });
+    var req = client.get(options, function(res) {
+        onSubtitleResponse(req, res, target, parsed, settings, redirects, finish);
     });
     var deadline = setTimeout(function() {
         req.destroy();
@@ -54,11 +61,20 @@ function fetchFile(target, redirects, done) {
     req.on('error', function() { finish(null); });
 }
 
+function fetchFile(target, redirects, done) {
+    var settings = state.tweaks.subtitles || {};
+    var finish = util.once(done);
+    control.withFetchTarget(target, true, function(ok, parsed, pin) {
+        if (!ok) return finish(null);
+        startSubtitleGet(target, parsed, pin, settings, redirects, finish);
+    });
+}
+
 function convertSubtitles(targets, done) {
     if (!targets.length) return done(null);
     fetchFile(targets[0], 5, function(body) {
         var vtt = null;
-        try { vtt = body ? subtitles.toVtt(body) : null; } catch (err) { console.warn('[subtitles] Could not read the subtitle file ' + targets[0].slice(0, 80) + ': ' + err.message); }
+        try { vtt = body ? subtitles.toVtt(body, (state.tweaks.subtitles || {}).convertMaxBytes || 4194304) : null; } catch (err) { console.warn('[subtitles] Could not read the subtitle file ' + targets[0].slice(0, 80) + ': ' + err.message); }
         if (vtt) return done(vtt);
         convertSubtitles(targets.slice(1), done);
     });

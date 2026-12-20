@@ -276,7 +276,11 @@ async function preflightMedia(media, signal) {
         redirect: 'error',
         signal: fetchSignal(signal)
     });
-    if (!resp.ok && resp.status !== 206) throw new Error(`media preflight failed: ${resp.status}`);
+    if (!resp.ok && resp.status !== 206) {
+        if (resp.body && typeof resp.body.cancel === 'function') resp.body.cancel();
+        throw new Error(`media preflight failed: ${resp.status}`);
+    }
+    if (resp.body && typeof resp.body.cancel === 'function') resp.body.cancel();
 }
 
 function ffmpegCut(media, winStart) {

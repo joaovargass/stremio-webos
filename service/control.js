@@ -1,4 +1,4 @@
-var http = require('http');
+var dns = require('dns');
 var url = require('url');
 var state = require('./state');
 var net = require('./network-addresses');
@@ -7,12 +7,16 @@ function bodyLimit() {
     return (state.tweaks.servers || {}).bodyMaxBytes || 262144;
 }
 
+function bodyTimeoutMs() {
+    return (state.tweaks.servers || {}).bodyTimeoutMs || 30000;
+}
+
 function proxyTimeoutMs() {
     return (state.tweaks.servers || {}).proxyTimeoutMs || 120000;
 }
 
 function isLoopbackPeer(addr) {
-    var peer = String(addr || '').replace(/^::ffff:/i, '');
+    var peer = net.normalizeHost(addr);
     return peer === '127.0.0.1' || peer === '::1' || peer === 'localhost';
 }
 
@@ -44,7 +48,7 @@ function tweaksAllowed(req, res, postOnly) {
 }
 
 function hostKey(hostname, port, protocol) {
-    return String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '') + ':' + String(port || (protocol === 'https:' ? 443 : 80));
+    return net.normalizeHost(hostname) + ':' + String(port || (protocol === 'https:' ? 443 : 80));
 }
 
 function addKnownEndpoint(set, value) {
@@ -77,12 +81,41 @@ function knownEndpoints() {
     return set;
 }
 
-function fetchTargetAllowed(target, allowPublic) {
+function parseFetchTarget(target) {
     var parsed = url.parse(String(target || ''));
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
-    if (!parsed.hostname) return false;
-    if (knownEndpoints()[hostKey(parsed.hostname, parsed.port, parsed.protocol)]) return true;
-    return !!(allowPublic && !net.isHomeNetwork(parsed.hostname));
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+    if (!parsed.hostname) return null;
+    return parsed;
+}
+
+function pinLookup(pin) {
+    return function(host, opts, callback) {
+        if (typeof opts === 'function') {
+            callback = opts;
+            opts = {};
+        }
+        if (opts && opts.all) return callback(null, [{ address: pin.address, family: pin.family }]);
+        callback(null, pin.address, pin.family);
+    };
+}
+
+function resolvedIsHome(addresses) {
+    return addresses.some(function(item) {
+        return net.isHomeNetwork(item.address) || net.isLocal({ hostname: item.address });
+    });
+}
+
+function withFetchTarget(target, allowPublic, callback) {
+    var parsed = parseFetchTarget(target);
+    if (!parsed) return callback(false);
+    var known = !!knownEndpoints()[hostKey(parsed.hostname, parsed.port, parsed.protocol)];
+    dns.lookup(net.normalizeHost(parsed.hostname), { all: true }, function(err, addresses) {
+        if (err || !addresses || !addresses.length) return callback(false);
+        var pin = { address: net.normalizeHost(addresses[0].address), family: addresses[0].family };
+        if (known) return callback(true, parsed, pin);
+        if (!allowPublic || resolvedIsHome(addresses)) return callback(false);
+        callback(true, parsed, pin);
+    });
 }
 
 function attachUpstreamTimeout(proxy, res) {
@@ -104,30 +137,64 @@ function rejectOversizedBody(req, res) {
     }
 }
 
+function rejectTimedOutBody(req, res) {
+    req.pause();
+    if (!res.headersSent) {
+        res.writeHead(408, { 'Content-Type': 'application/json', Connection: 'close' });
+        res.end(JSON.stringify({ error: 'request timeout' }), function() { req.destroy(); });
+    } else {
+        req.destroy();
+    }
+}
+
 function collectBody(req, res, callback) {
     var chunks = [];
     var size = 0;
-    var tooBig = false;
+    var stopped = false;
+    var finish = function(text) {
+        if (stopped) return;
+        stopped = true;
+        clearTimeout(timer);
+        req.setTimeout(0);
+        if (text !== undefined) callback(text);
+    };
+    var timer = setTimeout(function() {
+        rejectTimedOutBody(req, res);
+        finish();
+    }, bodyTimeoutMs());
+    req.setTimeout(bodyTimeoutMs(), function() {
+        rejectTimedOutBody(req, res);
+        finish();
+    });
     req.on('data', function(chunk) {
         size += chunk.length;
-        if (tooBig) return;
+        if (stopped) return;
         if (size > bodyLimit()) {
-            tooBig = true;
             rejectOversizedBody(req, res);
+            finish();
             return;
         }
         chunks.push(chunk);
     });
     req.on('end', function() {
-        if (!tooBig) callback(Buffer.concat(chunks).toString('utf8'));
+        if (!stopped) finish(Buffer.concat(chunks).toString('utf8'));
     });
-    req.on('error', function() {});
+    req.on('error', function() { finish(); });
 }
 
 function readBody(req, res, callback) {
     collectBody(req, res, function(text) {
-        try { callback(JSON.parse(text || '{}')); } catch (_) { callback({}); }
+        if (!text) return callback({});
+        try { callback(JSON.parse(text)); } catch (_) {
+            if (res.headersSent) return;
+            res.writeHead(400, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: 'invalid json' }));
+        }
     });
+}
+
+function requirePost(req, res) {
+    return req.method === 'POST' ? true : forbid(res);
 }
 
 function clearRoutes() {
@@ -135,6 +202,7 @@ function clearRoutes() {
 }
 
 function serveOverrides(req, res) {
+    if (!requirePost(req, res)) return;
     readBody(req, res, function(overrides) {
         if (typeof overrides['servers.useLan'] === 'boolean') state.tweaks.servers.useLan = overrides['servers.useLan'];
         if (typeof overrides['readAhead.enabled'] === 'boolean') state.readAhead.config.enabled = overrides['readAhead.enabled'];
@@ -196,6 +264,7 @@ function servePair(req, res) {
 }
 
 function servePairKeys(req, res) {
+    if (!requirePost(req, res)) return;
     var reply = function() { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(state.secureLink.exportKeys())); };
     readBody(req, res, function(body) { state.secureLink.restore(body); reply(); });
 }
@@ -203,7 +272,9 @@ function servePairKeys(req, res) {
 module.exports = {
     tweaksAllowed: tweaksAllowed,
     forbid: forbid,
-    fetchTargetAllowed: fetchTargetAllowed,
+    requirePost: requirePost,
+    withFetchTarget: withFetchTarget,
+    pinLookup: pinLookup,
     attachUpstreamTimeout: attachUpstreamTimeout,
     collectBody: collectBody,
     readBody: readBody,

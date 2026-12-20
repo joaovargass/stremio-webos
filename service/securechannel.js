@@ -27,6 +27,7 @@ var TYPE = { DATA: 0x00, CONNECT: 0x01, PAIR: 0x02, OK: 0x80, PAIRED: 0x81, ERRO
 var X25519_SPKI_PREFIX = Buffer.from('302a300506032b656e032100', 'hex');
 var HANDSHAKE_TIMEOUT_MS = 8000;
 var KEM_REUSE_MS = 600000;
+var PAIR_CODE_DIGITS = 10;
 var PAIR_FAIL_LIMIT = 5;
 var PAIR_LOCK_MS = 300000;
 var kemCache = null;
@@ -238,10 +239,15 @@ function waitForRecord(channel, expected, timeoutMs, callback) {
     channel.on('close', onClose);
 }
 
+function pairCodeOk(code) {
+    return new RegExp('^\\d{' + PAIR_CODE_DIGITS + '}$').test(String(code || ''));
+}
+
 function completePairing(channel, timeoutMs, done) {
     channel.sendRecord(TYPE.PAIR);
     waitForRecord(channel, [TYPE.PAIRED], timeoutMs, function(waitErr, type, body) {
         if (waitErr) return done(waitErr);
+        if (!body || body.length < 32) return done(new Error('paired key missing'));
         channel.psk = body.slice(0, 32);
         channel.serverName = body.slice(32).toString('utf8');
         done(null, channel);
@@ -386,4 +392,4 @@ function accept(raw, options, onReady) {
     });
 }
 
-module.exports = { connect: connect, accept: accept, keyIdOf: keyIdOf, Channel: Channel, TYPE: TYPE, MODE: { NORMAL: MODE_NORMAL, PAIR: MODE_PAIR } };
+module.exports = { connect: connect, accept: accept, keyIdOf: keyIdOf, Channel: Channel, TYPE: TYPE, MODE: { NORMAL: MODE_NORMAL, PAIR: MODE_PAIR }, PAIR_CODE_DIGITS: PAIR_CODE_DIGITS, pairCodeOk: pairCodeOk };

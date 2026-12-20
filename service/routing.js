@@ -2,6 +2,7 @@ var fs = require('fs');
 var url = require('url');
 var state = require('./state');
 var net = require('./network-addresses');
+var control = require('./control');
 
 function sourceFor(reqUrl) {
     var hash = state.INFO_HASH.exec(reqUrl);
@@ -64,8 +65,9 @@ function setRoute(hash, target) {
     return seamless;
 }
 
-function serveRoute(reqUrl, res) {
-    var query = url.parse(reqUrl, true).query;
+function serveRoute(req, res) {
+    if (!control.requirePost(req, res)) return;
+    var query = url.parse(req.url, true).query;
     var hash = String(query.hash || '').toLowerCase();
     var target = query.to === 'remote' ? remoteFallback() : null;
     var seamless = /^[0-9a-f]{40}$/.test(hash) ? setRoute(hash, target) : false;

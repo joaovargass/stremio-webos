@@ -15,6 +15,7 @@ var TYPE_SUBTITLE = 0x11;
 var IMAGE_CODECS = ['S_HDMV/PGS', 'S_VOBSUB'];
 var HEAD_BYTES = 1048576;
 var MAX_BLOCK_BYTES = 65536;
+var INFLATE_MAX = 4194304;
 var MAX_CLUSTER_BYTES = 256 * 1048576;
 
 function vint(buf, pos, keepMarker) {
@@ -98,21 +99,41 @@ function parseTracks(buf, el) {
     return tracks;
 }
 
+function finishHead(state, err, buf) {
+    if (state.done) return;
+    state.done = true;
+    if (err) state.reject(err);
+    else state.resolve(buf);
+}
+
+function onHeadResponse(req, res, chunks, state) {
+    var size = 0;
+    if (res.statusCode !== 206) {
+        res.resume();
+        return finishHead(state, new Error('the server answered ' + res.statusCode + ' to a range request'));
+    }
+    res.on('data', function(chunk) {
+        size += chunk.length;
+        if (size > HEAD_BYTES) {
+            req.destroy();
+            return finishHead(state, new Error('head too large'));
+        }
+        chunks.push(chunk);
+    });
+    res.on('end', function() { finishHead(state, null, Buffer.concat(chunks)); });
+    res.on('error', function(err) { finishHead(state, err); });
+}
+
 function getHead(media, timeoutMs) {
     return new Promise(function(resolve, reject) {
         var target = url.parse(media);
         var chunks = [];
+        var state = { done: false, resolve: resolve, reject: reject };
         var req = http.get({ host: target.hostname, port: target.port || 80, path: target.path, headers: { Range: 'bytes=0-' + (HEAD_BYTES - 1), 'Accept-Encoding': 'identity' } }, function(res) {
-            if (res.statusCode !== 206) {
-                res.resume();
-                return reject(new Error('the server answered ' + res.statusCode + ' to a range request'));
-            }
-            res.on('data', function(chunk) { chunks.push(chunk); });
-            res.on('end', function() { resolve(Buffer.concat(chunks)); });
-            res.on('error', reject);
+            onHeadResponse(req, res, chunks, state);
         });
         req.setTimeout(timeoutMs, function() { req.destroy(new Error('the server did not answer in time')); });
-        req.on('error', reject);
+        req.on('error', function(err) { finishHead(state, err); });
     });
 }
 
@@ -147,7 +168,9 @@ function isTextCodec(codec) {
 function cueText(track, data) {
     var raw = data;
     if (track.compression && track.compression.algo === 3 && track.compression.settings) raw = Buffer.concat([track.compression.settings, data]);
-    else if (track.compression && track.compression.algo === 0) raw = zlib.inflateSync(data);
+    else if (track.compression && track.compression.algo === 0) {
+        try { raw = zlib.inflateSync(data, { maxOutputLength: INFLATE_MAX }); } catch (_) { return ''; }
+    }
     var text = raw.toString('utf8');
     if (/^S_(TEXT\/)?(ASS|SSA)$/.test(track.codec)) {
         var at = -1;

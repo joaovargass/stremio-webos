@@ -261,7 +261,7 @@ Window.prototype.attach = function(req, res, range, passthrough) {
             'Content-Length': last - range.start + 1
         };
         res.writeHead(206, headers);
-        self.serve(res, { pos: range.start, last: last });
+        self.serve(res, { pos: range.start, last: last, res: res });
     };
     if (this.headers || this.failed) start();
     else this.once('headers', start);
@@ -305,6 +305,7 @@ Window.prototype.serve = function(res, reader) {
     var self = this;
     var state = { finished: false };
     var pump;
+    reader.res = res;
     this.readers.push(reader);
     var finish = function() { finishWindowServe(self, reader, state, pump); };
     pump = function() { pumpWindowServe(self, res, reader, state, finish, pump); };
@@ -324,6 +325,13 @@ Window.prototype.scheduleIdle = function() {
     }, this.owner.config.idleMs);
 };
 
+function endWindowReader(reader) {
+    var res = reader && reader.res;
+    if (!res || res.writableEnded || res.destroyed) return;
+    if (res.headersSent) res.end();
+    else res.destroy();
+}
+
 Window.prototype.destroy = function() {
     if (this.idleTimer) clearTimeout(this.idleTimer);
     if (this.mirrorTimer) clearInterval(this.mirrorTimer);
@@ -331,7 +339,9 @@ Window.prototype.destroy = function() {
     var helpers = this.helpers;
     Object.keys(helpers).forEach(function(key) { if (helpers[key].req) helpers[key].req.destroy(); });
     this.failed = true;
+    this.emit('headers');
     this.emit('data');
+    this.readers.slice().forEach(endWindowReader);
     this.chunks = [];
     this.segments = [];
     this.removeAllListeners();

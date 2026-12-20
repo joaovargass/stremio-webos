@@ -61,7 +61,7 @@ function shareAnswer(req, res, cache, group, send) {
     if (cache.serve(key, res)) return;
     var refetch = function(waiter) { send(req, waiter); };
     cache.begin(key, group, refetch);
-    res.on('close', function() { if (res.headersSent) cache.abandon(key, refetch); });
+    res.on('close', function() { if (!res.headersSent) cache.abandon(key, refetch); });
     send(req, res, function(proxyRes) { cache.capture(key, proxyRes, res, refetch); });
 }
 

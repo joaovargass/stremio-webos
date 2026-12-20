@@ -80,9 +80,12 @@ AnswerCache.prototype.serve = function(key, res) {
 
 AnswerCache.prototype.begin = function(key, group, refetch) {
     // Mark the request as in flight before its answer arrives, so identical ones wait for it
+    var existing = this.entries[key];
+    if (existing && existing.waiters) return existing;
     var entry = { waiters: [], group: group, started: false };
     this.entries[key] = entry;
     if (typeof refetch === 'function') this.armDeadline(key, entry, refetch);
+    return entry;
 };
 
 AnswerCache.prototype.abandon = function(key, refetch) {
@@ -126,7 +129,13 @@ AnswerCache.prototype.capture = function(key, proxyRes, res, refetch) {
     // A first caller that hangs up stops receiving, while the copy keeps filling for the others
     proxyRes.on('data', function(chunk) {
         size += chunk.length;
-        if (!res.destroyed) res.write(chunk);
+        if (!res.destroyed) {
+            var more = res.write(chunk);
+            if (!more) {
+                proxyRes.pause();
+                res.once('drain', function() { proxyRes.resume(); });
+            }
+        }
         // An answer larger than one entry may hold is only streamed, never copied
         if (size <= self.config.maxEntryBytes) chunks.push(chunk);
     });

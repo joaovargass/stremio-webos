@@ -184,9 +184,15 @@ function clock(ms) {
     return pad(Math.floor(ms / 3600000), 2) + ':' + pad(Math.floor(ms / 60000) % 60, 2) + ':' + pad(Math.floor(ms / 1000) % 60, 2) + '.' + pad(ms % 1000, 3);
 }
 
-function toVtt(buffer) {
+function toVtt(buffer, maxOutput) {
     // Convert a subtitle file to WebVTT; null when no cue could be read
-    var raw = buffer[0] === 0x1f && buffer[1] === 0x8b ? zlib.gunzipSync(buffer) : buffer;
+    var cap = maxOutput || 4194304;
+    var raw;
+    try {
+        raw = buffer[0] === 0x1f && buffer[1] === 0x8b ? zlib.gunzipSync(buffer, { maxOutputLength: cap }) : buffer;
+    } catch (_) {
+        return null;
+    }
     var text = decodeBytes(raw).replace(/\r\n?/g, '\n');
     var cues = /^\s*\[Script Info\]|^Dialogue:/im.test(text) ? parseAss(text)
         : /^\s*\{\d+\}\{\d*\}/m.test(text) ? parseMicroDvd(text)

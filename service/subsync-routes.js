@@ -50,13 +50,16 @@ function serveSubsync(req, res) {
     };
     var subs = state.tweaks.subtitles || {};
     if (!query.media || !query.sub) return proxy.answerJson(res, 400, { error: 'media and sub are required' });
-    if (!control.fetchTargetAllowed(query.media, false)) return proxy.answerJson(res, 400, { error: 'media host is not allowed' });
-    if (subs.syncOnTv === false || !fs.existsSync(process.env.FFMPEG_BIN)) return askLan(503, 'no sync available');
-    syncOnTv(query, source, function(err, result) {
-        if (err) return askLan(500, err.message);
-        if (result.confidence >= (subs.syncMinConfidence || 0.5) || !lan) return proxy.answerJson(res, 200, result);
-        console.log('[subtitles] The TV is unsure of the subtitle delay (' + Math.round(result.confidence * 100) + '% confidence), asking the computer');
-        askLan(200);
+    if (!isFinite(query.at) || query.at < 0) return proxy.answerJson(res, 400, { error: 'at is invalid' });
+    control.withFetchTarget(query.media, false, function(ok) {
+        if (!ok) return proxy.answerJson(res, 400, { error: 'media host is not allowed' });
+        if (subs.syncOnTv === false || !fs.existsSync(process.env.FFMPEG_BIN)) return askLan(503, 'no sync available');
+        syncOnTv(query, source, function(err, result) {
+            if (err) return askLan(500, err.message);
+            if (result.confidence >= (subs.syncMinConfidence || 0.5) || !lan) return proxy.answerJson(res, 200, result);
+            console.log('[subtitles] The TV is unsure of the subtitle delay (' + Math.round(result.confidence * 100) + '% confidence), asking the computer');
+            askLan(200);
+        });
     });
 }
 
@@ -66,7 +69,16 @@ function serveEmbeddedSubs(req, res) {
     var fromMs = parseFloat(query.from);
     var toMs = parseFloat(query.to);
     if (!/^https?:\/\//i.test(String(query.media || '')) || !(track >= 0) || !isFinite(fromMs) || !isFinite(toMs) || toMs <= fromMs) return proxy.answerJson(res, 400, { error: 'media, track, from and to are required' });
-    if (!control.fetchTargetAllowed(query.media, false)) return proxy.answerJson(res, 400, { error: 'media host is not allowed' });
+    control.withFetchTarget(query.media, false, function(ok) {
+        if (!ok) return proxy.answerJson(res, 400, { error: 'media host is not allowed' });
+        readEmbeddedSubs(req, res, query);
+    });
+}
+
+function readEmbeddedSubs(req, res, query) {
+    var track = parseInt(query.track, 10);
+    var fromMs = parseFloat(query.from);
+    var toMs = parseFloat(query.to);
     var source = routing.sourceFor(req.url);
     var reader = url.parse(state.candidates.filter(function(c) { return net.isLocal(url.parse(c)); })[0] || 'http://127.0.0.1:11470/');
     var media = routing.rewriteLoopback(String(query.media), reader, source);

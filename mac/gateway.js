@@ -5,8 +5,9 @@
 // 127.0.0.1 on that port only if it is on the allow list. A stranger, or a TV that was never paired, gets no
 // reply at all. Only Node built-ins and securechannel.js are used.
 //
-// Pairing: the TV shows a 6-digit code; `pair.sh <code>` writes pairing.json, which opens a short window. A TV that
-// connects in pairing mode with that code receives a new 256-bit key, kept in paired.json (mode 600).
+// Pairing: the TV shows a code of PAIR_CODE_DIGITS digits (securechannel.js); `pair.sh <code>` writes pairing.json,
+// which opens a short window. A TV that connects in pairing mode with that code receives a new 256-bit key,
+// kept in paired.json (mode 600).
 //
 // Env: GATEWAY_PORT (11483), GATEWAY_PORTS (11480,11481,11482), GATEWAY_DIR (folder of paired.json and pairing.json),
 //      GATEWAY_NAME (name sent to the TV at pairing), GATEWAY_PAIR_ATTEMPTS (3)
@@ -87,7 +88,7 @@ function lookupPsk(keyId) {
 function pairingCode() {
     // The window is open while pairing.json holds an unexpired code; a TV waiting to pair offers its code every few seconds
     const window = readJson(PAIRING_FILE, null);
-    if (!window || !/^\d{6}$/.test(String(window.code)) || Date.now() > window.expiresAt) return null;
+    if (!window || !secure.pairCodeOk(window.code) || Date.now() > window.expiresAt) return null;
     return window.code;
 }
 
@@ -124,7 +125,12 @@ function makePairedKey() {
 
 function onPair() {
     // A correct code makes a new key for this TV and closes the window, so one code pairs one TV
-    return withPairingLock(makePairedKey);
+    try {
+        return withPairingLock(makePairedKey);
+    } catch (err) {
+        log('pairing write failed');
+        return null;
+    }
 }
 
 function forward(channel, port) {

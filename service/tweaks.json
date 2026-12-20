@@ -41,7 +41,11 @@
         },
         "proxyTimeoutMs": 120000,
         "proxyMaxSockets": 16,
-        "bodyMaxBytes": 262144
+        "bodyMaxBytes": 262144,
+        "bodyTimeoutMs": 30000,
+        "headersTimeoutMs": 30000,
+        "requestTimeoutMs": 60000,
+        "touchedMax": 256
     },
     "trackers": [
         "udp://tracker.opentrackr.org:1337/announce",
@@ -372,6 +376,7 @@
         "aiModel": "gemma4:12b",
         "aiCandidates": 100,
         "aiTimeoutMs": 300000,
+        "aiDeadlineMs": 360000,
         "billboardTitles": 6,
         "fatigueAfter": 6,
         "weights": {

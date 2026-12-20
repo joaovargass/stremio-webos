@@ -31,8 +31,15 @@ function networkKey() {
     return tvAddresses().map(function(a) { return a.address; }).sort().join(',');
 }
 
+function normalizeHost(hostname) {
+    var host = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
+    if (host.indexOf('::ffff:') === 0) host = host.slice(7);
+    return host.split('%')[0];
+}
+
 function isLocal(server) {
-    return /^(127\.|localhost)/.test(server.hostname);
+    var host = normalizeHost(server && server.hostname);
+    return host === '::1' || /^(127\.|localhost)/.test(host);
 }
 
 function lanAllowed() {
@@ -44,7 +51,7 @@ function allowed(candidate) {
 }
 
 function ipBits(address) {
-    var plain = String(address || '').split('%')[0];
+    var plain = normalizeHost(address);
     if (/^\d+\.\d+\.\d+\.\d+$/.test(plain)) return plain.split('.').map(function(n) { return (+n).toString(2).padStart(8, '0'); }).join('');
     if (plain.indexOf(':') === -1) return null;
     var halves = plain.split('::');
@@ -55,8 +62,9 @@ function ipBits(address) {
 }
 
 function isHomeNetwork(hostname) {
-    if (/^(localhost$|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|::1$|f[cd][0-9a-f]{2}:|fe80:)/i.test(hostname || '')) return true;
-    var bits = ipBits(hostname);
+    var host = normalizeHost(hostname);
+    if (/^(localhost$|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|::1$|f[cd][0-9a-f]{2}:|fe80:)/i.test(host)) return true;
+    var bits = ipBits(host);
     if (!bits) return false;
     var nets = os.networkInterfaces();
     return Object.keys(nets).some(function(name) {
@@ -75,6 +83,7 @@ module.exports = {
     tvAddressFor: tvAddressFor,
     urlHost: urlHost,
     networkKey: networkKey,
+    normalizeHost: normalizeHost,
     isLocal: isLocal,
     lanAllowed: lanAllowed,
     allowed: allowed,

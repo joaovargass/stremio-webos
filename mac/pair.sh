@@ -1,8 +1,27 @@
 #!/bin/sh
-# Opens a 5-minute window for the TV to pair with this computer. Usage: pair.sh <6-digit code shown on the TV>
+# Opens a 5-minute window for the TV to pair with this computer.
+# Digit count is PAIR_CODE_DIGITS in securechannel.js (copied next to this script on install).
 set -eu
+HERE="$(CDPATH= cd -- "$(dirname "$0")" && pwd)"
+if [ -f "$HERE/securechannel.js" ]; then
+    CHANNEL="$HERE/securechannel.js"
+else
+    CHANNEL="$HERE/../service/securechannel.js"
+fi
+NODE_BIN="${NODE_BIN:-node}"
+DIGITS="$("$NODE_BIN" -e 'process.stdout.write(String(require(process.argv[1]).PAIR_CODE_DIGITS))' "$CHANNEL")"
 CODE="${1:-}"
-case "$CODE" in [0-9][0-9][0-9][0-9][0-9][0-9]) ;; *) echo "usage: pair.sh <6-digit code shown on the TV>" >&2; exit 2 ;; esac
+ok=0
+if [ "${#CODE}" -eq "$DIGITS" ]; then
+    case "$CODE" in
+        *[!0-9]*) ;;
+        *) ok=1 ;;
+    esac
+fi
+if [ "$ok" -ne 1 ]; then
+    echo "usage: pair.sh <${DIGITS}-digit code shown on the TV>" >&2
+    exit 2
+fi
 DEST="${GATEWAY_DIR:-$HOME/Library/Application Support/stremio-lan-server}"
 umask 077
 mkdir -p "$DEST"

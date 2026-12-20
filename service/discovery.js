@@ -1,5 +1,4 @@
 var dgram = require('dgram');
-var http = require('http');
 var url = require('url');
 var state = require('./state');
 var net = require('./network-addresses');

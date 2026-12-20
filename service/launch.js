@@ -6,7 +6,6 @@ var http = require('http');
 var path = require('path');
 var Service = require('webos-service');
 var state = require('./state');
-var net = require('./network-addresses');
 var control = require('./control');
 var staticFiles = require('./static');
 var routing = require('./routing');
@@ -40,11 +39,11 @@ function dispatchRequest(req, res) {
         var postOnly = urlPath === '/__tweaks/route' || urlPath === '/__tweaks/warm' || urlPath === '/__tweaks/mirror' || urlPath === '/__tweaks/forget' || urlPath === '/__tweaks/subsync' || urlPath === '/__tweaks/pair/keys' || urlPath === '/__tweaks/overrides' || (urlPath === '/__tweaks/ai' && req.method !== 'GET');
         if (!control.tweaksAllowed(req, res, postOnly)) return;
         if (urlPath === '/__tweaks/status') return diagnostics.serveStatus(req.url, res);
-        if (urlPath === '/__tweaks/route') return routing.serveRoute(req.url, res);
-        if (urlPath === '/__tweaks/warm') return torrents.serveWarm(req.url, res);
-        if (urlPath === '/__tweaks/mirror') return torrents.serveMirror(req.url, res);
+        if (urlPath === '/__tweaks/route') return routing.serveRoute(req, res);
+        if (urlPath === '/__tweaks/warm') return torrents.serveWarm(req, res);
+        if (urlPath === '/__tweaks/mirror') return torrents.serveMirror(req, res);
         if (urlPath === '/__tweaks/logs') return control.serveLogs(req.url, res);
-        if (urlPath === '/__tweaks/forget') return torrents.serveForget(req.url, res);
+        if (urlPath === '/__tweaks/forget') return torrents.serveForget(req, res);
         if (urlPath === '/__tweaks/subsync') return subsyncRoutes.serveSubsync(req, res);
         if (urlPath === '/__tweaks/embedsubs') return subsyncRoutes.serveEmbeddedSubs(req, res);
         if (urlPath === '/__tweaks/pair') return control.servePair(req, res);
@@ -53,7 +52,7 @@ function dispatchRequest(req, res) {
         if (urlPath === '/__tweaks/overrides' && req.method === 'POST') return control.serveOverrides(req, res);
         return control.forbid(res);
     }
-    if (urlPath === '/device-info' && net.isLocal(routing.sourceFor(req.url))) return diagnostics.serveDeviceInfo(res);
+    if (urlPath === '/device-info') return diagnostics.serveDeviceInfo(res);
     if (urlPath === '/subtitles.vtt' && (state.tweaks.subtitles || {}).convert !== false) return subtitleRoutes.serveSubtitles(req, res);
     staticFiles.serveStatic(urlPath, res, function() { proxy.proxyToStreaming(req, res); });
 }
@@ -68,6 +67,9 @@ var server = http.createServer(function(req, res) {
         res.end(JSON.stringify({ error: 'internal error' }));
     }
 });
+var serverTweaks = state.tweaks.servers || {};
+server.headersTimeout = serverTweaks.headersTimeoutMs || 30000;
+server.requestTimeout = serverTweaks.requestTimeoutMs || 60000;
 server.on('error', function(err) {
     console.error('[service] HTTP server error: ' + err.message);
 });
