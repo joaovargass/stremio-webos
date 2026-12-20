@@ -31,7 +31,7 @@
         // Which of the replaced screens a route shows, with its parameters, or null for a Stremio screen the layer leaves alone
         var route = String(hash || '').split('?')[0];
         var details = /^#\/detail\/(movie|series)\/([^/]+)$/.exec(route);
-        if (details) return { name: 'details', params: { type: details[1], id: decodeURIComponent(details[2]) }, key: 'details:' + details[2] };
+        if (details) return { name: 'details', params: { type: details[1], id: shared.safeDecode(details[2]) }, key: 'details:' + details[2] };
         var name = /^#\/?(home)?$/.test(route) ? 'home' : /^#\/discover\/series/.test(route) ? 'series' : /^#\/discover\/movie/.test(route) ? 'movie' : /^#\/library/.test(route) ? 'mylist' : /^#\/search/.test(route) ? 'search' : null;
         return name ? { name: name, params: {}, key: name } : null;
     }

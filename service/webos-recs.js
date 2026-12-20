@@ -335,7 +335,7 @@
                 if (state.status === 'ready' && entry.requested === slots[period]) return keepAi(period, slots[period], state.answer, pool);
                 cache[period] = Object.assign({}, entry, { requested: slots[period] });
                 store.writeJson(AI_KEY, cache);
-                return fetch('/__tweaks/ai?period=' + period, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: aiRequest(period, profile, pool) });
+                return window.__twkShared.fetchWithTimeout('/__tweaks/ai?period=' + period, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: aiRequest(period, profile, pool) }, config.requestTimeoutMs || 8000);
             }).catch(function () {});
         });
     }

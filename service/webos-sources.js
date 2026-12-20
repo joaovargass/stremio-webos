@@ -156,6 +156,7 @@
                 playing = results[1];
                 fill(null);
                 // The background test keeps measuring: its numbers update in place while the order and the focus stay put
+                if (liveTimer) clearInterval(liveTimer);
                 liveTimer = setInterval(refreshDetails, 2000);
             });
         }).catch(function (err) {
