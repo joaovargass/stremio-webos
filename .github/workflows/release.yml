@@ -4,11 +4,20 @@ on:
   push:
     tags: ['v*']
 
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Resolve and validate version
         id: version
@@ -22,11 +31,11 @@ jobs:
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
-      - name: Set version in appinfo.json
+      - name: Set version and release flags in appinfo.json
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          jq --arg v "$VERSION" '.version = $v' app/appinfo.json > tmp.json && mv tmp.json app/appinfo.json
+          jq --arg v "$VERSION" '.version = $v | .inspectable = false' app/appinfo.json > tmp.json && mv tmp.json app/appinfo.json
 
       - name: Install webOS CLI
         run: npm i -g @webos-tools/cli@3.2.6
@@ -46,8 +55,10 @@ jobs:
           APP_ID="$(jq -r .id app/appinfo.json)"
           APP_TITLE="$(jq -r .title app/appinfo.json)"
           IPK="${APP_ID}_${VERSION}_all.ipk"
+          test -f "$IPK" || { echo "package not found: $IPK" >&2; exit 1; }
           echo "ipk=$IPK" >> "$GITHUB_OUTPUT"
           SHA256="$(sha256sum "$IPK" | cut -d' ' -f1)"
+          [[ "$SHA256" =~ ^[0-9a-f]{64}$ ]] || { echo "bad sha256 for $IPK" >&2; exit 1; }
           SIZE="$(stat --format=%s "$IPK")"
           jq -n \
             --arg id "$APP_ID" \
@@ -75,6 +86,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: release-assets
+          if-no-files-found: error
           path: |
             ${{ steps.manifest.outputs.ipk }}
             manifest.json
@@ -93,6 +105,7 @@ jobs:
       - name: Create release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
+          fail_on_unmatched_files: true
           files: |
             *.ipk
             manifest.json
