@@ -16,11 +16,10 @@ var misses = {};
 var pairing = null;
 var patched = false;
 
+var netAddr = require('./network-addresses');
+
 function isLoopback(host) {
-    var name = String(host || '').toLowerCase().replace(/^\[|\]$/g, '');
-    if (name.indexOf('::ffff:') === 0) name = name.slice(7);
-    name = name.split('%')[0];
-    return !name || /^(127\.|localhost$|::1$)/.test(name);
+    return netAddr.isLoopbackHost(host);
 }
 
 function exportKeys() {
@@ -104,9 +103,12 @@ function stopPairing() {
 function randomPairCode() {
     // Length is PAIR_CODE_DIGITS in securechannel.js, the same constant the gateway and pair.sh use
     var n = secure.PAIR_CODE_DIGITS;
-    var bytes = crypto.randomBytes(n);
     var out = '';
-    for (var i = 0; i < n; i++) out += String(bytes[i] % 10);
+    while (out.length < n) {
+        var byte = crypto.randomBytes(1)[0];
+        if (byte >= 250) continue;
+        out += String(byte % 10);
+    }
     if (out.charAt(0) === '0') out = '1' + out.slice(1);
     return out;
 }

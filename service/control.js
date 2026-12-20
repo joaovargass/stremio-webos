@@ -16,8 +16,7 @@ function proxyTimeoutMs() {
 }
 
 function isLoopbackPeer(addr) {
-    var peer = net.normalizeHost(addr);
-    return peer === '127.0.0.1' || peer === '::1' || peer === 'localhost';
+    return net.isLoopbackPeer(addr);
 }
 
 function controlHostOk(req) {
@@ -101,7 +100,8 @@ function pinLookup(pin) {
 
 function resolvedIsHome(addresses) {
     return addresses.some(function(item) {
-        return net.isHomeNetwork(item.address) || net.isLocal({ hostname: item.address });
+        var addr = net.normalizeHost(item.address);
+        return net.isHomeNetwork(addr) || net.isLocal({ hostname: addr });
     });
 }
 
