@@ -928,6 +928,8 @@ tmp/stremio-webos25/harness/implementation/ledger-fixes-evidence.md	evidence	Evi
 tmp/stremio-webos25/harness/implementation/plan-assembler-fixes-notes.md	notes	plan assembler fixes notes	unit	transient	
 tmp/stremio-webos25/harness/implementation/target-profile-checker-notes.md	notes	target profile checker notes	unit	transient	
 tmp/stremio-webos25/harness/implementation/target-profile-checker-evidence.md	evidence	target profile checker evidence	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/mac-checksum-notes.md	notes	mac server checksum notes	unit	transient	
+tmp/stremio-webos25/harness/implementation/mac-checksum-evidence.md	evidence	mac server checksum fix evidence	unit	consolidate	
 tmp/stremio-webos25/harness/**	harness data	Gate, TV batch, tests and run data (first match wins: earlier specific rows keep their own lifecycle)	orchestrator	transient	classified at the reorganization: used by the final plan or deleted
 tmp/stremio-webos25/shots/**	evidence	Screenshots of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
 tmp/stremio-webos25/videos/**	evidence	Videos of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
