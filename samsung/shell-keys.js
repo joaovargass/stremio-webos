@@ -3,6 +3,7 @@
     if (!shell || !shell.state) return;
     var state = shell.state;
     var BACK_DOUBLE_MS = 2000;
+    var BACK_DEDUP_MS = 250;
     var BACK_KEY = 10009;
     var WEBOS_BACK = 461;
     var ARROWS = { 37: -1, 39: 1, 38: -3, 40: 3 };
@@ -59,6 +60,12 @@
     }
 
     function handlePadValue(value) {
+        if (value === 'retry') {
+            state.probeUrl = state.draft;
+            shell.tryConnect();
+            return;
+        }
+        shell.stopRetryClock();
         if (value === 'del') {
             state.draft = state.draft.slice(0, -1);
             shell.paintDraft();
@@ -67,11 +74,6 @@
         if (value === 'clear') {
             state.draft = '';
             shell.paintDraft();
-            return;
-        }
-        if (value === 'retry') {
-            state.probeUrl = state.draft;
-            shell.tryConnect();
             return;
         }
         if (value === 'http') {
@@ -150,8 +152,8 @@
         root.appendChild(box);
         retryBtn = box.querySelector('.key-retry');
         if (retryBtn) retryBtn.focus();
-        shell.setProbe();
         shell.startRetryClock();
+        shell.setProbe();
     }
 
     function forwardKey(code) {
@@ -209,6 +211,12 @@
     }
 
     function onBack(event) {
+        var now = Date.now();
+        if (state.lastBackEventAt && now - state.lastBackEventAt < BACK_DEDUP_MS) {
+            if (event && event.preventDefault) event.preventDefault();
+            return;
+        }
+        state.lastBackEventAt = now;
         if (state.mode !== 'client') {
             if (event && event.preventDefault) event.preventDefault();
             exitApp();
@@ -252,7 +260,12 @@
         var origin = clientOrigin();
         if (!state.iframe || event.source !== state.iframe.contentWindow) return;
         if (!origin || event.origin !== origin) return;
-        if (!data || data.type !== 'shell-key-ack') return;
+        if (!data) return;
+        if (data.type === 'shell-ready') {
+            if (typeof shell.onClientReady === 'function') shell.onClientReady();
+            return;
+        }
+        if (data.type !== 'shell-key-ack') return;
         if (typeof data.handled !== 'boolean') return;
         if (state.pendingBack) onBackAck(data.handled);
     }

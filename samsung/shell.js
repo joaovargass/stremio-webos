@@ -4,9 +4,11 @@
     var DEFAULT_URL = 'http://127.0.0.1:8090/';
     var PROBE_TIMEOUT_MS = 5000;
     var RETRY_EVERY_S = 5;
+    var READY_TIMEOUT_MS = 20000;
     var state = {
         mode: 'probe', url: '', draft: '', lastGood: '', probeUrl: '',
-        retryLeft: RETRY_EVERY_S, lastBackAt: 0, buttons: [], retryTimer: null, iframe: null,
+        retryLeft: RETRY_EVERY_S, lastBackAt: 0, lastBackEventAt: 0, buttons: [],
+        retryTimer: null, readyTimer: null, iframe: null, clientReady: false,
         pendingBack: null, lastAck: null, exitCount: 0
     };
     var shell = window.__cinderShell || {};
@@ -83,7 +85,9 @@
 
     function setProbe() {
         window.__probe = {
-            ready: true, mode: state.mode, url: state.probeUrl, draft: state.draft
+            ready: true, mode: state.mode, url: state.probeUrl, draft: state.draft,
+            lastGood: state.lastGood, clientReady: !!state.clientReady,
+            retryRunning: !!state.retryTimer
         };
     }
 
@@ -125,11 +129,48 @@
         }, 1000);
     }
 
+    function clearReadyTimer() {
+        if (state.readyTimer) clearTimeout(state.readyTimer);
+        state.readyTimer = null;
+    }
+
+    function readyTimeoutMs() {
+        var value = shell.READY_TIMEOUT_MS;
+        if (typeof value === 'number' && value > 0) return value;
+        return READY_TIMEOUT_MS;
+    }
+
+    function onReadyTimeout(url) {
+        if (state.clientReady || state.mode !== 'client') return;
+        clearReadyTimer();
+        removeClient();
+        showRetrySafe('No answer from ' + url);
+    }
+
+    function startReadyWatch(url) {
+        clearReadyTimer();
+        state.clientReady = false;
+        state.readyTimer = setTimeout(function () {
+            onReadyTimeout(url);
+        }, readyTimeoutMs());
+    }
+
+    function onClientReady() {
+        if (state.mode !== 'client' || state.clientReady) return;
+        if (!state.iframe) return;
+        state.clientReady = true;
+        clearReadyTimer();
+        if (state.url) rememberGood(state.url);
+        setProbe();
+    }
+
     function removeClient() {
+        clearReadyTimer();
         if (state.iframe && state.iframe.parentNode) {
             state.iframe.parentNode.removeChild(state.iframe);
         }
         state.iframe = null;
+        state.clientReady = false;
     }
 
     function showConnecting(url) {
@@ -164,7 +205,15 @@
         frame.src = url;
         document.body.appendChild(frame);
         state.iframe = frame;
+        startReadyWatch(url);
         setProbe();
+    }
+
+    function rememberTyped(url) {
+        writeStore(STORAGE_URL, url);
+        state.url = url;
+        state.probeUrl = url;
+        state.draft = url;
     }
 
     function rememberGood(url) {
@@ -190,7 +239,7 @@
         showConnecting(url);
         probeUrl(url, PROBE_TIMEOUT_MS).then(function (ok) {
             if (ok) {
-                rememberGood(url);
+                rememberTyped(url);
                 showClient(url);
                 return;
             }
@@ -218,6 +267,8 @@
     shell.state = state;
     shell.DEFAULT_URL = DEFAULT_URL;
     shell.RETRY_EVERY_S = RETRY_EVERY_S;
+    shell.READY_TIMEOUT_MS = READY_TIMEOUT_MS;
+    shell.onClientReady = onClientReady;
     shell.shellRoot = shellRoot;
     shell.clearNode = clearNode;
     shell.addLine = addLine;

@@ -6,6 +6,7 @@
     var BACK = 461;
     var TYPE_IN = 'shell-key';
     var TYPE_ACK = 'shell-key-ack';
+    var TYPE_READY = 'shell-ready';
 
     function isShellKey(data) {
         return !!(data && data.type === TYPE_IN && typeof data.keyCode === 'number' && isFinite(data.keyCode));
@@ -76,6 +77,34 @@
         if (!handled) handled = panelConsumedBack(before, keyCode);
         mark(keyCode, handled);
         reply(event, handled);
+    }
+
+    function parentTarget() {
+        var ref = document.referrer;
+        var parsed;
+        if (!ref) return '*';
+        try { parsed = new URL(ref); } catch (err) { return '*'; }
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return '*';
+        if (!parsed.origin || parsed.origin === 'null') return '*';
+        return parsed.origin;
+    }
+
+    function postReady() {
+        try {
+            window.parent.postMessage({ type: TYPE_READY }, parentTarget());
+        } catch (err) {
+            return;
+        }
+    }
+
+    function onPageLoaded() {
+        postReady();
+    }
+
+    if (document.readyState === 'complete') {
+        onPageLoaded();
+    } else {
+        window.addEventListener('load', onPageLoaded);
     }
 
     window.addEventListener('message', handleShellKey);

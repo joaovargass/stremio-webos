@@ -16,7 +16,7 @@ These rules apply to code under `stremio-webos/samsung/`.
 - Keep ES5 on the TV path: `var`, `function`, no optional chaining or nullish coalescing.
 - Max 400 lines per file, 50 non-empty lines per function, nesting 3.
 - CSS values live in `:root` tokens in `shell.css`. No inline styles.
-- `index.html` loads `shell.js` then `shell-keys.js`. State, probe and iframe load live in `shell.js`. Key registration, the Samsung-to-webOS key map, the origin-checked `postMessage` bridge and the retry keypad live in `shell-keys.js`.
+- `index.html` loads `shell.js` then `shell-keys.js`. State, probe, iframe load and the ready handshake live in `shell.js`. Key registration, the Samsung-to-webOS key map, the origin-checked `postMessage` bridge (`shell-ready` and `shell-key-ack` from the iframe origin only), Back de-duplication and the retry keypad live in `shell-keys.js`. A keypad edit stops the auto-retry countdown.
 
 ## Checks
 
