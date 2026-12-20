@@ -19,6 +19,7 @@
         <key>Crashed</key><true/>
     </dict>
     <key>ThrottleInterval</key><integer>60</integer>
+    <key>Umask</key><integer>63</integer>
     <key>ProcessType</key><string>Background</string>
     <key>StandardOutPath</key><string>__DEST__/gateway.out.log</string>
     <key>StandardErrorPath</key><string>__DEST__/gateway.err.log</string>

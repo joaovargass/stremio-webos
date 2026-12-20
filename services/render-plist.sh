@@ -37,14 +37,27 @@ require_port AI_PORT "$AI_PORT"
 require_port GATEWAY_PORT "$GATEWAY_PORT"
 require_port DISCOVERY_PORT "$DISCOVERY_PORT"
 case "$OLLAMA_MODEL" in
-    *[!A-Za-z0-9._:-]*|'') echo "ERROR: OLLAMA_MODEL has invalid characters" >&2; exit 1 ;;
+    ''|-*) echo "ERROR: OLLAMA_MODEL has invalid characters" >&2; exit 1 ;;
+    *..*) echo "ERROR: OLLAMA_MODEL has invalid characters" >&2; exit 1 ;;
+    *[!A-Za-z0-9._/:-]*) echo "ERROR: OLLAMA_MODEL has invalid characters" >&2; exit 1 ;;
 esac
 
 GATEWAY_PORTS="${STREMIO_PORT},${SUBSYNC_PORT},${AI_PORT}"
 DEST="$HOME_DIR/Library/Application Support/stremio-lan-server"
 VENV_FFS="$HOME_DIR/.local/share/stremio-subsync/venv/bin/ffs"
 VENV_BIN="$(dirname "$VENV_FFS")"
-SUBSYNC_PATH="${VENV_BIN}:${FFMPEG_DIR}:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+# Deduplicate venv, ffmpeg, Homebrew, and system dirs; BREW_PREFIX already covers Intel vs Apple Silicon
+SUBSYNC_PATH=""
+OLD_IFS=$IFS
+IFS=:
+for part in $VENV_BIN:$FFMPEG_DIR:$BREW_PREFIX/bin:/usr/bin:/bin; do
+    [ -n "$part" ] || continue
+    case ":$SUBSYNC_PATH:" in
+        *":$part:"*) continue ;;
+    esac
+    if [ -z "$SUBSYNC_PATH" ]; then SUBSYNC_PATH="$part"; else SUBSYNC_PATH="$SUBSYNC_PATH:$part"; fi
+done
+IFS=$OLD_IFS
 
 xml_escape() {
     local s=$1

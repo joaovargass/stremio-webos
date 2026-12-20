@@ -12,8 +12,9 @@ DIR="${0:A:h}"
 UIDN="$(id -u)"
 RENDER="$DIR/render-plist.sh"
 DEST="$HOME/Library/Application Support/stremio-lan-server"
-NODE_BIN="${NODE_BIN:-/opt/homebrew/opt/node/bin/node}"
-[ -x "$NODE_BIN" ] || NODE_BIN="$(command -v node)"
+if [ -z "${NODE_BIN:-}" ] || [ ! -x "${NODE_BIN:-}" ]; then
+  NODE_BIN="$(command -v node)"
+fi
 export NODE_BIN
 load_install_env() {
   local file="$1" line key
@@ -34,6 +35,9 @@ load_install_env() {
   done <"$file"
 }
 load_install_env "$DEST/install.env"
+if [ -z "${NODE_BIN:-}" ] || [ ! -x "${NODE_BIN:-}" ]; then
+  NODE_BIN="$(command -v node)"
+fi
 export NODE_BIN FFMPEG_DIR STREMIO_PORT SUBSYNC_PORT AI_PORT GATEWAY_PORT DISCOVERY_PORT OLLAMA_MODEL
 FAILURES=0
 
@@ -55,7 +59,7 @@ resolved_plist() {
     mktemp -d "${TMPDIR:-/tmp}/stremio-services.XXXXXX"
   )"
   rendered="$dir/$label.plist"
-  "$RENDER" "$template" > "$rendered"
+  "$RENDER" "$template" > "$rendered" || return 1
   print -r -- "$rendered"
 }
 
@@ -73,7 +77,8 @@ case "$group" in
 esac
 
 if [[ "$action" == on ]]; then
-  mkdir -p "$DEST"
+  mkdir -p "$DEST" || { echo "failed mkdir $DEST" >&2; exit 1; }
+  chmod 700 "$DEST" || { echo "failed chmod $DEST" >&2; exit 1; }
 fi
 
 for label in $(labels_for "$group"); do
@@ -88,7 +93,7 @@ for label in $(labels_for "$group"); do
           FAILURES=$((FAILURES + 1))
           continue
         fi
-        plist="$(resolved_plist "$label")"
+        plist="$(resolved_plist "$label")" || { FAILURES=$((FAILURES + 1)); continue; }
         if launchctl bootstrap "gui/$UIDN" "$plist"; then
           echo "on          $label"
         else
