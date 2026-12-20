@@ -62,7 +62,9 @@ require_digits CACHE_BYTES "$CACHE_BYTES"
 require_path NODE_BIN "$NODE_BIN"
 require_path FFMPEG_DIR "$FFMPEG_DIR"
 case "$OLLAMA_MODEL" in
-    *[!A-Za-z0-9._:-]*|'') echo "ERROR: OLLAMA_MODEL has invalid characters" >&2; exit 1 ;;
+    ''|-*) echo "ERROR: OLLAMA_MODEL has invalid characters" >&2; exit 1 ;;
+    *..*) echo "ERROR: OLLAMA_MODEL has invalid characters" >&2; exit 1 ;;
+    *[!A-Za-z0-9._/:-]*) echo "ERROR: OLLAMA_MODEL has invalid characters" >&2; exit 1 ;;
 esac
 
 for bin in "$NODE_BIN" "$FFMPEG_DIR/ffmpeg" "$FFMPEG_DIR/ffprobe"; do
@@ -75,6 +77,7 @@ if [ "$NODE_NUM" -lt 200300 ]; then
 fi
 
 mkdir -p "$DEST/data" "$AGENTS"
+chmod 700 "$DEST"
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
 
