@@ -1,11 +1,16 @@
 from __future__ import annotations
 
 import json
+import sys
 import urllib.error
 import urllib.request
+from pathlib import Path
 from unittest.mock import patch
 
-from limits_providers import _glm_items, _glm_percent, _glm_request, _glm_reset
+# Isolated mode (-I) leaves this folder off sys.path; sibling helpers live here.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from limits_glm import _glm_items, _glm_percent, _glm_request, _glm_reset  # noqa: E402
 
 
 def selftest() -> int:
@@ -13,6 +18,23 @@ def selftest() -> int:
     if _run_request_cases():
         return 1
     return _audit_credential_access()
+
+
+def _request_cases() -> list[tuple[str, object, str]]:
+    """Return recorded GLM request fixtures and the expected result kind."""
+    exhausted = json.dumps(
+        {"data": {"limits": [{"type": "tokens", "percentage": 100, "nextResetTime": 2_000_000_000_000}]}}
+    )
+    missing = json.dumps({"data": {"limits": [{"type": "tokens", "percentage": 5}]}})
+    denied = urllib.error.HTTPError("fixture", 403, "denied", {}, None)
+    return [
+        ("sign-out", None, "unknown"),
+        ("access denied", denied, "unknown"),
+        ("malformed payload", "{broken", "unknown"),
+        ("timeout", TimeoutError(), "unknown"),
+        ("exhausted limit", exhausted, "window"),
+        ("missing reset", missing, "unknown"),
+    ]
 
 
 def _run_request_cases() -> int:
@@ -31,25 +53,7 @@ def _run_request_cases() -> int:
         def read(self, _limit):
             return self.payload.encode()
 
-    cases = [
-        ("sign-out", None, "unknown"),
-        ("access denied", urllib.error.HTTPError("fixture", 403, "denied", {}, None), "unknown"),
-        ("malformed payload", "{broken", "unknown"),
-        ("timeout", TimeoutError(), "unknown"),
-        (
-            "exhausted limit",
-            json.dumps(
-                {"data": {"limits": [{"type": "tokens", "percentage": 100, "nextResetTime": 0}]}}
-            ),
-            "window",
-        ),
-        (
-            "missing reset",
-            json.dumps({"data": {"limits": [{"type": "tokens", "percentage": 5}]}}),
-            "unknown",
-        ),
-    ]
-    for name, fixture, expected in cases:
+    for name, fixture, expected in _request_cases():
         calls = []
 
         def fake_urlopen(request, timeout, fixture=fixture, calls=calls):

@@ -1,0 +1,13 @@
+pattern	action	reason
+AGENTS.md	scan	project rules, canonical instruction file
+tmp/stremio-webos25/INDEX.md	scan	canonical index
+tmp/stremio-webos25/HANDOFF_PROMPT.md	scan	canonical handoff prompt
+tmp/stremio-webos25/REQUESTS.md	scan	canonical owner request register
+tmp/stremio-webos25/briefs/*.md	scan	canonical briefs (top level only)
+tmp/stremio-webos25/harness/consolidation/MASTER/**/*.md	scan	canonical plan documents
+tmp/stremio-webos25/tracking.md	exclude	history store (progress log)
+tmp/stremio-webos25/briefs/requests-raw/*	exclude	history store (raw owner requests)
+tmp/stremio-webos25/harness/audits/*	exclude	history store (audit reports)
+tmp/stremio-webos25/evidence/archive/*	exclude	history store (evidence archive)
+tmp/stremio-webos25/harness/consolidation/owner-chat-ledger_r519/*	exclude	history store (owner chat ledger and conflict notes)
+tmp/stremio-webos25/harness/complaints/*	exclude	history store (complaint register)

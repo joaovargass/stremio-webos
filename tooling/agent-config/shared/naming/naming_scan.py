@@ -87,8 +87,12 @@ def holds_name(cell: str, code: str, names: dict[str, str]) -> bool:
     if find_codes(cell) or not is_name(cell):
         return False
     registered = names.get(code)
-    # Without a registry name only the words of the cell can decide; with one, the cell must contain it.
-    return registered is None or normalise(registered) in normalise(cell)
+    if registered is None:
+        return True
+    reg = normalise(registered).split()
+    words = normalise(cell).split()
+    return reg == words or all(word in set(words) for word in reg)
+
 
 def table_finding(
     cells: list[str], index: int, name_cols: set[int], span: tuple[int, int], names: dict[str, str]
@@ -168,7 +172,11 @@ def row_cells(line: str) -> list[str]:
     # Only the outer pipes are removed, so an empty first or last cell keeps its place.
     body = line[1:] if line.startswith("|") else line
     body = body[:-1] if body.endswith("|") else body
-    return body.split("|")
+    cells = re.split(r"(?<!\\)\|", body)
+    return [cell.replace("\\|", "|") for cell in cells]
+
+FENCE_ONLY_RE = re.compile(r"^(?P<fence>`{3,})\s*([\w.-]+)?\s*$")
+
 
 def scan_markdown(
     lines: list[str], names: dict[str, str] | None = None
@@ -184,19 +192,38 @@ def scan_markdown(
     """
     # A table header is the row before a separator row; a blank or prose line ends the table.
     rows: list[tuple[int, str, str, str]] = []
-    fence = False
+    fence_len = 0
+    indent_block = False
     header: list[str] | None = None
     pending: list[str] | None = None
     for number, raw in enumerate(lines, 1):
         line = raw.strip()
-        # A fence toggles the skip state, so commands and examples inside it are never judged.
-        if line.startswith("```"):
-            fence = not fence
+        fence_match = FENCE_ONLY_RE.match(line)
+        if fence_match:
+            marker = fence_match.group("fence")
+            if fence_len:
+                if len(marker) >= fence_len:
+                    fence_len = 0
+            else:
+                fence_len = len(marker)
+            header = pending = None
+            indent_block = False
+            continue
+        if fence_len:
+            continue
+        if not line:
+            indent_block = False
             header = pending = None
             continue
-        if fence:
+        if indent_block:
+            if raw and not raw[0].isspace():
+                indent_block = False
+            else:
+                continue
+        if re.match(r"^ {4,}\S", raw) or re.match(r"^ {4,}$", raw):
+            indent_block = True
             continue
-        if line.startswith("|") and line.count("|") >= 2:
+        if line.count("|") >= 2:
             if SEPARATOR_RE.match(line):
                 header = pending
                 continue
@@ -225,11 +252,20 @@ def scan_tsv(
     # An empty file has no header and no rows, so it yields nothing.
     if not lines:
         return []
-    header = lines[0].split("\t")
     rows: list[tuple[int, str, str, str]] = []
+    first = lines[0]
+    cells0 = [part.strip().lower() for part in first.split("\t")]
+    known = {"ask_id", "ask_key", "code", "id", "kind", "master_id", "name", "name_pt_br", "r_number", "source", "text"}
+    is_header = bool(set(cells0) & known) or any(NAME_HEADER_RE.match(c) for c in cells0)
+    if find_codes(first) and not is_header:
+        for number, raw in enumerate(lines, 1):
+            rows.extend((number, *item) for item in scan_cells(raw.split("\t"), None, names))
+        return rows
+    header = lines[0].split("\t")
     for number, raw in enumerate(lines[1:], 2):
         rows.extend((number, *item) for item in scan_cells(raw.split("\t"), header, names))
     return rows
+
 
 def normalise(text: str) -> str:
     """Lower-case a text and collapse its whitespace.
@@ -303,13 +339,14 @@ def load_pt_names(path: Path) -> dict[str, str]:
     # A missing registry has no Portuguese names, so the checks fall back to the English names alone.
     if not path.is_file():
         return {}
-    with path.open(encoding="utf-8", newline="") as handle:
-        rows = csv.DictReader(handle, delimiter="\t")
-        return {
-            (row.get("code") or "").strip(): (row.get("name_pt_br") or "").strip()
-            for row in rows
-            if (row.get("name_pt_br") or "").strip()
-        }
+    pt: dict[str, str] = {}
+    with path.open(encoding="utf-8", errors="replace", newline="") as handle:
+        for row in csv.DictReader(handle, delimiter="\t"):
+            code = (row.get("code") or "").strip()
+            name = (row.get("name_pt_br") or "").strip()
+            if code and name and code not in pt:
+                pt[code] = name
+    return pt
 
 def load_registry(path: Path) -> tuple[dict[str, str], list[Hit]]:
     """Read the names registry and check each row against the standard.
@@ -325,7 +362,7 @@ def load_registry(path: Path) -> tuple[dict[str, str], list[Hit]]:
         return {}, [Hit(path.name, 0, "-", "registry", "registry_missing")]
     names: dict[str, str] = {}
     problems: list[Hit] = []
-    with path.open(encoding="utf-8", newline="") as handle:
+    with path.open(encoding="utf-8", errors="replace", newline="") as handle:
         for number, row in enumerate(csv.DictReader(handle, delimiter="\t"), 2):
             code = (row.get("code") or "").strip()
             name = (row.get("name") or "").strip()

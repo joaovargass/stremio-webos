@@ -15,12 +15,27 @@ _FALLBACK_PYTHON = "/opt/homebrew/bin/python3.15"
 _MIN_PYTHON = (3, 11)
 
 
+def _fallback_python() -> str:
+    """Return a Python 3.11+ interpreter path from settings, else the documented Homebrew default."""
+    settings = Path(__file__).resolve().parent / "settings.json"
+    try:
+        configured = json.loads(settings.read_text(encoding="utf-8")).get("fallbackPython")
+    except (OSError, ValueError):
+        configured = None
+    if isinstance(configured, str) and os.path.isfile(configured):
+        return configured
+    if os.path.isfile(_FALLBACK_PYTHON):
+        return _FALLBACK_PYTHON
+    return ""
+
+
 def _ensure_modern_python() -> None:
     """Re-run this script under the Homebrew Python when this one is older than 3.11."""
     if sys.version_info[:2] >= _MIN_PYTHON:
         return
     # The tool must never die with a feature traceback under the system 3.9 interpreter.
-    if not os.path.isfile(_FALLBACK_PYTHON):
+    fallback = _fallback_python()
+    if not fallback:
         print("needs Python 3.11 or newer", file=sys.stderr)
         raise SystemExit(2)
     # Carry the no-bytecode and isolation flags over, so the re-exec behaves the same.
@@ -31,7 +46,7 @@ def _ensure_modern_python() -> None:
         flags.append("-I")
     if sys.flags.ignore_environment:
         flags.append("-E")
-    os.execv(_FALLBACK_PYTHON, [_FALLBACK_PYTHON, *flags, sys.argv[0], *sys.argv[1:]])
+    os.execv(fallback, [fallback, *flags, sys.argv[0], *sys.argv[1:]])
 
 
 _ensure_modern_python()
@@ -105,8 +120,8 @@ def _run_mode(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
     thread_id = args.thread_id or os.environ.get("T3_ORCHESTRATOR_THREAD_ID")
     if args.record_probe:
         route, model, status = args.record_probe
-        if status not in {"ok", "failed"}:
-            parser.error("--record-probe STATUS must be ok or failed")
+        if status not in {"ok", "failed", "limit-hit"}:
+            parser.error("--record-probe STATUS must be ok, failed or limit-hit")
         record_probe(config, route, model, status, args.reason, args.probed_at)
         return 0
     if not any((args.json, args.md, args.line, args.write, args.probe, args.lanes)):

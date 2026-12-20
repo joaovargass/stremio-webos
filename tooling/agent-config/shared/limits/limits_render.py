@@ -1,24 +1,30 @@
+"""Render limits data; free children are identified by provider instance ID `opencode`."""
 from __future__ import annotations
 
 import datetime as dt
 import json
+import os
 import re
 import sqlite3
+import sys
+import tempfile
 from pathlib import Path
 
-from limits_probes import (
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from limits_probes import (  # noqa: E402
     _free_lane_rows,
     _glm_cells,
     _glm_state,
     _glm_t3_probe,
 )
-from limits_providers import parse_datetime
+from limits_providers import parse_datetime  # noqa: E402
 
 
 def live_counts(config: dict, thread_id: str, now: dt.datetime) -> dict:
     """Count fresh T3 app-owned children using the cap hook's state rules."""
     state = Path(config["t3StatePath"])
-    uri = state.resolve().as_uri() + "?mode=ro&immutable=1"
+    uri = state.resolve().as_uri() + "?mode=ro"
     query = (
         "SELECT s.child_thread_id,s.subagent_id,s.provider,s.status,s.updated_at,t.payload_json "
         "FROM orchestration_v2_projection_subagents s LEFT JOIN "
@@ -36,20 +42,22 @@ def live_counts(config: dict, thread_id: str, now: dt.datetime) -> dict:
         if key in seen or status in terminal:
             continue
         try:
-            payload = json.loads(payload_text or "{}")
+            loaded = json.loads(payload_text or "{}")
         except ValueError:
-            payload = {}
+            loaded = {}
+        payload = loaded if isinstance(loaded, dict) else {}
         if payload.get("settledAt") is not None or payload.get("settledOverride") == "settled":
             continue
         stamp = parse_datetime(updated)
-        if stamp and (now - stamp).total_seconds() > config["liveChildStaleSeconds"]:
+        if stamp is None or (now - stamp).total_seconds() > config["liveChildStaleSeconds"]:
             continue
         seen.add(key)
         providers.append(provider)
     free = sum(provider == "opencode" for provider in providers)
+    paid = sum(isinstance(p, str) and p not in ("", "opencode") for p in providers)
     return {
         "free": free,
-        "paid": len(providers) - free,
+        "paid": paid,
         "total": len(providers),
         "free_cap": config["freeCap"],
         "paid_cap": config["paidCap"],
@@ -125,13 +133,6 @@ def summary_line(data: dict) -> str:
     )[:300]
 
 
-def _percent_text(value: object) -> str:
-    """Format a used percentage, or n/a when the endpoint gave none."""
-    if isinstance(value, (int, float)) and not isinstance(value, bool):
-        return f"{value:g}%"
-    return "n/a"
-
-
 def markdown(data: dict) -> str:
     """Render a compact account and route usage table."""
     rows = _markdown_account_rows(data)
@@ -154,7 +155,10 @@ def _markdown_account_rows(data: dict) -> list[str]:
     models, usage = data["free_models"], data["opencode_local_usage"]
     for route in ("opencode", "opencode-go"):
         names = ", ".join(models.get(route, [])) or "unavailable"
-        tokens = usage.get("routes", {}).get(route, {}).get("tokens", "?")
+        route_usage = usage.get("routes", {}).get(route)
+        tokens = route_usage.get("tokens", "?") if isinstance(route_usage, dict) else (
+            usage.get("reason") or "unavailable"
+        )
         rows.append(f"| {route} | free pool | {names} | {tokens} local tokens today; not quota |")
     go = data["opencode_go_usage"]
     go_windows = go.get("windows", {})
@@ -177,7 +181,7 @@ def _markdown_account_rows(data: dict) -> list[str]:
 def _markdown_provider_rows(data: dict) -> list[str]:
     rows = []
     for name, entry in (("Cursor Pro", data["cursor_usage"]),):
-        route = "cursor" if name == "Cursor Pro" else "GLM"
+        route = "cursor"
         probe = next(
             (
                 item
@@ -269,6 +273,8 @@ def _update_opencode_rows(lines: list[str], data: dict) -> None:
         if not line.startswith("| OpenCode Go ("):
             continue
         cells = [cell.strip() for cell in line.strip("|").split("|")]
+        if len(cells) < 2:
+            continue
         key = "rolling" if cells[1] == "5 h" else "weekly" if cells[1] == "7 d" else "monthly"
         window = go_windows.get(key)
         if window:
@@ -286,7 +292,7 @@ def _update_provider_rows(lines: list[str], data: dict) -> None:
         entry = data["cursor_usage"] if line.startswith("| Cursor ") else None
         if entry:
             account = line.split("|", 2)[1].strip()
-            route = "cursor" if line.startswith("| Cursor ") else "GLM"
+            route = "cursor"
             probe = next(
                 (
                     item
@@ -380,4 +386,15 @@ def update_snapshot(path: Path, data: dict) -> None:
     _update_provider_rows(lines, data)
     _update_probe_section(lines, data)
     _update_live_counts(lines, data)
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    # Keep the replacement on the same filesystem so readers never observe a partial snapshot.
+    descriptor, temp_name = tempfile.mkstemp(dir=str(path.parent), prefix=f".{path.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+            handle.write("\n".join(lines) + "\n")
+        Path(temp_name).replace(path)
+    except Exception:
+        try:
+            os.unlink(temp_name)
+        except OSError:
+            pass
+        raise

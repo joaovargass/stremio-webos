@@ -24,6 +24,7 @@ Run: python3 -B -I check_repository_readability.py --scope scratch
 from __future__ import annotations
 
 import argparse
+import csv
 import importlib.util
 import re
 import sys
@@ -42,6 +43,8 @@ NAMES_REGISTRY = PROJECT / "tmp" / "stremio-webos25" / "harness" / "consolidatio
 def _naming_scan():
     """Load the naming scan library by path (this checker runs under python -I)."""
     spec = importlib.util.spec_from_file_location("naming_scan", NAMING_SCAN)
+    if spec is None or spec.loader is None:
+        raise FileNotFoundError(str(NAMING_SCAN))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -65,41 +68,63 @@ def unit_folders() -> list[Path]:
     return [path for path in sorted(PRIVATE_TMP.iterdir()) if path.is_dir() and UNIT_FOLDER.match(path.name)]
 
 
-def scope_locations() -> list[Path]:
-    """Return every location the scratch scope covers."""
+def scope_locations() -> tuple[list[Path], list[str]]:
+    """Return every location the scratch scope covers and any unreadable roots."""
+    unreadable: list[str] = []
     locations = sorted(PRIVATE_TMP.glob(SCRATCHPAD_GLOB)) + unit_folders()
     if TMP.is_dir():
-        locations.extend(sorted(path for path in TMP.iterdir()))
-    return locations
+        try:
+            locations.extend(sorted(path for path in TMP.iterdir()))
+        except OSError as exc:
+            unreadable.append(f"{TMP}: {exc}")
+    return locations, unreadable
 
 
-def scan() -> tuple[list[str], list[str]]:
+def _scan_item(item: Path, naming: object, names: dict, findings: list[str], unreadable: list[str]) -> None:
+    """Record name and content findings for one scratch item."""
+    # Stat sits in the same try as the content scan so a vanished file is unreadable, not a crash.
+    problem = name_problem(item.name)
+    if problem:
+        findings.append(f"name {problem}: {item}")
+    try:
+        is_text = item.is_file() and item.suffix in {".md", ".txt"}
+        if not is_text or item.stat().st_size > MAX_SCAN_BYTES:
+            return
+        hits = naming.scan_file(item, str(item), names)
+    except OSError as exc:
+        unreadable.append(f"{item}: {exc}")
+        return
+    for hit in hits:
+        findings.append(f"bare code {hit.code} without its name: {item}")
+
+
+def scan(locations: list[Path], root_unreadable: list[str]) -> tuple[list[str], list[str]]:
     """Return (findings, unreadable) across every location: names and markdown content."""
     findings: list[str] = []
-    unreadable: list[str] = []
-    naming = _naming_scan()
-    names, registry_problems = naming.load_registry(NAMES_REGISTRY)
-    # Registry data problems do not block the scan; they are reported so the registry owner fixes them.
+    unreadable = list(root_unreadable)
+    try:
+        naming = _naming_scan()
+    except (OSError, ImportError, AttributeError) as exc:
+        return findings, unreadable + [f"naming_scan.py: {exc}"]
+    if not NAMES_REGISTRY.is_file():
+        return findings, unreadable + [f"{NAMES_REGISTRY}: registry could not be read"]
+    try:
+        names, registry_problems = naming.load_registry(NAMES_REGISTRY)
+    except (OSError, ValueError, csv.Error) as exc:
+        return findings, unreadable + [f"{NAMES_REGISTRY}: {exc}"]
+    missing = [problem for problem in registry_problems if problem.finding == "registry_missing"]
+    if missing:
+        return findings, unreadable + [f"{NAMES_REGISTRY}: registry could not be read"]
     for problem in registry_problems:
         print(f"WARN registry: {problem}")
-    for location in scope_locations():
+    for location in locations:
         try:
             items = sorted(location.iterdir())
         except OSError as exc:
             unreadable.append(f"{location}: {exc}")
             continue
         for item in items:
-            problem = name_problem(item.name)
-            if problem:
-                findings.append(f"name {problem}: {item}")
-            if item.is_file() and item.suffix in {".md", ".txt"} and item.stat().st_size <= MAX_SCAN_BYTES:
-                try:
-                    hits = naming.scan_file(item, str(item), names)
-                except OSError as exc:
-                    unreadable.append(f"{item}: {exc}")
-                    continue
-                for hit in hits:
-                    findings.append(f"bare code {hit.code} without its name: {item}")
+            _scan_item(item, naming, names, findings, unreadable)
     return findings, unreadable
 
 
@@ -107,9 +132,9 @@ def main() -> int:
     """Run the scratch scope and return the exit code."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--scope", choices=("scratch",), required=True)
-    args = parser.parse_args()
-    findings, unreadable = scan()
-    locations = scope_locations()
+    parser.parse_args()
+    locations, root_unreadable = scope_locations()
+    findings, unreadable = scan(locations, root_unreadable)
     print(f"scratch scope: {len(locations)} locations; findings {len(findings)}; unreadable {len(unreadable)}")
     for item in findings[:40]:
         print(f"FINDING {item}")

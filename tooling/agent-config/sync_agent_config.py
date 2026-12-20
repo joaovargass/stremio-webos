@@ -13,8 +13,11 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import shutil
 import sys
+import tempfile
+import time
 from pathlib import Path
 
 _FALLBACK_PYTHON = "/opt/homebrew/bin/python3.15"
@@ -47,7 +50,20 @@ PROJECT = HERE.parents[2]
 TMP = PROJECT / "tmp" / "stremio-webos25"
 HOOKS_TOOLS = TMP / "tools" / "agent-hooks"
 HYGIENE_TOOLS = TMP / "tools" / "hygiene"
-T3_HOME = Path.home() / ".t3" / "userdata"
+TEST_MODE = os.environ.get("SYNC_AGENT_CONFIG_TEST") == "1"
+_PRIVATE_TMP = Path("/private/tmp").resolve()
+
+if TEST_MODE:
+    project_root = Path(os.environ.get("SYNC_AGENT_CONFIG_PROJECT_ROOT", "")).resolve()
+    live_root = Path(os.environ.get("SYNC_AGENT_CONFIG_LIVE_ROOT", "")).resolve()
+    if not project_root.is_relative_to(_PRIVATE_TMP) or not live_root.is_relative_to(_PRIVATE_TMP):
+        raise SystemExit("test roots must resolve under /private/tmp")
+    PROJECT = project_root
+    HERE = PROJECT / "repo"
+    TMP = PROJECT / "tmp" / "stremio-webos25"
+    T3_HOME = live_root
+else:
+    T3_HOME = Path.home() / ".t3" / "userdata"
 T3_TASKS = "t3/scheduled-tasks.json"
 
 FILES: tuple[tuple[str, Path], ...] = (
@@ -93,11 +109,15 @@ FILES: tuple[tuple[str, Path], ...] = (
         HYGIENE_TOOLS / "check_project_hygiene.py",
     ),
     ("shared/hygiene/warn_file_creation.py", HYGIENE_TOOLS / "warn_file_creation.py"),
-    ("shared/hygiene/trash_empty_folders.py", HYGIENE_TOOLS / "trash_empty_folders.py"),
+    ("shared/hygiene/trash_empty_folders.py", HYGIENE_TOOLS / "read-plan-scripts" / "trash_empty_folders.py"),
     ("shared/hygiene/check_path_registry.py", HYGIENE_TOOLS / "check_path_registry.py"),
     ("shared/hygiene/path-registry.tsv", TMP / "harness" / "registry" / "path-registry.tsv"),
     ("shared/intake/intake_gate.py", TMP / "tools" / "intake" / "intake_gate.py"),
     ("shared/guards/subagent_cap.py", TMP / "tools" / "guards" / "subagent_cap.py"),
+    ("shared/guards/subagent_cap_reserve.py", TMP / "tools" / "guards" / "subagent_cap_reserve.py"),
+    ("shared/guards/subagent_cap_pool.py", TMP / "tools" / "guards" / "subagent_cap_pool.py"),
+    ("shared/guards/subagent_cap_state.py", TMP / "tools" / "guards" / "subagent_cap_state.py"),
+    ("shared/guards/subagent_cap_policy.py", TMP / "tools" / "guards" / "subagent_cap_policy.py"),
     ("shared/guards/delegate-models.json", TMP / "tools" / "guards" / "delegate-models.json"),
     ("shared/guards/unit_finish_gate.py", TMP / "tools" / "guards" / "unit_finish_gate.py"),
     ("t3/settings.json", T3_HOME / "settings.json"),
@@ -109,59 +129,176 @@ FILES: tuple[tuple[str, Path], ...] = (
         HYGIENE_TOOLS / "purge_unregistered_scratch.py",
     ),
     ("shared/governance/check_repository_readability.py", TMP / "tools" / "agent-config" / "check_repository_readability.py"),
+    ("shared/agent-config/path_guard.py", TMP / "tools" / "agent-config" / "path_guard.py"),
+    ("shared/agent-config/tier_catalogue.py", TMP / "tools" / "agent-config" / "tier_catalogue.py"),
+    ("shared/agent-config/check_compact_hook.py", TMP / "tools" / "agent-config" / "check_compact_hook.py"),
+    ("shared/agent-config/install_safe_config.py", TMP / "tools" / "agent-config" / "install_safe_config.py"),
+    ("shared/agent-config/check_drift.py", TMP / "tools" / "agent-config" / "check_drift.py"),
     ("shared/naming/check_naming.py", TMP / "tools" / "naming" / "check_naming.py"),
     ("shared/naming/naming_scan.py", TMP / "tools" / "naming" / "naming_scan.py"),
-    ("shared/hygiene/check_cleanup_receipts.py", HYGIENE_TOOLS / "check_cleanup_receipts.py"),
+    ("shared/hygiene/check_cleanup_receipts.py", HYGIENE_TOOLS / "read-plan-scripts" / "check_cleanup_receipts.py"),
     ("shared/hygiene/check_first_version_docs.py", HYGIENE_TOOLS / "check_first_version_docs.py"),
+    ("shared/hygiene/first_version_model.py", HYGIENE_TOOLS / "checker-support" / "first-version-modules" / "first_version_model.py"),
+    ("shared/hygiene/first_version_paths.py", HYGIENE_TOOLS / "checker-support" / "first-version-modules" / "first_version_paths.py"),
+    ("shared/hygiene/first_version_rules.py", HYGIENE_TOOLS / "checker-support" / "first-version-modules" / "first_version_rules.py"),
+    ("shared/hygiene/first_version_scan.py", HYGIENE_TOOLS / "checker-support" / "first-version-modules" / "first_version_scan.py"),
+    ("shared/hygiene/first_version_scope.tsv", HYGIENE_TOOLS / "checker-support" / "hygiene-scope-data" / "first_version_scope.tsv"),
+    ("shared/hygiene/first_version_allowlist.tsv", HYGIENE_TOOLS / "checker-support" / "hygiene-scope-data" / "first_version_allowlist.tsv"),
+    ("shared/naming/naming_core.py", TMP / "tools" / "naming" / "naming_core.py"),
     ("shared/limits/limits_snapshot.py", TMP / "tools" / "limits" / "limits_snapshot.py"),
     ("shared/limits/limits_providers.py", TMP / "tools" / "limits" / "limits_providers.py"),
     ("shared/limits/limits_probes.py", TMP / "tools" / "limits" / "limits_probes.py"),
     ("shared/limits/limits_render.py", TMP / "tools" / "limits" / "limits_render.py"),
+    ("shared/limits/limits_glm.py", TMP / "tools" / "limits" / "limits_glm.py"),
+    ("shared/limits/limits_opencode_usage.py", TMP / "tools" / "limits" / "limits_opencode_usage.py"),
     ("shared/limits/limits_selftest.py", TMP / "tools" / "limits" / "limits_selftest.py"),
     ("shared/limits/README.md", TMP / "tools" / "limits" / "README.md"),
     ("shared/limits/settings.json", TMP / "tools" / "limits" / "settings.json"),
 )
 
+IGNORED_WATCHED = {"tools/agent-config/check_edited_files.py", "tools/agent-config/check_hygiene.py", "tools/agent-config/check_master.py", "tools/agent-config/release_doc_lock.py", "tools/agent-config/shared_doc_lock.py"}
+SECRET_VALUE = re.compile(r"(?i)([\"']?([\w-]*(?:key|token|secret|password|credential)[\w-]*)[\"']?\s*[:=]\s*[\"'])([^\"']{12,})")
+SECRET_PREFIX = re.compile(r"(?i)([\"']?([\w-]*)[\"']?\s*[:=]\s*[\"'])(sk-[A-Za-z0-9_-]{8,})")
+TASKS_UNAPPLIED = False
+BACKUP_DIR: Path | None = None
+
 
 def _same(left: Path, right: Path) -> bool:
     """Return True when both files exist with identical bytes."""
-    if not left.is_file() or not right.is_file():
+    if left.is_symlink() or right.is_symlink() or not left.is_file() or not right.is_file():
         return False
     return left.read_bytes() == right.read_bytes()
 
 
 def _copy(source: Path, target: Path) -> None:
-    """Copy one file, creating parent folders and keeping the mode bits."""
+    """Back up an overwritten target and replace it atomically."""
+    global BACKUP_DIR
     target.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(source, target)
+    if target.exists() and not _same(source, target):
+        if BACKUP_DIR is None:
+            prefix = f"sync-agent-config-{time.strftime('%Y%m%d-%H%M%S')}-"
+            BACKUP_DIR = Path(tempfile.mkdtemp(prefix=prefix))
+            print(f"BACKUP {BACKUP_DIR}")
+        backup_key = str(target.resolve()).replace(os.sep, "__")
+        shutil.copy2(target, BACKUP_DIR / backup_key)
+    mode = source.stat().st_mode
+    temp = target.with_name(f".{target.name}.{os.getpid()}.tmp")
+    try:
+        shutil.copyfile(source, temp)
+        if mode & 0o111:
+            temp.chmod(mode & 0o777)
+        os.replace(temp, target)
+    finally:
+        temp.unlink(missing_ok=True)
 
 
-def run(mode: str) -> int:
+def _manifest_errors(mode: str) -> list[str]:
+    """Return missing sources of the chosen copy direction and files omitted from watched folders."""
+    listed = {str(live.relative_to(PROJECT)) for _, live in FILES if live.is_relative_to(PROJECT)}
+    # A copy needs its source on the side it reads from; check mode reports a missing side as drift
+    errors = []
+    if mode != "check":
+        errors = [
+            f"missing source {rel}"
+            for rel, live in FILES
+            if not ((HERE / rel) if mode == "install" else live).is_file()
+        ]
+    for folder in ("tools/guards", "tools/agent-hooks", "tools/limits", "tools/agent-config"):
+        root = TMP / folder
+        if root.is_dir():
+            errors.extend(f"unlisted {folder}/{p.name}" for p in root.iterdir() if p.is_file() and f"tmp/stremio-webos25/{folder}/{p.name}" not in listed and f"{folder}/{p.name}" not in IGNORED_WATCHED)
+    return errors
+
+
+def _contains_secret(path: Path) -> str | None:
+    """Return a secret-shaped key name without exposing its value."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeError):
+        return None
+    for match in SECRET_VALUE.finditer(text):
+        name, _secret_value = match.group(2), match.group(3)
+        if re.search(r"(?i)keychain|service", name):
+            continue
+        return name
+    match = SECRET_PREFIX.search(text)
+    return match.group(2) if match else None
+
+
+def _symlink_drift(rel: str, repo: Path, live: Path) -> bool:
+    """Return True when either side is a symlink that is not a matching file pair."""
+    if repo.is_symlink() or live.is_symlink():
+        print(f"DRIFT symlink {rel} (live: {live})")
+        return True
+    return False
+
+
+def _preflight_writable(mode: str) -> list[str]:
+    """List targets that cannot be written before any copy runs."""
+    problems: list[str] = []
+    for rel, live in FILES:
+        repo = HERE / rel
+        if mode == "install" and live.exists() and not os.access(live.parent, os.W_OK):
+            problems.append(f"not writable {rel}")
+        if mode == "pull" and repo.exists() and not os.access(repo.parent, os.W_OK):
+            problems.append(f"not writable {rel}")
+    return problems
+
+
+def run(mode: str) -> tuple[int, bool]:
     """Apply the chosen mode to every listed file.
 
     Args:
         mode: One of ``check``, ``install`` or ``pull``.
 
     Returns:
-        Number of files that differ (check) or were copied (install, pull).
+        A pair of (changed_or_drift_count, any_refused_on_pull).
     """
+    errors = _manifest_errors(mode)
+    if errors:
+        print("PREFLIGHT " + "; ".join(errors))
+        return 1, False
+    errors = _preflight_writable(mode)
+    if errors:
+        print("PREFLIGHT " + "; ".join(errors))
+        return 1, False
     changed = 0
+    refused = False
+    pending_install: list[tuple[str, Path, Path]] = []
+    pending_pull: list[tuple[str, Path, Path]] = []
     for rel, live in FILES:
         repo = HERE / rel
+        if _symlink_drift(rel, repo, live):
+            changed += 1
+            continue
         if _same(repo, live):
             continue
         changed += 1
         if mode == "check":
             print(f"DRIFT {rel} (live: {live})")
         elif mode == "install":
-            _copy(repo, live)
-            print(f"INSTALLED {rel}")
+            pending_install.append((rel, repo, live))
         else:
-            _copy(live, repo)
+            secret_key = _contains_secret(live)
+            if secret_key:
+                print(f"REFUSED {rel} key {secret_key}")
+                refused = True
+                continue
+            pending_pull.append((rel, live, repo))
+    try:
+        for rel, source, target in pending_install:
+            _copy(source, target)
+            print(f"INSTALLED {rel}")
+        for rel, source, target in pending_pull:
+            _copy(source, target)
             print(f"PULLED {rel}")
-    changed += _sync_tasks(mode)
+    except OSError as exc:
+        print(f"PREFLIGHT copy failed: {exc}")
+        return 1, refused
+    if not TEST_MODE:
+        changed += _sync_tasks(mode)
     print(f"{mode}: {changed} of {len(FILES) + 1} files differ or changed")
-    return changed
+    return changed, refused
 
 
 def _sync_tasks(mode: str) -> int:
@@ -180,6 +317,7 @@ def _sync_tasks(mode: str) -> int:
     sys.path.insert(0, str(HERE))
     from t3_tasks import export_tasks
 
+    global TASKS_UNAPPLIED
     live = export_tasks()
     repo = HERE / T3_TASKS
     if live is None:
@@ -194,6 +332,7 @@ def _sync_tasks(mode: str) -> int:
     else:
         label = "DRIFT" if mode == "check" else "MANUAL"
         print(f"{label} {T3_TASKS} (apply with the scheduling tool, then check again)")
+        TASKS_UNAPPLIED = True
     return 1
 
 
@@ -206,8 +345,14 @@ def main() -> int:
     group.add_argument("--pull", action="store_true")
     args = parser.parse_args()
     mode = "check" if args.check else "install" if args.install else "pull"
-    changed = run(mode)
-    return 1 if mode == "check" and changed else 0
+    changed, refused = run(mode)
+    if refused:
+        return 1
+    if mode == "check" and changed:
+        return 1
+    if TASKS_UNAPPLIED:
+        return 1
+    return 0
 
 
 if __name__ == "__main__":

@@ -5,17 +5,23 @@ import json
 import os
 import re
 import subprocess
-import urllib.error
-import urllib.request
+import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+# Isolated mode (-I) leaves this folder off sys.path; sibling readers live here.
+sys.path.insert(0, str(HERE))
 GLM_TIMEOUT_SECONDS = 10
 GLM_KEYCHAIN_TIMEOUT_SECONDS = 4
+COMMAND_TIMEOUT_SECONDS = 30
 GLM_KEYCHAIN_SERVICE = "lg-tv-zai-api-key"
 GLM_QUOTA_URL = "https://api.z.ai/api/monitor/usage/quota/limit"
 PRIVACY_BLOCKED_MODELS = {"flint-v1.1-free", "iceman-contributor-free"}
 FREE_ROUTES = ("opencode", "opencode-go")
+# Unix stamps at or above this value are milliseconds; smaller values are seconds.
+EPOCH_MS_MIN = 1_000_000_000_000
+
+# Provider IDs, not model suffixes, determine free lane ownership.
 
 
 def load_config() -> dict:
@@ -28,7 +34,7 @@ def load_config() -> dict:
 
 
 def parse_datetime(value: object) -> dt.datetime | None:
-    """Parse an ISO timestamp, treating a missing zone as UTC."""
+    """Parse ISO timestamps; Codex session timestamps document UTC when zone-less."""
     if not isinstance(value, str):
         return None
     try:
@@ -38,15 +44,43 @@ def parse_datetime(value: object) -> dt.datetime | None:
     return parsed.replace(tzinfo=dt.UTC) if parsed.tzinfo is None else parsed
 
 
+def parse_epoch(value: object) -> dt.datetime | None:
+    """Parse a Unix epoch. Values at or above EPOCH_MS_MIN are milliseconds; others are seconds."""
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    if number <= 0:
+        return None
+    seconds = number / 1000 if number >= EPOCH_MS_MIN else number
+    try:
+        return dt.datetime.fromtimestamp(seconds, dt.UTC)
+    except (OSError, OverflowError, ValueError):
+        return None
+
+
+def parse_reset(value: object) -> dt.datetime | None:
+    """Parse a reset stamp from an ISO string or a Unix epoch in seconds or milliseconds."""
+    return parse_datetime(value) or parse_epoch(value)
+
+
 def codex_window(raw: dict, captured: dt.datetime, now: dt.datetime) -> dict:
     """Normalize a Codex window and mark measurements whose reset has passed."""
-    reset = dt.datetime.fromtimestamp(float(raw["resets_at"]), dt.UTC)
+    try:
+        reset = dt.datetime.fromtimestamp(float(raw["resets_at"]), dt.UTC)
+    except (KeyError, TypeError, ValueError, OSError, OverflowError):
+        return {"used_percent": None, "window_minutes": raw.get("window_minutes"),
+                "resets_at": "unknown", "state": "unreadable reset", "captured_at": captured.astimezone().isoformat(timespec="seconds")}
+    percent = raw.get("used_percent")
+    valid_percent = isinstance(percent, (int, float)) and not isinstance(percent, bool)
     stale = now >= reset
     return {
-        "used_percent": None if stale else raw.get("used_percent"),
+        "used_percent": percent if valid_percent and not stale else None,
         "window_minutes": raw.get("window_minutes"),
         "resets_at": reset.astimezone().isoformat(timespec="minutes"),
-        "state": "window reopened, use unmeasured" if stale else "measured",
+        "state": "window reopened, use unmeasured" if stale else "measured" if valid_percent else "unreadable percent",
         "captured_at": captured.astimezone().isoformat(timespec="seconds"),
     }
 
@@ -99,11 +133,15 @@ def _codex_event(line: str) -> tuple[dt.datetime, dict, dict] | None:
     return (stamp, primary, secondary) if stamp is not None else None
 
 
-def run_command(command: list[str], timeout: int) -> tuple[int, str]:
+def run_command(command: list[str], timeout: int | None = None) -> tuple[int, str]:
     """Run a configured local CLI without shell expansion."""
     try:
         result = subprocess.run(
-            command, check=False, capture_output=True, text=True, timeout=timeout
+            command,
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=timeout if timeout is not None else COMMAND_TIMEOUT_SECONDS,
         )
         return result.returncode, result.stdout
     except (OSError, subprocess.TimeoutExpired):
@@ -145,11 +183,18 @@ def free_models(config: dict) -> dict:
         config["opencodeCommand"] + ["models"], config["commandTimeoutSeconds"]
     )
     models = {"opencode": [], "opencode-go": []}
+    unmatched = False
     for line in output.splitlines():
-        match = re.fullmatch(r"([A-Za-z0-9_-]+)/([A-Za-z0-9._-]+)", line.strip())
+        stripped = line.strip()
+        match = re.fullmatch(r"([A-Za-z0-9_-]+)/([A-Za-z0-9._+:-]+)", stripped)
         if match and match.group(2).endswith("-free") and match.group(1) in models:
             models[match.group(1)].append(match.group(2))
-    return {route: sorted(set(ids)) for route, ids in models.items()} | {"available": status == 0}
+        elif stripped and "/" in stripped:
+            unmatched = True
+    extra = {"available": status == 0}
+    if unmatched:
+        extra["unmatched_lines"] = True
+    return {route: sorted(set(ids)) for route, ids in models.items()} | extra
 
 
 def local_usage(config: dict) -> dict:
@@ -167,8 +212,10 @@ def local_usage(config: dict) -> dict:
     try:
         rows = json.loads(output).get("models", [])
     except (ValueError, AttributeError):
+        result["reason"] = "parse error"
         return result
     if status != 0 or not isinstance(rows, list):
+        result["reason"] = f"CLI error (exit {status})" if status != 0 else "no data"
         return result
     for route in ("opencode", "opencode-go"):
         selected = [
@@ -187,51 +234,6 @@ def local_usage(config: dict) -> dict:
     return result
 
 
-def opencode_go_usage(config: dict) -> dict:
-    """Read OpenCode Go meters through the authenticated local CLI server."""
-    code, output = run_command(config["opencodeGoUsageCommand"], config["commandTimeoutSeconds"])
-    result = {
-        "available": False,
-        "source": "OpenCode local usage limits API",
-        "windows": {},
-    }
-    try:
-        response = json.loads(output)
-        data = response.get("data")
-        meters = data.get("go") if isinstance(data, dict) else None
-    except (ValueError, AttributeError):
-        meters = None
-    if code != 0 or not isinstance(meters, dict):
-        result["reason"] = (
-            "no signed-in Go usage meters" if code == 0 else f"CLI error (exit {code})"
-        )
-        return result
-    for key in ("rolling", "weekly", "monthly"):
-        meter = meters.get(key)
-        if not isinstance(meter, dict):
-            result["windows"][key] = None
-            continue
-        reset = meter.get("resetsAt")
-        try:
-            reset_text = (
-                dt.datetime.fromtimestamp(float(reset) / 1000, dt.UTC)
-                .astimezone()
-                .isoformat(timespec="minutes")
-            )
-        except (TypeError, ValueError, OSError, OverflowError):
-            reset_text = "unknown"
-        percent = meter.get("percent")
-        result["windows"][key] = {
-            "used_percent": percent
-            if isinstance(percent, (int, float)) and not isinstance(percent, bool)
-            else None,
-            "resets_at": reset_text,
-            "limited": meter.get("limited") is True,
-        }
-    result["available"] = any(isinstance(value, dict) for value in result["windows"].values())
-    return result
-
-
 def blocked_provider(config: dict, name: str) -> dict:
     """Return a configured provider blocker and its owner action."""
     details = config["blockedProviders"][name]
@@ -240,57 +242,6 @@ def blocked_provider(config: dict, name: str) -> dict:
         "reason": details["reason"],
         "owner_action": details["ownerAction"],
     }
-
-
-def _glm_percent(item: dict) -> float | None:
-    for key in ("percentage", "percent", "usedPercent"):
-        value = item.get(key)
-        if isinstance(value, (int, float)) and not isinstance(value, bool):
-            return float(value)
-    return None
-
-
-def _glm_reset(item: dict) -> str:
-    for key, value in item.items():
-        if "reset" not in key.lower() and "time" not in key.lower():
-            continue
-        try:
-            stamp = (
-                dt.datetime.fromtimestamp(float(value) / 1000, dt.UTC)
-                if isinstance(value, (int, float))
-                else parse_datetime(value)
-            )
-            if stamp is not None:
-                return stamp.astimezone().isoformat(timespec="minutes")
-        except (TypeError, ValueError, OSError, OverflowError):
-            continue
-    return "n/a"
-
-
-def _glm_label(item: dict, position: int) -> str:
-    """Name one quota entry from its type, unit and number fields."""
-    type_name = item.get("type")
-    name = type_name if isinstance(type_name, str) else f"limit {position}"
-    details = [f"{key} {item[key]}" for key in ("unit", "number") if item.get(key) is not None]
-    return ", ".join([name, *details])
-
-
-def _glm_items(payload: object) -> list[tuple[str, dict]]:
-    """Return labelled quota entries from the wrapped, list or object response forms."""
-    # Unwrap the data envelope so the wrapped and direct response forms parse alike.
-    if isinstance(payload, dict) and isinstance(payload.get("data"), (dict, list)):
-        payload = payload["data"]
-    if isinstance(payload, dict):
-        payload = payload.get("limits", payload)
-    if isinstance(payload, list):
-        return [
-            (_glm_label(item, position), item)
-            for position, item in enumerate(payload, start=1)
-            if isinstance(item, dict)
-        ]
-    if isinstance(payload, dict):
-        return [(str(key), value) for key, value in payload.items() if isinstance(value, dict)]
-    return []
 
 
 def _keychain_state(code: int, stderr: str) -> str:
@@ -308,93 +259,21 @@ def _keychain_state(code: int, stderr: str) -> str:
     return f"keychain error (return code {code})"
 
 
-def glm_usage() -> dict:
-    """Read GLM quota windows from Z.AI and report the keychain state beside them."""
-    # Test overrides skip the keychain, and the URL override points tests at a local host.
-    quota_url = os.environ.get("GLM_QUOTA_URL_OVERRIDE") or GLM_QUOTA_URL
-    test_key = os.environ.get("GLM_API_KEY_OVERRIDE")
-    if test_key:
-        return {
-            **_glm_request(test_key, quota_url),
-            "keychain": "test override, keychain not read",
-        }
-    keychain_queries = (
-        ["security", "find-generic-password", "-s", GLM_KEYCHAIN_SERVICE, "-w"],
-        ["security", "find-generic-password", "-s", GLM_QUOTA_URL, "-w"],
-        ["security", "find-internet-password", "-s", "api.z.ai", "-w"],
-    )
-    states: list[str] = []
-    for command in keychain_queries:
-        try:
-            result = subprocess.run(
-                command,
-                check=False,
-                capture_output=True,
-                text=True,
-                timeout=GLM_KEYCHAIN_TIMEOUT_SECONDS,
-            )
-        except (OSError, subprocess.TimeoutExpired):
-            states.append("keychain error (no result)")
-            continue
-        if result.returncode == 0 and result.stdout.strip():
-            # The secret stays in this call and leaves only as the request's Authorization header.
-            return {
-                **_glm_request(result.stdout.strip(), quota_url),
-                "keychain": "key found",
-            }
-        states.append(_keychain_state(result.returncode, result.stderr))
-    # Approval is reported before a missing key, because it is the owner's next step.
-    keychain = next(
-        (
-            label
-            for label in (
-                "keychain access needs approval",
-                "key not stored in the login keychain",
-            )
-            if label in states
-        ),
-        states[-1] if states else "keychain error (no query ran)",
-    )
-    return {"available": False, "reason": keychain, "windows": {}, "keychain": keychain}
-
-
-def _glm_request(secret: str, quota_url: str) -> dict:
-    """Fetch and normalize GLM quota data without exposing the key."""
-    request = urllib.request.Request(
-        quota_url,
-        headers={"Authorization": f"Bearer {secret}", "Accept": "application/json"},
-    )
-    try:
-        with urllib.request.urlopen(request, timeout=GLM_TIMEOUT_SECONDS) as response:
-            if response.status != 200:
-                return {
-                    "available": False,
-                    "reason": f"http status {response.status}",
-                    "windows": {},
-                }
-            body = response.read(1_000_000).decode("utf-8")
-        parsed = json.loads(body)
-        windows: dict[str, dict] = {}
-        for label, item in _glm_items(parsed):
-            key = label if label not in windows else f"{label} #{len(windows) + 1}"
-            windows[key] = {"used_percent": _glm_percent(item), "resets_at": _glm_reset(item)}
-        if not windows:
-            keys = sorted(parsed.keys()) if isinstance(parsed, dict) else []
-            return {
-                "available": False,
-                "reason": "unrecognized response keys: " + ", ".join(keys),
-                "windows": {},
-            }
-        return {"available": True, "windows": windows, "auth_form": "Bearer", "reason": ""}
-    except urllib.error.HTTPError as exc:
-        return {"available": False, "reason": f"http status {exc.code}", "windows": {}}
-    except (urllib.error.URLError, TimeoutError, OSError):
-        return {"available": False, "reason": "network failure", "windows": {}}
-    except (ValueError, UnicodeError, TypeError):
-        return {"available": False, "reason": "parse error", "windows": {}}
-
-
 def sum_numeric(value: object) -> int:
     if isinstance(value, dict):
         return sum(sum_numeric(item) for item in value.values())
     return int(value) if isinstance(value, (int, float)) else 0
+
+
+def __getattr__(name: str):
+    """Load provider readers on first use so this module never circular-imports them."""
+    # glm_usage and opencode_go_usage import this module at load time.
+    if name == "glm_usage":
+        from limits_glm import glm_usage
+
+        return glm_usage
+    if name == "opencode_go_usage":
+        from limits_opencode_usage import opencode_go_usage
+
+        return opencode_go_usage
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

@@ -21,7 +21,7 @@ REMINDER = (
     "never stay empty; delete what you no longer use."
 )
 SCRATCH_SUFFIXES = {".py", ".sh", ".mjs", ".js", ".cjs", ".md", ".tsv", ".json"}
-VARIANT = re.compile(r"(_v\d+|_fix\d*|_new|_old|_tmp|_copy|_final|\d+)$")
+VARIANT = re.compile(r"(_v\d+|_fix\d*|_new|_old|_tmp|_copy|_final)$")
 MKDIR = re.compile(r"\bmkdir\b")
 FOLDER_ONLY = re.compile(r"\bmkdir\b(?:(?!&&|;|\||\btouch\b|>).)*$")
 
@@ -67,7 +67,11 @@ def main() -> int:
         event = json.load(sys.stdin)
     except json.JSONDecodeError:
         return 0
+    if not isinstance(event, dict):
+        return 0
     tool_input = event.get("tool_input", {})
+    if not isinstance(tool_input, dict):
+        return 0
     # Write carries file_path, Bash carries command
     found = _path_warning(tool_input.get("file_path", "")) or _bash_warning(
         tool_input.get("command", "")

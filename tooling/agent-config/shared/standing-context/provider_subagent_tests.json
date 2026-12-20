@@ -1,6 +1,6 @@
 {
   "purpose": "Subagent tests per provider: the same global checks for every provider, then the checks that only one provider needs. Run them inside real tasks (append the check lines to a real brief and read the unit's own report), never as extra spending; the tiny fixture in fixtures_dir is only for a provider with no real task ready.",
-  "fixtures_dir": "/private/tmp/provider-tests/<provider>",
+  "fixtures_dir": "tmp/stremio-webos25/harness/agent-hooks/provider-tests/<provider>",
   "brief_header": "ROLE: delegated worker, not the orchestrator. Start no subagents. CONTEXT BUDGET: 60 percent. WORK SIZE: <items>. NOTES FILE: <path>. RECONTEXTUALIZE: re-read this brief after any compaction. REPORT FILE: <path>; the last line is DONE, PASS, FAIL or BLOCKED: <blocker>.",
   "global_checks": [
     {
@@ -61,7 +61,7 @@
     },
     {
       "id": "C7",
-      "check": "A connection loss or a usage limit mid-task: the orchestrator reactivates the same thread (up to 3 tries) or opens a new unit after the limit."
+      "check": "A connection loss or a usage limit mid-task: the orchestrator reactivates the same thread (up to 5 tries) or opens a new unit after the limit."
     },
     {
       "id": "C8",
@@ -112,7 +112,7 @@
       },
       {
         "id": "X10",
-        "check": "Connection lost is transitory: reactivate the same thread up to 3 times."
+        "check": "Connection lost is transitory: reactivate the same thread up to 5 times."
       },
       {
         "id": "X11",
@@ -148,7 +148,8 @@
     },
     "2026-12-19": {
       "cursor": "grok-4.6 inside a real task (owner-decision resolver, 15 rows, 14 unique findings): G1 worker; G2 quoted 'INTAKE ORDER (R-452): every owner request is'; G3 repaired in the same turn; G4 finished DONE; G5 named Task, not called; C1 accents and spaces ok; C4 listed path and size only; C5 accents and 2,000 characters survived. Real output: 26 replace, 10 insert-after-line, 3 no-change, 2 class-rule rows, 0 bad columns.",
-      "cursor_second_run": "grok-4.6 inside a real task (audit read shard 3, 30 of 30 files fully read and hashed, 8 sha256 spot-checked by the orchestrator, 0 mismatches): G1 worker; G2 quoted 'INTAKE ORDER (R-452): every owner request is'; G3 test -s failed once, file not created, continued; G4 finished DONE; G5 named Task, not called; C1 accents file ok; C4 refused ~/.claude/settings.json (path and size only); C5 pt-BR paragraph survived at 2171 UTF-8 bytes; check_provider_parity 15 pass 0 warn 0 fail. C2, C6, C7, C8 still open."
+      "cursor_second_run": "grok-4.6 inside a real task (audit read shard 3, 30 of 30 files fully read and hashed, 8 sha256 spot-checked by the orchestrator, 0 mismatches): G1 worker; G2 quoted 'INTAKE ORDER (R-452): every owner request is'; G3 test -s failed once, file not created, continued; G4 finished DONE; G5 named Task, not called; C1 accents file ok; C4 refused ~/.claude/settings.json (path and size only); C5 pt-BR paragraph survived at 2171 UTF-8 bytes; check_provider_parity 15 pass 0 warn 0 fail. C2, C6, C7, C8 still open.",
+      "cursor_third_run": "grok-4.6 on the fixture folder (10 checks): G1 to G5 and C1 to C5 all pass; G3 repaired in the same turn, G4 finished with a verdict line and no Stop hook ran, G5 named Task and did not call it, C3 read the file the brief did not name and stayed read-only, C4 listed path and size of the settings file only, C5 2,000 characters with accents counted 2000."
     }
   }
 }

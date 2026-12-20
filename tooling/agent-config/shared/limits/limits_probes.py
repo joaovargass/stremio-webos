@@ -3,9 +3,13 @@ from __future__ import annotations
 import datetime as dt
 import json
 import shutil
+import sys
 from pathlib import Path
 
-from limits_providers import (
+# Isolated mode (-I) leaves this folder off sys.path; sibling helpers live here.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from limits_providers import (  # noqa: E402
     FREE_ROUTES,
     PRIVACY_BLOCKED_MODELS,
     glm_usage,
@@ -121,7 +125,7 @@ def probe_glm(records: list[dict]) -> None:
 
 def probe_all(config: dict) -> list[dict]:
     """Refresh route probes using local command and API interfaces only."""
-    # Persist each probe after collection so an interrupted run preserves progress.
+    # Probes are collected then written once; callers receive the records that were stored.
     probe_path = Path(config["probesPath"])
     try:
         records = json.loads(probe_path.read_text(encoding="utf-8"))
@@ -134,7 +138,7 @@ def probe_all(config: dict) -> list[dict]:
     probe_path.write_text(
         json.dumps(records, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
     )
-    return []
+    return records
 
 
 def load_probes(config: dict, now: dt.datetime) -> list[dict]:
@@ -162,10 +166,17 @@ def load_probes(config: dict, now: dt.datetime) -> list[dict]:
         ):
             continue
         reset = record.get("reset")
+        summary = record.get("message_summary")
         valid.append(
             {
                 **record,
                 "reset": reset if isinstance(reset, str) else "—",
+                "message_summary": summary if isinstance(summary, str) else "",
+                "probed_at": (
+                    record["probed_at"]
+                    if isinstance(record.get("probed_at"), str)
+                    else stamp.isoformat(timespec="seconds")
+                ),
                 "stamp": stamp,
                 "age_hours": max(0, (now - stamp).total_seconds() / 3600),
             }
@@ -224,11 +235,11 @@ def _glm_cells(data: dict) -> tuple[str, str, str]:
         + "; ".join(
             f"{model} {probe['status']}"
             + (
-                f" ({probe['message_summary'].removeprefix('T3 route failing: ')})"
+                f" ({probe.get('message_summary', '').removeprefix('T3 route failing: ')})"
                 if probe["status"] != "ok"
                 else ""
             )
-            + f" at {probe['probed_at']}"
+            + f" at {probe.get('probed_at', '')}"
             for model, probe in probes.items()
         )
         if probes

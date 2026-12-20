@@ -4,9 +4,10 @@ Every project hook, guard or script writes exactly one JSON line per run to
 ``T/logs/agent-hooks/<hook-name>/current.jsonl``; the schema is
 ``briefs/structure.md`` section 8.2. When ``current.jsonl`` reaches 5 MB the
 writer renames it into ``<hook-name>/shard-NN/part.jsonl`` and starts a new
-``current.jsonl``, so rotation never moves or deletes a file. A hook that
-cannot write its line still exits with its own code: the write errors are
-swallowed here and the caller keeps its own exit path.
+``current.jsonl``. The newest 10 shards are kept; older shard folders are
+removed after the line is written. A hook that cannot write its line still
+exits with its own code: the write errors are swallowed here and the caller
+keeps its own exit path.
 
 Use as a library (``log_invocation``) or from a shell hook through the CLI::
 
@@ -17,29 +18,59 @@ Use as a library (``log_invocation``) or from a shell hook through the CLI::
 from __future__ import annotations
 
 import argparse
+import fcntl
 import json
 import re
 import sys
 import time
+from datetime import UTC, datetime
 from pathlib import Path
 
 TOOLS_DIR = Path(__file__).resolve().parent
+sys.path.insert(0, str(TOOLS_DIR))  # noqa: E402
 LOGS_DIR = TOOLS_DIR.parents[1] / "logs" / "agent-hooks"
 ROTATE_BYTES = 5_000_000
+MAX_SHARDS = 10
 DECISIONS = ("allow", "deny", "observe", "error", "skip")
 NAME_PATTERN = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
+SECRET_RE = re.compile(
+    r"(?i)(sk-[A-Za-z0-9]+|Bearer\s+\S+|api[_-]?key\s*[=:]\s*\S+|token\s*[=:]\s*\S+)"
+)
 
 
-def _rotate(name: str, current: Path) -> None:
-    """Rename a full current.jsonl into the next shard folder."""
-    shards = [
-        int(folder.name.split("-")[1])
-        for folder in current.parent.glob("shard-*")
-        if folder.name.split("-")[1].isdigit()
+def _shard_folders(parent: Path) -> list[Path]:
+    """Return shard directories under parent, sorted by numeric suffix."""
+    folders = [
+        folder
+        for folder in parent.glob("shard-*")
+        if len(folder.name.split("-")) > 1 and folder.name.split("-")[1].isdigit()
     ]
-    target = current.parent / f"shard-{max(shards, default=0) + 1:02d}"
+    folders.sort(key=lambda folder: int(folder.name.split("-")[1]))
+    return folders
+
+
+def _rotate(current: Path) -> None:
+    """Rename a full current.jsonl into the next shard folder."""
+    folders = _shard_folders(current.parent)
+    numbers = [int(folder.name.split("-")[1]) for folder in folders]
+    target = current.parent / f"shard-{max(numbers, default=0) + 1:02d}"
     target.mkdir(parents=True, exist_ok=True)
     current.rename(target / "part.jsonl")
+
+
+def _prune_shards(parent: Path) -> None:
+    """Remove shard folders beyond the 10-shard retention, best effort."""
+    folders = _shard_folders(parent)
+    for stale in folders[:-MAX_SHARDS]:
+        stale_path = stale / "part.jsonl"
+        stale_path.unlink(missing_ok=True)
+        stale_path.parent.rmdir()
+
+
+def _reason_text(reason: object) -> str:
+    """Return a one-line reason with common secret shapes redacted."""
+    text = " ".join(str(reason).split())[:200]
+    return SECRET_RE.sub("[redacted]", text)
 
 
 def log_invocation(
@@ -64,6 +95,8 @@ def log_invocation(
         session: Optional session or thread id.
     """
     try:
+        if not isinstance(name, str) or not isinstance(decision, str):
+            return False
         if not NAME_PATTERN.match(name):
             raise ValueError(f"hook name {name!r} is not kebab-case")
         if decision not in DECISIONS:
@@ -71,27 +104,36 @@ def log_invocation(
         if duration_ms is None:
             end = time.time() * 1000
             duration_ms = int(max(0, end - (started_at_ms if started_at_ms is not None else end)))
+        now = datetime.now(UTC)
         record = {
             "schema_version": 1,
             "name": name,
             "trigger": str(trigger)[:120],
-            "time": time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime()) + f".{int(time.time() * 1000) % 1000:03d}Z",
+            "time": now.isoformat(timespec="milliseconds").replace("+00:00", "Z"),
             "duration_ms": int(max(0, duration_ms)),
             "decision": decision,
-            "reason": " ".join(str(reason).split())[:200],
+            "reason": _reason_text(reason),
         }
         if session:
             record["session"] = str(session)[:120]
         folder = LOGS_DIR / name
         folder.mkdir(parents=True, exist_ok=True)
         current = folder / "current.jsonl"
-        if current.exists() and current.stat().st_size >= ROTATE_BYTES:
-            _rotate(name, current)
-        with current.open("a", encoding="utf-8") as handle:
-            handle.write(json.dumps(record, ensure_ascii=False) + "\n")
+        with (folder / ".lock").open("a+") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            try:
+                if current.exists() and current.stat().st_size >= ROTATE_BYTES:
+                    _rotate(current)
+                with current.open("a", encoding="utf-8") as handle:
+                    handle.write(json.dumps(record, ensure_ascii=False) + "\n")
+            finally:
+                try:
+                    _prune_shards(current.parent)
+                except OSError:
+                    pass
+                fcntl.flock(lock, fcntl.LOCK_UN)
         return True
-    except OSError:
-        # The hook keeps its own exit code even when the log line cannot be written.
+    except (OSError, TypeError, ValueError):
         return False
 
 
@@ -117,6 +159,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     if not written:
         print(f"hook log line for {args.name} was not written", file=sys.stderr)
+        return 1
     return 0
 
 

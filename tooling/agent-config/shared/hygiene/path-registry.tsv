@@ -11,6 +11,8 @@ AGENTS.md	instruction file	Project rules and generated standing-context block	or
 stremio-webos/docs/standards/**	documentation	Extensible standards registry for project configuration catalogs (X-035)	X-035 worker	permanent	
 stremio-webos/.githooks/prepare-commit-msg	hook	Run redacted staged gitleaks scan and fail closed	orchestrator	permanent	CFGP-027 gitleaks 8.30.1 MIT; evidence at tmp/stremio-webos25/harness/runs/add-mandatory_CFGP-027/evidence.log
 stremio-webos/stylelint.config.mjs	configuration	Stylelint CSS token profile	unit	permanent	
+stremio-webos/mac/ffsubsync-requirements.txt	config	Pinned ffsubsync install with pip hashes	unit	permanent	
+stremio-webos/service/webos-home-trailer.js	product-script	Billboard YouTube trailer mute and ready listener	unit	permanent	
 stremio-webos/**	product	Product repository tracked by git	product tasks	permanent	history in git
 tmp/stremio-webos25/REQUESTS.md	plan document	Owner requests by topic	orchestrator	permanent	rewritten as one final version
 tmp/stremio-webos25/REQUESTS_INBOX.md	raw input	Raw owner messages	orchestrator	consolidate	folded into REQUESTS.md topics, then deleted
@@ -23,32 +25,35 @@ tmp/stremio-webos25/briefs/corner-cases-and-endurance.md	brief (procedure)	Full 
 tmp/stremio-webos25/briefs/home-server-and-mac-rules.md	brief (procedure)	Full procedure for one section of AGENTS.md; AGENTS.md keeps the one-line rules and points here	orchestrator	permanent	created by the agent-configuration repair unit (R-521) on the orchestrator's order
 tmp/stremio-webos25/briefs/tv-session-procedure.md	brief (procedure)	Full procedure for one section of AGENTS.md; AGENTS.md keeps the one-line rules and points here	orchestrator	permanent	created by the agent-configuration repair unit (R-521) on the orchestrator's order
 tmp/stremio-webos25/briefs/**	brief	Unit and topic briefs	orchestrator	consolidate	owner statements move to the plan, the rest is deleted
-tmp/stremio-webos25/tools/owner-ledger/merge_ledger_evidence.py	script	Merges evidence TSVs into the owner ledger; dry run by default, --apply writes ledger.tsv and unmapped.md (R-519)	ledger merge unit	permanent
 tmp/stremio-webos25/tools/hygiene/check_first_version_docs.py	script	Deterministic first-version checker for canonical documents: history wording, dead paths, optional retired R-numbers (R-522)	orchestrator	permanent	one script, edited in place
-tmp/stremio-webos25/tools/hygiene/first_version_scope.tsv	data	Scope and exclusions of the first-version checker (R-522)	orchestrator	permanent	edited without touching code
-tmp/stremio-webos25/tools/hygiene/first_version_allowlist.tsv	data	Justified uses the first-version checker must not flag, with reason (R-522)	orchestrator	permanent	empty at first
+tmp/stremio-webos25/tools/hygiene/checker-support/hygiene-scope-data/first_version_scope.tsv	data	Scope and exclusions of the first-version checker (R-522)	orchestrator	permanent	edited without touching code
+tmp/stremio-webos25/tools/hygiene/checker-support/hygiene-scope-data/first_version_allowlist.tsv	data	Justified uses the first-version checker must not flag, with reason (R-522)	orchestrator	permanent	empty at first
 tmp/stremio-webos25/tools/hygiene/register_path.py	validation script (python)	Registers a path row only when lifecycle, fields and existence pass; optional creation line	unit	permanent	
-tmp/stremio-webos25/tools/hygiene/full_read_scope.tsv	data	Scope and exclusions of the full read gate (R-519): scan and exclude patterns, first match wins	unit	permanent	created by the Build the full read manifest and checker unit (CFGP-038)
+tmp/stremio-webos25/tools/hygiene/checker-support/hygiene-scope-data/full_read_scope.tsv	data	Scope and exclusions of the full read gate (R-519): scan and exclude patterns, first match wins	unit	permanent	created by the Build the full read manifest and checker unit (CFGP-038)
 tmp/stremio-webos25/tools/hygiene/build_read_manifest.py	script	Builds the full read manifest of the gate scope: lines, bytes, sha256 and batch per file (R-519)	unit	permanent	created by the Build the full read manifest and checker unit (CFGP-038)
 tmp/stremio-webos25/tools/hygiene/check_full_read.py	script	Checks the read log against the read manifest and blocks the completion gate on any failure (R-519)	unit	permanent	created by the Build the full read manifest and checker unit (CFGP-038)
-tmp/stremio-webos25/tools/owner-ledger/repoint_ledger_citations.py	script	Re-points owner chat ledger citations to the live documents deterministically (R-519, R-525); --check prints, --apply writes ledger.tsv and needs-decision.tsv	ledger citation repair unit (R-519)	permanent	
 tmp/stremio-webos25/tools/owner-ledger/check_owner_ledger.py	script	Owner chat ledger gate (R-519): columns, ids, currency vocabulary, supersession, citation resolution, AGENTS.md phrase checks, unmapped agreement	ledger citation repair unit (R-519)	permanent	
-tmp/stremio-webos25/tools/plan-assembler/check_plan_quality_rules_l.py	file	Plan quality task-row defect rules	plan checker unit	permanent	
 tmp/stremio-webos25/tools/owner-ledger/placement_overrides.tsv	file	Manual owner ledger citation topic choices	owner ledger orchestrator	permanent	
 tmp/stremio-webos25/tools/agent-hooks/hook_log.py	script	Shared hook invocation logger: one JSON line per run under logs/agent-hooks, schema and rotation of briefs/structure.md section 8 (R-454)	orchestrator	permanent	used by emit_standing_context.py, after-compact.sh and subagent_cap.py
-tmp/stremio-webos25/tools/hygiene/check_cleanup_receipts.py	script	Deterministic completion-gate checker over harness/audits/organization/cleanup-receipts.tsv: eight areas, one verdict row per checklist code, non-pass count, exit codes 0/1/2 (R-519, R-521)	orchestrator	permanent	created by repair round 6 agent configuration part A
+tmp/stremio-webos25/tools/hygiene/read-plan-scripts/trash_empty_folders.py	script	Move empty project folders to the Trash	orchestrator	permanent	
+tmp/stremio-webos25/tools/hygiene/read-plan-scripts/check_cleanup_receipts.py	script	Deterministic completion-gate checker over harness/audits/organization/cleanup-receipts.tsv: eight areas, one verdict row per checklist code, non-pass count, exit codes 0/1/2 (R-519, R-521)	orchestrator	permanent	created by repair round 6 agent configuration part A
 tmp/stremio-webos25/tools/agent-config/check_compact_hook.py	script	Synthetic compaction hook verifier	NT-012	permanent	
 tmp/stremio-webos25/tools/agent-config/check_hygiene.py	script	Synthetic commit hygiene fixture checker	NT-012	permanent	
 tmp/stremio-webos25/tools/agent-config/install_safe_config.py	tool	Install safe agent configuration links in a fixture home	configuration-maintainer	permanent	
 tmp/stremio-webos25/tools/agent-config/check_drift.py	tool	Detect drift in installed safe agent configuration	configuration-maintainer	permanent	
+tmp/stremio-webos25/tools/agent-config/shared_doc_lock.py	file	Acquire shared planning document lock	unit	permanent	
+tmp/stremio-webos25/tools/agent-config/release_doc_lock.py	file	Release shared planning document lock	unit	permanent	
+tmp/stremio-webos25/tools/agent-config/check_edited_files.py	script	Read-only edited file quality dispatcher	CFGP-023 implementation	permanent	
+tmp/stremio-webos25/tools/agent-config/path_guard.py	script	Protected path guard: denies protected paths before any read or write	CFGP-021 implementation	permanent	
+tmp/stremio-webos25/tools/agent-config/tier_catalogue.py	script	Validate and query model tier catalogue	CFGP-029 implementation	permanent	
 tmp/stremio-webos25/tools/agent-config/**	script	Agent configuration checkers named by the audit checklist; holds check_repository_readability.py with the scratch scope (R-520)	orchestrator	permanent	repo report scope owned by Install the commit guard and check repository readability (X-054)
 tmp/stremio-webos25/tools/guards/unit_finish_gate.py	script	Codex Stop hook: a delegated worker may end its turn only when its brief's report file ends with DONE, PASS, FAIL or BLOCKED; capped continuations (R-525 incomplete units)	orchestrator	permanent	wired in .codex/hooks.json Stop; versioned copy shared/guards
 tmp/stremio-webos25/tools/agent-hooks/provider_subagent_tests.json	config	Per-provider subagent test definitions: global checks, corner cases, provider-specific checks and last runs	orchestrator	permanent	
-tmp/stremio-webos25/tools/hygiene/plan_read_chunks.py	script	Plan bounded exhaustive-read chunks	unit	permanent	
-tmp/stremio-webos25/tools/hygiene/aggregate_read_receipts.py	script	Aggregate validated read chunk receipts	unit	permanent	
-tmp/stremio-webos25/tools/hygiene/append_read_receipt.py	script	Appends one validated full-read chunk receipt built from the chunk plan and the file on disk	unit	permanent	
+tmp/stremio-webos25/tools/hygiene/read-plan-scripts/plan_read_chunks.py	script	Plan bounded exhaustive-read chunks	unit	permanent	
+tmp/stremio-webos25/tools/hygiene/read-plan-scripts/aggregate_read_receipts.py	script	Aggregate validated read chunk receipts	unit	permanent	
+tmp/stremio-webos25/tools/hygiene/read-plan-scripts/append_read_receipt.py	script	Appends one validated full-read chunk receipt built from the chunk plan and the file on disk	unit	permanent	
 tmp/stremio-webos25/tools/plan-assembler/apply_fix_shards.py	tool	Applies fix shards to plan files	consolidation	permanent	
-tmp/stremio-webos25/tools/hygiene/refresh_read_plan.py	script	Plans the delta re-read of changed files and carries verified receipts of unchanged lines	consolidation	permanent	
+tmp/stremio-webos25/tools/hygiene/read-plan-scripts/refresh_read_plan.py	script	Plans the delta re-read of changed files and carries verified receipts of unchanged lines	consolidation	permanent	
 tmp/stremio-webos25/tools/plan-assembler/check_delegation_titles.py	tool	Pre-launch title naming verifier for task X-050	tooling owner	permanent	
 tmp/stremio-webos25/tools/standards/check_standards_registry.py	checker	Validate standards registry structure and linked docs (X-035)	X-035 worker	permanent	
 tmp/stremio-webos25/tools/ai-safety/fuzz_suite.py	script	Synthetic AI safety fuzz suite	unit	permanent	
@@ -59,6 +64,49 @@ tmp/stremio-webos25/tools/ai-safety/fixtures/injection_prompts.jsonl	fixture	Pro
 tmp/stremio-webos25/tools/ai-safety/fixtures/secret_patterns.txt	fixture	Synthetic secret scan patterns	unit	permanent	
 tmp/stremio-webos25/tools/docs-coverage/check_coverage.py	script (python)	Deterministic checker for the NT-006 provider documentation coverage record: coverage rows, provider areas, unread reasons, 100-read target, access-log credential scan, sha256 and digest citations (exit 0 pass, 1 fail, 2 missing input)	docs-coverage research unit	permanent	
 tmp/stremio-webos25/tools/gate/check_parameters.py	code	Validate MASTER judging parameter counts and continuation fixtures	unit	permanent	
+tmp/stremio-webos25/tools/AGENTS.md	agent-rule	Scoped rules for local tools scripts	implementation	permanent	
+tmp/stremio-webos25/tools/guards/subagent_cap_reserve.py	script	Reservation ledger that serializes concurrent launches for the subagent cap hook	orchestrator	permanent	
+tmp/stremio-webos25/tools/guards/subagent_cap_state.py	hook	module of the subagent cap hook	orchestrator	permanent	
+tmp/stremio-webos25/tools/guards/subagent_cap_policy.py	hook	module of the subagent cap hook	orchestrator	permanent	
+tmp/stremio-webos25/tools/limits/limits_glm.py	tool	Read GLM quota usage and normalize resets	orchestrator	permanent	
+tmp/stremio-webos25/tools/limits/limits_opencode_usage.py	tool	Read OpenCode Go usage windows	orchestrator	permanent	
+tmp/stremio-webos25/tools/hygiene/checker-support/first-version-modules/first_version_model.py	script	First-version checker module (model) split from check_first_version_docs.py (R-522)	unit	permanent	
+tmp/stremio-webos25/tools/hygiene/checker-support/first-version-modules/first_version_rules.py	script	First-version checker module (rules) split from check_first_version_docs.py (R-522)	unit	permanent	
+tmp/stremio-webos25/tools/hygiene/checker-support/first-version-modules/first_version_paths.py	script	First-version checker module (paths) split from check_first_version_docs.py (R-522)	unit	permanent	
+tmp/stremio-webos25/tools/hygiene/checker-support/first-version-modules/first_version_scan.py	script	First-version checker module (scan) split from check_first_version_docs.py (R-522)	unit	permanent	
+tmp/stremio-webos25/tools/cdp-probes/cdp_client.mjs	script	Shared CDP WebSocket client for inspector probes	unit	permanent	
+tmp/stremio-webos25/tools/attachments-consolidation/attach-helpers/attach_paths.py	script	Shared paths, chunk names and named settings for attachment scoring	unit	permanent	
+tmp/stremio-webos25/tools/attachments-consolidation/attach-helpers/attach_text.py	script	Tokenization, validated table IO and atomic writes for attachment scoring	unit	permanent	
+tmp/stremio-webos25/tools/attachments-consolidation/attach-helpers/attach_corpus.py	script	Plan-text reference corpus loader for attachment scoring	unit	permanent	
+tmp/stremio-webos25/tools/attachments-consolidation/attach-helpers/attach_scoring.py	script	TF-IDF ranking and band assignment for attachment scoring	unit	permanent	
+tmp/stremio-webos25/tools/attachments-consolidation/attach-helpers/attach_calibration.py	script	Calibration sample, threshold sweep and cutoff choice for attachment scoring	unit	permanent	
+tmp/stremio-webos25/tools/attachments-consolidation/attach-helpers/attach_reports.py	script	Residual, chunk, spot-check and notes outputs for attachment scoring	unit	permanent	
+tmp/stremio-webos25/tools/attachments-consolidation/attach-helpers/attach_review_io.py	permanent	attachment review set I/O helpers	unit	permanent	
+tmp/stremio-webos25/tools/attachments-consolidation/attach-helpers/attach_review_logic.py	permanent	attachment review set I/O helpers	unit	permanent	
+tmp/stremio-webos25/tools/owner-ledger/checker-modules/check_owner_ledger_config.py	tool	Owner ledger checker constants and patterns	unit	permanent	
+tmp/stremio-webos25/tools/owner-ledger/checker-modules/check_owner_ledger_docs.py	tool	Owner ledger checker document indexes	unit	permanent	
+tmp/stremio-webos25/tools/owner-ledger/checker-modules/check_owner_ledger_load.py	tool	Owner ledger TSV loaders	unit	permanent	
+tmp/stremio-webos25/tools/owner-ledger/checker-modules/check_owner_ledger_plan.py	tool	Owner ledger plan citation checks	unit	permanent	
+tmp/stremio-webos25/tools/owner-ledger/checker-modules/check_owner_ledger_rows.py	tool	Owner ledger row field checks	unit	permanent	
+tmp/stremio-webos25/tools/owner-ledger/merge-modules/merge_ledger_evidence.py	script	Merges evidence TSVs into the owner ledger; dry run by default, --apply writes ledger.tsv and unmapped.md (R-519)	ledger merge unit	permanent	
+tmp/stremio-webos25/tools/owner-ledger/merge-modules/ledger_merge_constants.py	script	Paths and patterns for ledger merge	unit	permanent	
+tmp/stremio-webos25/tools/owner-ledger/merge-modules/ledger_merge_io.py	script	Ledger merge I/O helpers	unit	permanent	
+tmp/stremio-webos25/tools/owner-ledger/merge-modules/ledger_merge_sources.py	script	Ledger merge evidence loaders	unit	permanent	
+tmp/stremio-webos25/tools/owner-ledger/merge-modules/ledger_merge_rules.py	script	Ledger merge field rules	unit	permanent	
+tmp/stremio-webos25/tools/owner-ledger/merge-modules/ledger_merge_check.py	script	Ledger merge checker staging	unit	permanent	
+tmp/stremio-webos25/tools/owner-ledger/merge-modules/ledger_merge_report.py	script	Ledger merge dry-run report	unit	permanent	
+tmp/stremio-webos25/tools/owner-ledger/repair-modules/repoint_ledger_citations.py	script	Re-points owner chat ledger citations to the live documents deterministically (R-519, R-525); --check prints, --apply writes ledger.tsv and needs-decision.tsv	ledger citation repair unit (R-519)	permanent	
+tmp/stremio-webos25/tools/owner-ledger/repair-modules/ledger_citation_repair.py	tool	REQUESTS, AGENTS and staged citation rebuild for the owner ledger	ledger citation repair unit (R-519)	permanent	
+tmp/stremio-webos25/tools/owner-ledger/repair-modules/ledger_named_repairs.py	tool	Named owner-ledger row repairs and per-row citation repair driver	ledger citation repair unit (R-519)	permanent	
+tmp/stremio-webos25/tools/owner-ledger/repair-modules/plan_citation_repair.py	tool	Plan-file citation re-pointing that writes only the plan unit output folder	ledger citation repair unit (R-519)	permanent	
+tmp/stremio-webos25/tools/owner-ledger/shared-helpers/ledger_paths.py	tool	Path and regex constants for owner-ledger citation re-pointing	ledger citation repair unit (R-519)	permanent	
+tmp/stremio-webos25/tools/owner-ledger/shared-helpers/ledger_text.py	tool	Text helpers, safe citation paths and atomic writes for owner-ledger citation re-pointing	ledger citation repair unit (R-519)	permanent	
+tmp/stremio-webos25/tools/owner-ledger/shared-helpers/ledger_context.py	tool	Live document indexes for owner-ledger citation re-pointing	ledger citation repair unit (R-519)	permanent	
+tmp/stremio-webos25/tools/owner-ledger/shared-helpers/ledger_unmapped_report.py	script	Ledger merge unmapped markdown	unit	permanent	
+tmp/stremio-webos25/tools/naming/naming_paths.py	source	Path confinement helpers for the naming checker	unit	permanent	
+tmp/stremio-webos25/tools/ai-safety/fixtures/expected_tool_allowlist.json	data	Expected AI tool allowlist fixture for fuzz_suite	unit	permanent	
+tmp/stremio-webos25/tools/ai-safety/fuzz_suite_helpers.py	script	fuzz_suite I/O and timeout helpers	unit	permanent	
+tmp/stremio-webos25/tools/guards/subagent_cap_pool.py	source	Shared free and paid pool classification for the subagent cap hook	unit	permanent	
 tmp/stremio-webos25/tools/**	tool	Scripts, checkers and tests of the project	orchestrator	permanent	one folder per subject, each with a README line in the tools index
 tmp/stremio-webos25/harness/consolidation/MASTER/NAMING_STANDARD.md	documentation	Canonical naming standard for task X-050	tooling owner	permanent	
 tmp/stremio-webos25/harness/consolidation/MASTER/records/version-agent_X-047.md	evidence	Agent configuration version inventory for X-047	orchestrator	permanent	Paths and verification findings only
@@ -187,6 +235,46 @@ tmp/stremio-webos25/harness/consolidation/netflix-audit/reading-coverage/debrid-
 tmp/stremio-webos25/harness/consolidation/netflix-audit/reading-coverage/final-netflix_ATT-003.md	document	Final archive layout specification	research	permanent	
 tmp/stremio-webos25/harness/consolidation/netflix-audit/reading-coverage/editable-diagram_ATT-004.md	document	Editable diagram source coverage specification	ATT-004 research	permanent	
 tmp/stremio-webos25/harness/consolidation/netflix-audit/reading-coverage/ui-focus_ATT-005.md	document	ATT-005 UI focus playback and loading state machine specification	unit	permanent	
+tmp/stremio-webos25/harness/implementation/notes-ATT-005-part4.md	document	ATT-005 loading lifecycle implementation handoff notes	unit	transient	
+tmp/stremio-webos25/harness/consolidation/AGENTS.md	agent-rule	Scoped rules for consolidated plan data	implementation	permanent	
+tmp/stremio-webos25/harness/consolidation/netflix-audit/reading-coverage/measured-native_ATT-006.md	evidence	Measured native hot-path coverage summary	ATT-006	permanent	Task coverage record
+tmp/stremio-webos25/harness/consolidation/design-r41/input/config/capsule-sha256.txt	data	SHA-256 manifest of the prior design capsules	DST-001 implementation	permanent	
+tmp/stremio-webos25/harness/consolidation/design-r41/input/config/archive-verifier.log	data	Archive verifier log: every archive preserved	DST-001 implementation	permanent	
+tmp/stremio-webos25/harness/consolidation/design-r41/input/config/input-lock.txt	data	Input lock: gates and hashes of R42 source, config and input files	DST-001 implementation	permanent	
+tmp/stremio-webos25/harness/consolidation/design-r41/input/config/proposal-record.tsv	data	Proposal record of the three design settings	DST-001 implementation	permanent	
+tmp/stremio-webos25/harness/consolidation/design-r41/codesign/codesign.log	log	Blender 5.2.5 code signature verification	DST-003 implementation	permanent	
+tmp/stremio-webos25/harness/consolidation/design-r41/codesign/spctl.log	log	Blender 5.2.5 Gatekeeper assessment	DST-003 implementation	permanent	
+tmp/stremio-webos25/harness/consolidation/design-r41/codesign/blender-version.txt	log	Blender 5.2.5 executable version output	DST-003 implementation	permanent	
+tmp/stremio-webos25/harness/consolidation/design-r41/codesign/scene-open.tsv	log	Blender territory scene open results	DST-003 implementation	permanent	
+tmp/stremio-webos25/harness/consolidation/design-r41/codesign/bake-cache-render-hashes.tsv	evidence	Territory render and cache hash manifest	DST-003 implementation	permanent	
+tmp/stremio-webos25/harness/consolidation/design-r41/codesign/per-family-stage-reports.tsv	evidence	Territory per-family stage report	DST-003 implementation	permanent	
+tmp/stremio-webos25/harness/consolidation/netflix-plan/evidence/x018-controls.tsv	evidence	Anonymous WebKit control aggregation	orchestrator	permanent	
+tmp/stremio-webos25/harness/consolidation/netflix-plan/evidence/x018-controls-summary.md	evidence	Anonymous WebKit control ledger summary	orchestrator	permanent	
+tmp/stremio-webos25/harness/consolidation/netflix-plan/evidence/x018-routes.tsv	evidence	Netflix route reconciliation table	orchestrator	permanent	
+tmp/stremio-webos25/harness/consolidation/netflix-plan/evidence/x018-routes-summary.md	evidence	Netflix route reconciliation summary	orchestrator	permanent	
+tmp/stremio-webos25/harness/consolidation/netflix-plan/evidence/x018-flows-bc.tsv	evidence	Netflix public and planned capture flows and state extraction	orchestrator	consolidate	
+tmp/stremio-webos25/harness/consolidation/netflix-plan/evidence/x018-flows-bc-summary.md	evidence	Source coverage and counts for Netflix flow extraction	orchestrator	consolidate	
+tmp/stremio-webos25/harness/consolidation/netflix-plan/evidence/x018-flows-fa-02.tsv	evidence	Netflix flows extraction for slice A fragment 02 (rows 506-1010)	orchestrator	consolidate	
+tmp/stremio-webos25/harness/consolidation/netflix-plan/evidence/x018-flows-fa-02-summary.md	evidence	Read accounting and extraction counts for slice A fragment 02	orchestrator	consolidate	
+tmp/stremio-webos25/harness/consolidation/netflix-plan/evidence/x018-ledger-distinct-findings.tsv	evidence	distinct one-line findings of the big audit ledgers with occurrence counts, input of the flow extraction	orchestrator	consolidate	
+tmp/stremio-webos25/harness/consolidation/netflix-plan/evidence/x018-flows-fa-01.tsv	evidence	Extracted user-facing flows, states and transitions from slice A rows 2-505	orchestrator	consolidate	
+tmp/stremio-webos25/harness/consolidation/netflix-plan/evidence/x018-flows-fa-01-summary.md	evidence	Summary of the x018 flows extraction, slice A rows 2-505, computed from the TSV	orchestrator	consolidate	
+tmp/stremio-webos25/harness/consolidation/netflix-plan/evidence/x018-flows-df-02.tsv	evidence	Netflix flows extraction from x018 distinct findings, part 02 (lines 250-497)	orchestrator	consolidate	
+tmp/stremio-webos25/harness/consolidation/netflix-plan/evidence/x018-flows-a7.tsv	evidence	Netflix A7 flows, states and transitions extracted from the ledger	orchestrator	consolidate	
+tmp/stremio-webos25/harness/consolidation/netflix-plan/evidence/x018-flows-a7-summary.md	evidence	Netflix A7 extraction counts and unresolved items	orchestrator	consolidate	
+tmp/stremio-webos25/harness/consolidation/netflix-plan/evidence/x018-flows-a6.tsv	evidence	Netflix capture flow and state map from slice A6	orchestrator	consolidate	
+tmp/stremio-webos25/harness/consolidation/netflix-plan/evidence/x018-flows-a6-summary.md	evidence	Summary of Netflix flow and state extraction	orchestrator	consolidate	
+tmp/stremio-webos25/harness/consolidation/netflix-plan/evidence/x018-flows-df-01.tsv	evidence	Flows, states and transitions extracted from x018 distinct findings lines 2-249	orchestrator	consolidate	
+tmp/stremio-webos25/harness/consolidation/netflix-plan/evidence/x018-flows-df-01-summary.md	evidence	Summary of the df-01 extraction with counts and unresolved items	orchestrator	consolidate	
+tmp/stremio-webos25/harness/consolidation/netflix-plan/evidence/x018-flows-a1.tsv	evidence	Extracted Netflix flows, states and transitions	orchestrator	consolidate	
+tmp/stremio-webos25/harness/consolidation/netflix-plan/evidence/x018-flows-a1-summary.md	evidence	Source coverage and extracted row summary	orchestrator	consolidate	
+tmp/stremio-webos25/harness/consolidation/netflix-plan/evidence/x018-flows-df-03.tsv	evidence	Extracted flows, states and transitions from x018 distinct findings lines 498-745	orchestrator	consolidate	
+tmp/stremio-webos25/harness/consolidation/netflix-plan/evidence/x018-flows-df-03-summary.md	evidence	Summary of the x018 flows extraction unit: lines read, rows by kind and evidence class, unresolved items	orchestrator	consolidate	
+tmp/stremio-webos25/harness/consolidation/netflix-plan/evidence/x018-flows-df-02-summary.md	evidence	Summary of the x018 distinct-findings flow extraction, part 02 (lines 250-497): counts and unresolved items	orchestrator	consolidate	
+tmp/stremio-webos25/harness/consolidation/netflix-plan/evidence/x018-flows-fd.tsv	evidence	X018 flow and state extraction from four Netflix audit findings documents	orchestrator	consolidate	
+tmp/stremio-webos25/harness/consolidation/netflix-plan/evidence/x018-flows-fd-summary.md	evidence	X018 summary of flows and states extracted from four audit findings documents	orchestrator	consolidate	
+tmp/stremio-webos25/harness/consolidation/netflix-plan/evidence/x018-flows-consolidated.tsv	evidence	Consolidated Netflix flow, state and transition map (246 rows)	unit	permanent	
+tmp/stremio-webos25/harness/consolidation/netflix-plan/evidence/x018-flows-consolidated-summary.md	evidence	Rules and counts of the consolidated flow map	unit	permanent	
 tmp/stremio-webos25/harness/consolidation/**	plan work	Plan consolidation inputs and handoffs	orchestrator	consolidate	folded into the plan, then deleted
 tmp/stremio-webos25/harness/complaints/**	register	Complaint register	orchestrator	permanent	reviewed at every audit tick
 tmp/stremio-webos25/harness/creation-register.md	register	Creation register of agent-made items	orchestrator	permanent	reviewed at every audit tick
@@ -205,6 +293,11 @@ tmp/stremio-webos25/evidence/doctor-and-allowlist-report_RQ-GAP-01/doctor-and-al
 tmp/stremio-webos25/evidence/manifest-and-hold-check_RQ-GAP-05/manifest-and-hold-check.txt	evidence	Agent configuration sync and parity check output	orchestrator	permanent	
 tmp/stremio-webos25/evidence/hold-reasons_RQ-F17-89/hold-reasons.md	evidence	Documented hold reasons for tracked tasks	orchestrator	permanent	
 tmp/stremio-webos25/evidence/owner-item-check_RQ-F17-168/owner-item-check.txt	evidence	Owner decision and follow-up check	orchestrator	permanent	
+tmp/stremio-webos25/evidence/native-hot-paths_ATT-006/evidence.log	evidence	Acceptance commands, outputs, codes and artifact hashes	ATT-006	permanent	Benchmark acceptance evidence
+tmp/stremio-webos25/evidence/native-hot-paths_ATT-006/**	evidence	Measured native hot-path benchmark and decisions	ATT-006	permanent	Task evidence artifacts
+tmp/stremio-webos25/evidence/title-uniqueness-report_RQ-GAP-02/title-uniqueness-report.json	evidence	Title uniqueness scan evidence for test title assignments	orchestrator	permanent	
+tmp/stremio-webos25/evidence/plan-id-scan_RQ-GAP-10/plan-id-scan.txt	evidence	Plan identifier scan evidence for prohibited plan references	orchestrator	permanent	
+tmp/stremio-webos25/evidence/status-format-check_RQ-F17-112/status-format-check.txt	evidence	Status format scan evidence for missing implementation items	orchestrator	permanent	
 tmp/stremio-webos25/evidence/**	evidence	Proof of past runs	task owner	transient	classified at the reorganization: cited proof moves to evidence by task, the rest deleted
 tmp/stremio-webos25/harness/full-read-verification/chunk-plan.tsv	generated plan	Exhaustive-read chunk assignment	unit	consolidate	
 tmp/stremio-webos25/harness/full-read-verification/receipts/U01.tsv	evidence	Full-read verification receipts for U01	unit	consolidate	
@@ -478,6 +571,311 @@ tmp/stremio-webos25/harness/runs/editable-diagram_ATT-004/evidence.log.sha256	ev
 tmp/stremio-webos25/harness/implementation/notes-ATT-005.md	notes	ATT-005 research and implementation notes	unit	transient	
 tmp/stremio-webos25/harness/runs/ui-focus_ATT-005/evidence.log	evidence	ATT-005 acceptance and integrity evidence	unit	transient	
 tmp/stremio-webos25/harness/runs/ui-focus_ATT-005/evidence.log.sha256	evidence	ATT-005 evidence checksum	unit	transient	
+tmp/stremio-webos25/harness/runs/folder-rules_CFGP-018-019/evidence.log	evidence	Acceptance evidence for scoped folder rules	implementation	permanent	
+tmp/stremio-webos25/harness/runs/folder-rules_CFGP-018-019/evidence.log.sha256	evidence-checksum	SHA-256 checksum for folder-rule evidence log	implementation	permanent	
+tmp/stremio-webos25/harness/implementation/notes-folder-rules-review.md	note	Read-only folder rules review notes (CFGP-016-019)	orchestrator	transient	
+tmp/stremio-webos25/harness/implementation/notes-ATT-006.md	notes	Worker notes for measured native hot paths	ATT-006	transient	Remove after task complete
+tmp/stremio-webos25/harness/implementation/notes-python-timeouts-part2.md	note	implementation-notes	delegated-worker	transient	Timeout implementation notes for two Python hygiene tools
+tmp/stremio-webos25/harness/runs/python-timeouts-part2/evidence.md	evidence	implementation-verification	delegated-worker	transient	Commands and outcomes for Python subprocess timeout implementation
+tmp/stremio-webos25/harness/implementation/notes-test-script-timeouts.md	notes	Implementation progress and handoff notes for test script timeouts	implementation-worker	transient	
+tmp/stremio-webos25/harness/implementation/notes-tv-record-timeouts.md	implementation-notes	Record timeout implementation progress and validation	delegated-worker	transient	
+tmp/stremio-webos25/harness/runs/python-timeouts-part3/evidence.md	evidence	Python timeout implementation verification evidence	unit	permanent	
+tmp/stremio-webos25/harness/implementation/notes-python-timeouts-part3.md	notes	Python timeout implementation handoff notes	unit	transient	
+tmp/stremio-webos25/harness/runs/tv-record-timeouts/evidence.md	validation-evidence	Record syntax and safe usage validation for recording timeouts	delegated-worker	transient	
+tmp/stremio-webos25/harness/runs/test-script-timeouts/evidence.md	evidence	Static syntax and timeout implementation evidence for test scripts	implementation-worker	transient	
+tmp/stremio-webos25/harness/implementation/notes-read-plan-lint-fixes.md	notes	Implementation notes for the two ruff lint fixes in refresh_read_plan.py	implementation-worker	transient	
+tmp/stremio-webos25/harness/implementation/notes-NFT-READ-01-merge.md	note	Merge notes for NFT-READ-01 reading-coverage shards: row counts, header comparison, checks	research sub-agent (NFT-READ-01 merge)	transient	
+tmp/stremio-webos25/harness/implementation/read-plan-lint-fixes-report.md	report	Worker report for the two ruff lint fixes in refresh_read_plan.py	implementation-worker	transient	
+tmp/stremio-webos25/harness/implementation/notes-CFGP-022.md	file	Implementation notes for shared document lock task	unit	transient	
+tmp/stremio-webos25/harness/implementation/notes-CFGP-023.md	note	Implementation notes for edited file quality dispatcher	CFGP-023 implementation	transient	
+tmp/stremio-webos25/harness/runs/shared-doc-lock_CFGP-022/evidence.md	file	Acceptance evidence for shared document lock	unit	permanent	
+tmp/stremio-webos25/harness/implementation/notes-DST-001.md	note	Implementation notes for historical provenance and R42 inputs	DST-001 worker	transient	
+tmp/stremio-webos25/harness/runs/edited-file-dispatcher-CFGP-023/evidence.md	evidence	Local acceptance evidence for edited file quality dispatcher	CFGP-023 implementation	permanent	
+tmp/stremio-webos25/harness/implementation/notes-CFGP-021.md	notes	Notes of the protected path guard unit	CFGP-021 implementation	transient	
+tmp/stremio-webos25/harness/runs/protected-path-guard-CFGP-021/evidence.md	evidence	Verification evidence for protected path guard	CFGP-021 implementation	permanent	
+tmp/stremio-webos25/harness/runs/design-inputs-lock_DST-001/evidence.md	evidence	Evidence of the design input lock acceptance checks	DST-001 implementation	permanent	
+tmp/stremio-webos25/harness/implementation/notes-DST-003-part1.md	note	DST-003 Blender pin verification progress notes	DST-003 implementation	permanent	
+tmp/stremio-webos25/harness/implementation/timeout-rescan.md	audit report	Process timeout rescan of every child-process launch site under tools, checked against the CFGP-018 audit table	review sub-agent	consolidate	
+tmp/stremio-webos25/harness/implementation/notes-spec-recheck.md	notes	Recheck notes for the ATT-005 spec citation corrections	ATT-005 review unit	transient	
+tmp/stremio-webos25/harness/runs/blender-pin_DST-003/evidence.md	evidence	Blender 5.2.5 pin verification evidence	DST-003 implementation	permanent	
+tmp/stremio-webos25/harness/implementation/notes-model-tiers_CFGP-029.md	notes	Implementation handoff notes for model tier catalogue	CFGP-029 implementation	transient	
+tmp/stremio-webos25/harness/runs/model-tiers_CFGP-029/evidence.md	evidence	Model tier catalogue acceptance evidence	CFGP-029 implementation	permanent	
+tmp/stremio-webos25/harness/implementation/free-out-stale-refs.md	document	Stale-reference inventory for the items moved out of free-out/ (read-only; no changes applied)	research sub-agent	transient	
+tmp/stremio-webos25/harness/runs/blender-scenes_DST-003/evidence.md	evidence	Blender territory scene compatibility evidence	DST-003 implementation	transient	
+tmp/stremio-webos25/harness/implementation/notes-blender-scenes_DST-003.md	notes	Blender territory scene implementation notes	DST-003 implementation	transient	
+tmp/stremio-webos25/harness/implementation/notes-free-out-stale-refs.md	note	Continuation notes for the free-out stale-reference inventory	research sub-agent	transient	
+tmp/stremio-webos25/harness/implementation/notes-free-out-edits.md	notes	Continuation notes for the free-out stale-reference inventory edits	orchestrator	transient	
+tmp/stremio-webos25/harness/implementation/notes-tv-web-folder-rule_CFGP-017.md	notes	Implementation handoff notes for the TV web app folder rule	CFGP-017 implementation	transient	
+tmp/stremio-webos25/harness/runs/tv-web-folder-rule_CFGP-017/evidence.md	evidence	Discovery and rule shape evidence for the TV web app folder rule	CFGP-017 implementation	permanent	
+tmp/stremio-webos25/harness/runs/territory-hashes_DST-003/evidence.md	evidence	Territory hash acceptance evidence	DST-003 implementation	permanent	
+tmp/stremio-webos25/harness/implementation/notes-free-out-edits-b.md	notes	Record section 7-12 free-out reference edit status and checks	orchestrator	transient	
+tmp/stremio-webos25/harness/implementation/tier-catalogue-review.md	report	Model tier catalogue review with per-question evidence and defects	orchestrator	transient	
+tmp/stremio-webos25/harness/implementation/notes-tier-catalogue-review.md	notes	Working notes for the model tier catalogue review	orchestrator	transient	
+tmp/stremio-webos25/harness/implementation/notes-audit-improvements_NFT-IMPROVE-01.md	notes	Research implementation notes for audit improvements	NFT-IMPROVE-01 implementation	transient	
+tmp/stremio-webos25/harness/implementation/notes-finish-gate-review.md	notes	Working notes for the finish gate review: sources, line map, probe results, next steps	orchestrator	transient	
+tmp/stremio-webos25/harness/implementation/path-guard-review.md	report	Path guard bypass review report	orchestrator	transient	
+tmp/stremio-webos25/harness/implementation/notes-path-guard-review.md	notes	Notes for the path guard review	orchestrator	transient	
+tmp/stremio-webos25/harness/implementation/notes-audit-consolidation_NFT-CONS-01.md	notes	Implementation notes for Netflix audit consolidation	NFT-CONS-01 implementation	transient	
+tmp/stremio-webos25/harness/runs/audit-consolidation_NFT-CONS-01/evidence.md	evidence	Acceptance evidence for Netflix audit consolidation	NFT-CONS-01 implementation	permanent	
+tmp/stremio-webos25/harness/runs/audit-improvements_NFT-IMPROVE-01/evidence.md	evidence	Audit-method improvements acceptance evidence	NFT-IMPROVE-01 implementation	permanent	
+tmp/stremio-webos25/harness/implementation/recorder-review.md	report	Process timeout review of the TV recorder and session scripts	orchestrator	transient	
+tmp/stremio-webos25/harness/implementation/notes-recorder-review.md	notes	Worker notes for the process timeout review of the TV recorder and session scripts	orchestrator	transient	
+tmp/stremio-webos25/harness/implementation/finish-gate-rereview.md	report	Independent re-review of the finish gate Stop hook	orchestrator	transient	
+tmp/stremio-webos25/harness/implementation/notes-finish-gate-rereview.md	notes	Probe notes for the finish gate re-review	orchestrator	transient	
+tmp/stremio-webos25/harness/implementation/lock-and-checker-review.md	report	Read-only review of the shared document lock and the edited-file checker: probe table and defects	orchestrator	transient	
+tmp/stremio-webos25/harness/implementation/notes-lock-and-checker-review.md	notes	Working notes for the lock and checker review: scope, probes and defect list	orchestrator	transient	
+tmp/stremio-webos25/harness/implementation/notes-lock-fixes.md	notes	Implementation notes for document lock fixes	orchestrator	transient	
+tmp/stremio-webos25/harness/runs/lock-fixes/evidence.md	evidence	Probe evidence for document lock fixes	orchestrator	permanent	
+tmp/stremio-webos25/harness/implementation/notes-recorder-fixes.md	notes	Recorder fixes implementation notes	orchestrator	transient	
+tmp/stremio-webos25/harness/runs/recorder-fixes/evidence.md	evidence	Recorder fixes verification evidence	orchestrator	permanent	
+tmp/stremio-webos25/harness/implementation/notes-citation-check_NFT-CONS-01.md	notes	Track citation verification for the Netflix audit consolidation	NFT-CONS-01 implementation	transient	
+tmp/stremio-webos25/harness/runs/provider-tests-cursor/report.md	report	Cursor provider subagent test results	orchestrator	transient	
+tmp/stremio-webos25/harness/implementation/notes-recorder-remainder.md	notes	Recorder remainder implementation notes	orchestrator	transient	
+tmp/stremio-webos25/harness/implementation/notes-citations-integration.md	notes	INTEGRATION.md citation check notes	orchestrator	transient	
+tmp/stremio-webos25/harness/implementation/notes-citations-state.md	notes	STATE.md citation check notes	orchestrator	transient	
+tmp/stremio-webos25/harness/runs/audit-p1-validation_NFT-P1/evidence.md	evidence	NFT-P1 validation of the existing anonymous public WebKit run	orchestrator	permanent	
+tmp/stremio-webos25/harness/implementation/cap-hook-review.md	report	Subagent cap hook review: input contract, probes, size split, race and staleness	orchestrator	transient	
+tmp/stremio-webos25/harness/implementation/notes-cap-hook-review.md	notes	Working notes for the subagent cap hook review	orchestrator	transient	
+tmp/stremio-webos25/harness/implementation/emitter-review.md	report	Review of the standing-context emitter and hook logger: inputs, size bounds, logging, probes, size caps	orchestrator	transient	
+tmp/stremio-webos25/harness/implementation/notes-emitter-review.md	notes	Working notes for the emitter and hook logger review	orchestrator	transient	
+tmp/stremio-webos25/harness/implementation/notes-cap-hook-fixes.md	notes	Implementation handoff notes for isolated subagent cap hook changes	orchestrator	transient	
+tmp/stremio-webos25/harness/implementation/limits-review.md	report	Read-only review of the limits snapshot readers: secrets, failure handling, reset time zones, lane counters, write safety and size caps	orchestrator	transient	
+tmp/stremio-webos25/harness/implementation/notes-limits-review.md	notes	Working notes of the limits snapshot review: probes, findings and the report path	orchestrator	transient	
+tmp/stremio-webos25/harness/implementation/notes-read01-scans.md	notes	Implementation notes for deterministic evidence scans	orchestrator	transient	
+tmp/stremio-webos25/harness/runs/cap-hook-fixes/evidence.md	evidence	Subagent cap hook fixes and probe table	orchestrator	permanent	
+tmp/stremio-webos25/harness/implementation/notes-hygiene-review.md	notes	Working notes for the read-only review of the path registry checkers and the registration tool	orchestrator	transient	
+tmp/stremio-webos25/harness/implementation/hygiene-review.md	report	Read-only review of the path registry checker, the project hygiene checker and the registration tool: per-question evidence, probe table and defects	orchestrator	transient	
+tmp/stremio-webos25/harness/implementation/notes-x018-flows.md	notes	X-018 worker handoff notes	orchestrator	transient	
+tmp/stremio-webos25/harness/implementation/notes-x018-flows-b.md	evidence	Research notes for Netflix flow inventory	orchestrator	transient	
+tmp/stremio-webos25/harness/implementation/notes-x018-flows-a.md	notes	X-018 flow extraction notes	orchestrator	transient	
+tmp/stremio-webos25/harness/implementation/ledger-review.md	report	read-only review of the owner-ledger checker and ledger: rules, counts, supersession, failure modes, id resolution, size caps	orchestrator	transient	
+tmp/stremio-webos25/harness/implementation/notes-ledger-review.md	notes	working notes for the owner-ledger checker review	orchestrator	transient	
+tmp/stremio-webos25/harness/implementation/notes-x018-flows-a1.md	notes	notes of the A1 flows unit	orchestrator	transient	
+tmp/stremio-webos25/harness/implementation/notes-x018-flows-bc.md	notes	Record complete and partial source batches for Netflix flow and state extraction	orchestrator	transient	
+tmp/stremio-webos25/harness/implementation/sync-review.md	report	Review of the agent-config sync tool and the provider parity checker	orchestrator	transient	
+tmp/stremio-webos25/harness/implementation/notes-sync-review.md	notes	Working notes for the sync and parity review	orchestrator	transient	
+tmp/stremio-webos25/harness/implementation/cap-rereview.md	report	Independent re-review of the subagent cap hook and its reservation ledger	orchestrator	transient	
+tmp/stremio-webos25/harness/implementation/notes-cap-rereview.md	notes	Working notes for the subagent cap hook re-review	orchestrator	transient	
+tmp/stremio-webos25/harness/implementation/notes-x018-fa-02.md	notes	Notes for the slice A fragment 02 flows extraction unit	orchestrator	transient	
+tmp/stremio-webos25/harness/implementation/finish-gate-review.md	report	free review of the unit finish gate	orchestrator	consolidate	
+tmp/stremio-webos25/harness/implementation/notes-x018-flows-a7.md	notes	Batch confirmations for Netflix A7 ledger extraction	orchestrator	transient	
+tmp/stremio-webos25/harness/implementation/notes-x018-fa-01.md	notes	Progress notes for the x018 user-facing flows extraction, slice A fragment 01	orchestrator	transient	
+tmp/stremio-webos25/harness/implementation/notes-x018-flows-a6.md	notes	Batch confirmations for Netflix A6 flow and state extraction	orchestrator	transient	
+tmp/stremio-webos25/harness/implementation/notes-x018-df-02.md	notes	Unit notes of the x018 distinct-findings flow extraction, part 02 (lines 250-497): batches read and rows extracted	orchestrator	transient	
+tmp/stremio-webos25/harness/implementation/notes-x018-flows-a6b.md	notes	Progress notes for flow and state extraction	orchestrator	transient	
+tmp/stremio-webos25/harness/implementation/build-x018-flows-a7.py	notes	Builder for Netflix A7 flow and state evidence	orchestrator	transient	
+tmp/stremio-webos25/harness/implementation/notes-x018-df-01.md	notes	Notes of the df-01 extraction unit for x018 distinct findings	orchestrator	transient	
+tmp/stremio-webos25/harness/implementation/notes-sync-fixes.md	notes	Track implementation progress for sync safety and parity fixes	unit	transient	
+tmp/stremio-webos25/harness/implementation/notes-cap-split.md	notes	Track the subagent cap module split implementation	orchestrator	transient	
+tmp/stremio-webos25/harness/implementation/cap-split-evidence.md	evidence	Record validation and installation evidence for the subagent cap split	orchestrator	consolidate	
+tmp/stremio-webos25/harness/implementation/sync-fixes-evidence.md	evidence	Evidence for sync safety and provider parity fixes	orchestrator	consolidate	
+tmp/stremio-webos25/harness/implementation/notes-x018-df-03.md	notes	Working notes and batch confirmations for the x018 flows extraction unit	orchestrator	transient	
+tmp/stremio-webos25/harness/implementation/plan-checker-review.md	report	free review of the plan checkers	orchestrator	consolidate	
+tmp/stremio-webos25/harness/implementation/notes-plan-checker-review.md	notes	progress notes for the free review of the plan checkers	orchestrator	transient	
+tmp/stremio-webos25/harness/implementation/notes-plan-checker-fixes.md	notes	Progress notes for plan checker fixes	unit	transient	
+tmp/stremio-webos25/harness/implementation/notes-x018-findings-docs.md	notes	X018 reading notes for the four audit findings documents	orchestrator	transient	
+tmp/stremio-webos25/harness/implementation/notes-hygiene-hooklog-fixes.md	notes	Implementation progress notes for hygiene and hook logger fixes	unit	transient	
+tmp/stremio-webos25/harness/implementation/notes-limits-fixes.md	notes	Track limits fixes progress	orchestrator	transient	
+tmp/stremio-webos25/harness/implementation/limits-fixes-evidence.md	evidence	Record limits fixes and verification evidence	orchestrator	consolidate	
+tmp/stremio-webos25/harness/implementation/hygiene-hooklog-fixes-evidence.md	evidence	Evidence for hygiene checker and hook logger fixes	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/plan-checker-fixes-evidence.md	evidence	Evidence for plan checker defect fixes	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/notes-finish-gate-fixes.md	notes	Progress notes for finish gate defect fixes	unit	transient	
+tmp/stremio-webos25/harness/implementation/finish-gate-fixes-evidence.md	evidence	Finish gate fix verification evidence	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/notes-ledger-checker-fixes.md	document	Progress notes for ledger checker fixes	unit	transient	
+tmp/stremio-webos25/harness/implementation/ledger-checker-fixes-evidence.md	document	Evidence report for owner ledger checker fixes	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/rules-a-review.md	report	free review of plan quality rules group a	orchestrator	consolidate	
+tmp/stremio-webos25/harness/implementation/notes-rules-a-review.md	notes	review notes for plan quality rules group a	orchestrator	transient	
+tmp/stremio-webos25/harness/implementation/notes-cap-low-fixes.md	document	Milestone notes for subagent cap low fixes	unit	transient	
+tmp/stremio-webos25/harness/implementation/cap-low-fixes-evidence.md	document	Evidence report for subagent cap low fixes	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/notes-ledger-checker-part1.md	notes	Implementation notes for ledger checker validation fixes	unit	transient	
+tmp/stremio-webos25/harness/implementation/notes-rules-a-split.md	notes	implementation notes for plan quality rules group a split	unit	transient	
+tmp/stremio-webos25/harness/implementation/tv-tools-review.md	report	free review of the TV session tools	orchestrator	consolidate	
+tmp/stremio-webos25/harness/implementation/notes-tv-tools-review.md	notes	progress notes for the free review of the TV session tools	orchestrator	transient	
+tmp/stremio-webos25/harness/implementation/notes-structure-naming.md	notes	Naming fix notes	unit	transient	
+tmp/stremio-webos25/harness/implementation/ledger-checker-part1-evidence.md	evidence	Validation results for owner ledger checker fixes	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/structure-naming-evidence.md	evidence	Structure naming check results	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/rules-a-split-evidence.md	evidence	evidence for plan quality rules group a split	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/notes-tv-tools-fixes.md	document	Implementation notes for TV test tool defects	unit	transient	
+tmp/stremio-webos25/harness/implementation/ledger-tools-review.md	review report	Ledger tools review: defects, proofs and split proposal for the two owner-ledger Python tools	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/notes-ledger-tools-review.md	review notes	Working notes, line ranges read and findings so far for the ledger tools review	unit	transient	
+tmp/stremio-webos25/harness/implementation/tv-tools-fixes-evidence.md	document	Stub-based evidence for TV test tool fixes	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/notes-ledger-split.md	tool	Implementation notes for owner ledger checker split	unit	transient	
+tmp/stremio-webos25/harness/implementation/ledger-split-evidence.md	tool	Evidence report for owner ledger checker split	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/notes-tv-tools-fixes-2.md	evidence	Notes for TV tool stub fixes	unit	transient	
+tmp/stremio-webos25/harness/implementation/tv-tools-fixes-2-evidence.md	evidence	TV tool stub proof results	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/notes-ledger-split-2.md	tool	Owner ledger checker split continuation notes	unit	transient	
+tmp/stremio-webos25/harness/implementation/ledger-split-2-evidence.md	document	Owner ledger checker split evidence	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/notes-rules-k-review.md	notes	review notes for plan quality rules group k	unit	transient	
+tmp/stremio-webos25/harness/implementation/rules-k-review.md	report	free review of plan quality rules group k	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/notes-tv-tools-fixes-3.md	documentation	Record TV tool fixes handoff notes	unit	transient	
+tmp/stremio-webos25/harness/implementation/tv-tools-fixes-3-evidence.md	evidence	Record TV tool fixes stub evidence	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/notes-core-b-review.md	note	Review notes for the plan quality checker core and rules group B: line ranges and findings	unit	transient	
+tmp/stremio-webos25/harness/implementation/core-b-review.md	report	Free review of the plan quality checker core and rules group B: 18 defects, size note, line ranges	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/notes-attach-tools-review.md	review notes	Working notes, line ranges read and findings so far for the attachment tools review	unit	transient	
+tmp/stremio-webos25/harness/implementation/notes-ledger-functions.md	notes	Ledger function split notes	unit	transient	
+tmp/stremio-webos25/harness/implementation/attach-tools-review.md	review report	Attachment tools review: defects, proofs and split proposal for semantic_match.py and build_review_sets.py	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/notes-tv-tools-fixes-4.md	documentation	Notes for TV tool fixes unit four	unit	transient	
+tmp/stremio-webos25/harness/implementation/ledger-functions-evidence.md	evidence	Owner ledger function split evidence	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/tv-tools-fixes-4-evidence.md	evidence	Stub evidence for TV tool fixes unit four	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/notes-rules-a-fixes.md	notes	Record ordered plan quality group A repair milestones	unit	transient	
+tmp/stremio-webos25/harness/implementation/rules-a-fixes-evidence.md	evidence	Record fixes, fixture proofs, baseline comparison, and validation results	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/notes-rules-k-split.md	notes	Rules K split notes	unit	transient	
+tmp/stremio-webos25/harness/implementation/notes-assembler-review.md	note	Review notes for assemble_coverage.py: line ranges read and findings per batch	unit	transient	
+tmp/stremio-webos25/harness/implementation/notes-first-version-review.md	agent notes	Working notes of the read-only review of check_first_version_docs.py	unit	transient	
+tmp/stremio-webos25/harness/implementation/rules-k-split-evidence.md	report	Rules K split evidence	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/notes-naming-review.md	note	Naming tools review notes: line ranges read and findings per batch	review sub-agent	transient	
+tmp/stremio-webos25/harness/implementation/assembler-review.md	document	Read-only review of assemble_coverage.py: defects with proofs, size caps, split proposal	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/naming-review.md	report	Read-only review of the naming tools: defects, mode-by-mode tests, test coverage	review sub-agent	consolidate	
+tmp/stremio-webos25/harness/implementation/first-version-review.md	review report	Read-only review of check_first_version_docs.py: defects, proofs, size note and split proposal	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/notes-rules-k-fixes.md	notes	Implementation notes for plan quality rules group K defect fixes	unit	transient	
+tmp/stremio-webos25/harness/implementation/rules-k-fixes-evidence.md	report	Evidence report for plan quality rules group K defect fixes	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/rules-k-findings.tsv	file	Deferred live findings for plan quality rules group K	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/notes-core-b-fixes.md	notes	Core and rules B fix notes	unit	transient	
+tmp/stremio-webos25/harness/implementation/core-b-fixes-evidence.md	evidence	Core and rules B fix evidence with per-defect proofs	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/notes-repoint-fixes.md	note	Implementation notes for owner-ledger citation re-point defect fixes	ledger citation repair unit (R-519)	transient	
+tmp/stremio-webos25/harness/implementation/repoint-fixes-evidence.md	evidence	Verification evidence for owner-ledger citation re-point defect fixes	ledger citation repair unit (R-519)	consolidate	
+tmp/stremio-webos25/harness/implementation/merge-fixes-evidence.md	evidence	Merge ledger tool fix verification	unit	transient	
+tmp/stremio-webos25/harness/implementation/intake-review.md	report	Read-only review of the intake gate Stop hook, task records checker and ack coverage checker (defects by severity, probes under /private/tmp/intake-review)	unit	transient	
+tmp/stremio-webos25/harness/implementation/notes-intake-review.md	notes	Working notes for the intake gate, task records and ack coverage review	unit	transient	
+tmp/stremio-webos25/harness/implementation/notes-semantic-match-fixes.md	notes	Implementation notes for semantic_match.py defect fixes	unit	transient	
+tmp/stremio-webos25/harness/implementation/semantic-match-fixes-evidence.md	report	Evidence report for semantic_match.py defect fixes	unit	transient	
+tmp/stremio-webos25/harness/implementation/notes-master-checker-review.md	note	Review notes for the MASTER checker family: scope, baseline, probes and confirmed defects	review sub-agent	transient	
+tmp/stremio-webos25/harness/implementation/master-checker-review.md	report	Read-only review report of the MASTER checker family: defects by severity, probes and what passed	review sub-agent	transient	
+tmp/stremio-webos25/harness/implementation/naming-fixes-evidence.md	report	Evidence report for naming tool defect fixes	unit	transient	
+tmp/stremio-webos25/harness/implementation/full-read-review.md	report	Review of the full-read tooling: defects, failure scenarios and probes	unit	permanent	
+tmp/stremio-webos25/harness/implementation/notes-full-read-review.md	notes	Working notes of the full-read tooling review	unit	transient	
+tmp/stremio-webos25/harness/implementation/notes-assembler-fixes.md	note	Implementation notes for assemble_coverage.py defect fixes	unit	transient	
+tmp/stremio-webos25/harness/implementation/assembler-fixes-evidence.md	document	Evidence report for assemble_coverage.py defect fixes and module split	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/first-version-findings.tsv	report	Live first-version hits revealed by exact allowlist fix (A4)	unit	transient	
+tmp/stremio-webos25/harness/implementation/first-version-fixes-evidence.md	report	Evidence for check_first_version_docs.py defect fixes unit	unit	transient	
+tmp/stremio-webos25/harness/implementation/notes-first-version-fixes.md	agent-notes	Working notes for first-version checker fix unit	unit	transient	
+tmp/stremio-webos25/harness/implementation/js-tools-review.md	report	read-only review of the JavaScript helper tools with the defects table	unit	transient	
+tmp/stremio-webos25/harness/implementation/notes-js-tools-review.md	report	working notes of the JavaScript helper tools review	unit	transient	
+tmp/stremio-webos25/harness/implementation/notes-intake-fixes.md	notes	Working notes for intake gate Stop hook defect fixes	unit	transient	
+tmp/stremio-webos25/harness/implementation/intake-fixes-evidence.md	report	Evidence report for intake gate Stop hook defect fixes (probes under /private/tmp/intake-fixes)	unit	transient	
+tmp/stremio-webos25/harness/implementation/notes-master-checker-fixes.md	note	Implementation notes for MASTER checker family crash and verdict fixes	master-checker-fixes worker	transient	
+tmp/stremio-webos25/harness/implementation/master-checker-fixes-evidence.md	report	Evidence report for MASTER checker family fixes: findings, probes and verification	master-checker-fixes worker	transient	
+tmp/stremio-webos25/harness/implementation/small-checkers-review.md	report	Read-only defect review of the four small checkers and the AI-safety fuzz suite	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/notes-small-checkers-review.md	notes	Working notes for the small-checkers review	unit	transient	
+tmp/stremio-webos25/harness/implementation/config-helpers-review.md	report	Read-only review of the agent-config helper checkers and shell helpers: defects, proofs and fixes	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/notes-config-helpers-review.md	notes	Working notes for the agent-config helper checkers and shell helpers review: files read, findings and probes	unit	transient	
+tmp/stremio-webos25/harness/implementation/notes-q36-regression.md	note	Working notes for the names-before-codes Q36 regression fix	Q36 regression unit	transient	
+tmp/stremio-webos25/harness/implementation/q36-regression-evidence.md	report	Evidence report for the names-before-codes Q36 naming-tool regression fix	Q36 regression unit	transient	
+tmp/stremio-webos25/harness/implementation/notes-full-read-fixes.md	notes	Working notes for full-read tooling defect fixes	unit	transient	
+tmp/stremio-webos25/harness/implementation/full-read-fixes-evidence.md	report	Evidence of full-read tooling defect fixes: finding status and probe outputs	unit	transient	
+tmp/stremio-webos25/harness/implementation/companion-review.md	review-report	Companion security and correctness review of the Mac-side services and installer	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/notes-companion-review.md	review-notes	Working notes of the companion review of the Mac-side services	unit	transient	
+tmp/stremio-webos25/harness/implementation/notes-ui-scripts-review.md	notes	Working notes for the read-only UI scripts review: files read, findings per category, status	unit	transient	
+tmp/stremio-webos25/harness/implementation/notes-small-checkers-fixes.md	notes	Worker notes for small checkers fixes unit	unit	transient	
+tmp/stremio-webos25/harness/implementation/small-checkers-fixes-evidence.md	report	Evidence report for small checkers fixes unit	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/notes-js-tools-fixes-2.md	note	Implementation notes for JavaScript helper tools fixes batch 2	unit	transient	
+tmp/stremio-webos25/harness/implementation/js-tools-fixes-2-evidence.md	report	Evidence for JavaScript helper tools fixes batch 2	unit	transient	
+tmp/stremio-webos25/harness/implementation/service-review.md	report	Read-only security and correctness review of the six Node.js service files (launch, securechannel, securelink, readahead, answercache, servicelog): severity table, sound areas, launch.js module split	unit	transient	
+tmp/stremio-webos25/harness/implementation/notes-service-review.md	notes	Working notes of the service review: files read, measured size caps, findings summary	unit	transient	
+tmp/stremio-webos25/harness/implementation/notes-config-helpers-fixes.md	notes	Working notes for the config helper defect fixes	unit	transient	
+tmp/stremio-webos25/harness/implementation/config-helpers-fixes-evidence.md	report	Evidence for the config helper defect fixes: findings status and verification	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/notes-record-checkers-fixes.md	permanent	attachment review set I/O helpers	unit	permanent	
+tmp/stremio-webos25/harness/implementation/record-checkers-fixes-evidence.md	report	Evidence report for record checkers and build_review_sets fixes	unit	transient	
+tmp/stremio-webos25/harness/implementation/notes-companion-fixes.md	notes	Working notes for companion Mac-service defect fixes	unit	transient	
+tmp/stremio-webos25/harness/implementation/companion-fixes-evidence.md	report	Evidence of companion Mac-service defect fixes and loopback proofs	unit	transient	
+tmp/stremio-webos25/harness/implementation/ui-scripts-review.md	report	Read-only review of the 14 UI scripts (Chrome 68 compatibility, keys, leaks, i18n, size caps) with a defect table	unit	transient	
+tmp/stremio-webos25/harness/implementation/playback-review.md	report	Read-only correctness review of the eight playback and subtitle modules: defects table, failure scenarios, size caps and what was found sound	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/notes-playback-review.md	notes	Working notes of the playback review: files read, cross-checks and findings summary	unit	transient	
+tmp/stremio-webos25/harness/implementation/notes-service-fixes-1.md	notes	Working notes for service security fixes unit 1	unit	transient	
+tmp/stremio-webos25/harness/implementation/service-fixes-1-evidence.md	report	Evidence report for service security fixes unit 1	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/build-review.md	report	Read-only correctness and supply-chain review of the frontend build, packaging, deploy, patch tooling and helper scripts	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/notes-build-review.md	note	Working notes for the build-code review: findings per file, open checks	unit	transient	
+tmp/stremio-webos25/harness/implementation/notes-recorder-click-fixes.md	note	Worker notes for recorder click, hunks.py and deferred intake items	unit	transient	
+tmp/stremio-webos25/harness/implementation/recorder-click-fixes-evidence.md	evidence	Evidence for recorder click, hunks.py argument handling and deferred intake items	unit	transient	
+tmp/stremio-webos25/harness/implementation/launch-split-1-evidence.md	report	Launch split part 1 evidence	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/notes-launch-split-1.md	notes	Launch split part 1 unit notes	unit	transient	
+tmp/stremio-webos25/harness/implementation/playback-fixes-evidence.md	report	Playback fixes evidence	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/notes-playback-fixes.md	notes	Playback fixes working notes	unit	transient	
+tmp/stremio-webos25/harness/implementation/gate-audit-review.md	report	Review of gate and audit scripts	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/notes-gate-audit-review.md	note	Running notes for the review of gate and audit scripts	unit	transient	
+tmp/stremio-webos25/harness/implementation/agent-helpers-review.md	report	Review of agent helper scripts	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/notes-agent-helpers-review.md	note	Running notes for the agent helper review	unit	transient	
+tmp/stremio-webos25/harness/implementation/ui-fixes-evidence.md	report	Interface fixes evidence	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/notes-ui-fixes.md	notes	Interface fixes working notes	unit	transient	
+tmp/stremio-webos25/harness/implementation/build-fixes-evidence.md	report	Build fixes evidence	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/notes-build-fixes.md	notes	Build fixes worker notes	unit	transient	
+tmp/stremio-webos25/harness/implementation/mac-rereview.md	report	Re-review of fixed computer services	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/notes-mac-rereview.md	note	Working notes for the re-review of fixed computer services	unit	transient	
+tmp/stremio-webos25/harness/implementation/doctor-split-evidence.md	report	Doctor split evidence	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/notes-doctor-split.md	note	Doctor split notes	unit	transient	
+tmp/stremio-webos25/harness/implementation/helper-fixes-evidence.md	report	Agent helper fixes evidence	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/notes-helper-fixes.md	notes	Helper fixes unit notes	unit	transient	
+tmp/stremio-webos25/harness/implementation/mac-fixes-2-evidence.md	report	Computer services fixes round 2 evidence	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/notes-mac-fixes-2.md	notes	Computer services fixes round 2 worker notes	unit	transient	
+tmp/stremio-webos25/harness/implementation/gate-fixes-evidence.md	report	Gate and audit fixes evidence	gate-fixes worker	consolidate	
+tmp/stremio-webos25/harness/implementation/notes-gate-fixes.md	notes	Gate and audit fixes worker notes	gate-fixes worker	transient	
+tmp/stremio-webos25/harness/implementation/boot-review.md	report	Review of boot page and launch agents	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/notes-boot-review.md	note	Working notes of the boot page and launch agents review	unit	transient	
+tmp/stremio-webos25/harness/implementation/notes-doctor-tests.md	note	Doctor regression tests working notes	unit	transient	
+tmp/stremio-webos25/harness/implementation/fixes-rereview.md	report	Re-review of fixed intake and full-read tools	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/notes-fixes-rereview.md	notes	Working notes for the re-review of fixed intake and full-read tools	unit	transient	
+tmp/stremio-webos25/harness/implementation/rules-k-deferred-evidence.md	report	Rules K deferred checks evidence	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/notes-rules-k-deferred.md	notes	Rules K deferred checks notes	unit	transient	
+tmp/stremio-webos25/harness/implementation/size-cap-2-evidence.md	report	Size cap round 2 evidence	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/notes-size-cap-2.md	notes	Size cap round 2 worker notes	unit	transient	
+tmp/stremio-webos25/harness/implementation/notes-pq-rereview.md	report	Re-review notes of the fixed plan-quality checker	unit	transient	
+tmp/stremio-webos25/harness/implementation/pq-rereview.md	report	Re-review of the fixed plan-quality checker	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/doctor-tests-evidence.md	report	Doctor regression tests evidence	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/notes-guide-claims.md	notes	Working notes for the repo guide claims check	unit	transient	
+tmp/stremio-webos25/harness/implementation/boot-fixes-evidence.md	report	App shell and launch agents fixes evidence	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/notes-tweak-keys.md	report	Tweak keys review notes	unit	transient	
+tmp/stremio-webos25/harness/implementation/notes-boot-fixes.md	notes	Boot fixes worker notes	unit	transient	
+tmp/stremio-webos25/harness/implementation/intake-fixes-2-evidence.md	report	Intake and full-read fixes round 2 evidence	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/notes-intake-fixes-2.md	notes	Working notes for intake and full-read fixes round 2	unit	transient	
+tmp/stremio-webos25/harness/implementation/guide-claims-review.md	report	Repo guide claims check	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/tweak-keys-review.md	report	Tweak keys review	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/notes-guide-tweaks-fixes.md	notes	Implementation notes for guide and tweaks fixes unit	unit	transient	
+tmp/stremio-webos25/harness/implementation/guide-tweaks-fixes-evidence.md	evidence	Evidence for guide and tweaks fixes unit	unit	transient	
+tmp/stremio-webos25/harness/implementation/notes-pq-fixes.md	notes	Implementation notes for plan quality checker re-review fixes	pq-fixes unit	transient	
+tmp/stremio-webos25/harness/implementation/notes-mac-lows.md	notes	Worker notes for remaining Mac-service low findings	unit	transient	
+tmp/stremio-webos25/harness/implementation/mac-lows-fixes-evidence.md	report	Evidence of remaining Mac-service low-finding fixes and stub proofs	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/notes-ui-playback-lows.md	note	Worker notes for UI and playback deferred low findings	unit	transient	
+tmp/stremio-webos25/harness/implementation/ui-playback-lows-evidence.md	doc	Evidence for UI and playback deferred low fixes	unit	transient	
+tmp/stremio-webos25/harness/implementation/pq-fixes-evidence.md	evidence	Evidence for plan quality checker re-review fixes	pq-fixes unit	transient	
+tmp/stremio-webos25/harness/implementation/notes-cap-census.md	evidence	Cap census unit worker notes	unit	transient	
+tmp/stremio-webos25/harness/implementation/cap-census-evidence.md	evidence	Cap census before and after evidence	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/notes-folder-cap.md	notes	Folder cap reorganization notes for attachments-consolidation	unit	transient	
+tmp/stremio-webos25/harness/implementation/notes-intake-fixes-3.md	notes	Working notes for intake gate fixes round 3	unit	transient	
+tmp/stremio-webos25/harness/implementation/folder-cap-evidence.md	report	Folder cap reorganization evidence for attachments-consolidation	unit	transient	
+tmp/stremio-webos25/harness/implementation/intake-fixes-3-evidence.md	report	Evidence report for intake gate fixes round 3 (probes under /private/tmp/intake-fixes-3)	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/notes-boot-fixes-2.md	notes	Boot fixes round 2 worker notes	unit	transient	
+tmp/stremio-webos25/harness/implementation/boot-fixes-2-evidence.md	evidence	Boot fixes round 2 implementation evidence	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/notes-agent-registry.md	doc	Implementation notes for agent registry brief refresh	unit	transient	
+tmp/stremio-webos25/harness/implementation/agent-registry-evidence.md	doc	Evidence for agent registry brief refresh	unit	transient	
+tmp/stremio-webos25/harness/implementation/notes-ledger-fixes-3.md	notes	Working notes for ledger and attachment tool fixes round 3	unit	transient	
+tmp/stremio-webos25/harness/implementation/notes-cap-census-2.md	notes	Cap census round 2 worker notes	cap-census-2	transient	
+tmp/stremio-webos25/harness/implementation/ledger-fixes-3-evidence.md	report	Evidence report for ledger and attachment tool fixes round 3 (probes under /private/tmp/ledger-fixes-3)	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/notes-owner-ledger-folder.md	notes	Owner ledger folder reorganization notes	unit	transient	
+tmp/stremio-webos25/harness/implementation/owner-ledger-folder-evidence.md	report	Owner ledger folder reorganization evidence	unit	transient	
+tmp/stremio-webos25/harness/implementation/notes-tvtools-fixes.md	note	Implementation notes for TV session and probe script fixes	unit	transient	
+tmp/stremio-webos25/harness/implementation/notes-cdp-fixes.md	evidence	CDP probe fix implementation notes	unit	transient	
+tmp/stremio-webos25/harness/implementation/cdp-fixes-evidence.md	evidence	CDP probe fix evidence per review finding	unit	transient	
+tmp/stremio-webos25/harness/implementation/tvtools-fixes-evidence.md	report	Evidence for TV session and probe script fixes per review finding	unit	transient	
+tmp/stremio-webos25/harness/implementation/notes-naming-fixes.md	evidence	Naming checker fix evidence and notes	unit	transient	
+tmp/stremio-webos25/harness/implementation/notes-state-tools-fixes.md	note	Implementation notes for state tools review fixes	state-tools-fixes unit	transient	
+tmp/stremio-webos25/harness/implementation/notes-small-tools-fixes.md	doc	Worker notes for small tools review fixes	unit	transient	
+tmp/stremio-webos25/harness/implementation/notes-limits-hygiene-fixes.md	notes	Implementation notes for limits and hygiene defect fixes	unit	transient	
+tmp/stremio-webos25/harness/implementation/limits-hygiene-fixes-evidence.md	evidence	Per-finding evidence for limits and hygiene defect fixes	unit	transient	
+tmp/stremio-webos25/harness/implementation/state-tools-fixes-evidence.md	report	Evidence for state tools review fixes per finding	state-tools-fixes unit	transient	
+tmp/stremio-webos25/harness/implementation/small-tools-fixes-evidence.md	doc	Evidence for small tools review fixes	unit	transient	
+tmp/stremio-webos25/harness/implementation/notes-page-script-fixes.md	notes	Page script review-fix working notes	page-script-fixes unit	transient	
+tmp/stremio-webos25/harness/implementation/notes-assembler-reorg.md	doc	Assembler reorg unit working notes	unit	transient	
+tmp/stremio-webos25/harness/implementation/page-script-fixes-evidence.md	report	Page script review-fix evidence per finding	page-script-fixes unit	consolidate	
+tmp/stremio-webos25/harness/implementation/assembler-reorg-evidence.md	doc	Plan-assembler folder reorg evidence	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/notes-guard-fixes.md	note	Worker notes for hooks and guards review fixes	unit	transient	
+tmp/stremio-webos25/harness/implementation/guard-fixes-evidence.md	doc	Evidence for hooks and guards review fixes	unit	transient	
+tmp/stremio-webos25/harness/implementation/notes-hygiene-reorg.md	notes	Implementation notes for tools/hygiene folder reorg	unit	transient	
+tmp/stremio-webos25/harness/implementation/hygiene-reorg-evidence.md	evidence	Evidence for tools/hygiene folder reorganization	unit	transient	
+tmp/stremio-webos25/harness/implementation/notes-node-review-fixes.md	notes	Working notes for node review fixes on service and mac	unit	transient	
+tmp/stremio-webos25/harness/implementation/node-review-fixes-evidence.md	report	Evidence report for node review fixes on service and mac	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/notes-agentcfg-fixes.md	notes	Implementation notes for agentcfg script fixes unit	unit	transient	
+tmp/stremio-webos25/harness/implementation/agentcfg-fixes-evidence.md	evidence	Per-finding evidence for agentcfg script review fixes	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/notes-test-split.md	notes	Implementation notes for splitting Python test files over 400 lines	test-split worker	transient	
 tmp/stremio-webos25/harness/**	harness data	Gate, TV batch, tests and run data (first match wins: earlier specific rows keep their own lifecycle)	orchestrator	transient	classified at the reorganization: used by the final plan or deleted
 tmp/stremio-webos25/shots/**	evidence	Screenshots of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
 tmp/stremio-webos25/videos/**	evidence	Videos of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
@@ -510,9 +908,9 @@ tmp/stremio-webos25/*.js	script	Loose scripts at the working tree root	task owne
 tmp/stremio-webos25/*.py	script	Loose scripts at the working tree root	task owner	consolidate	moved into tools by subject or deleted
 tmp/stremio-webos25/*.backup	backup	Backup of a document before a rewrite	unit owner	delete	deleted when the unit that made it is applied
 tmp/stremio-webos25/specs/**	specification	Specification files	orchestrator	consolidate	folded into the plan or deleted
-free-out/**	free-lane output	Outputs of free-model research cited by the plan	orchestrator	consolidate	folded into research notes, then deleted with its references
 tmp/stremio-webos25/runs/audit-20261218-1540/**	audit-run	read-only process list of the 15:40 periodic audit	orchestrator	transient	
 tmp/stremio-webos25/agent-config/user-level/install-safe_CFGP-002/install-set.tsv	manifest	Reviewed safe user-level agent configuration links	configuration-maintainer	permanent	
 tmp/stremio-webos25/agent-config/skills/**	skill	Project agent skills (one folder per skill, SKILL.md plus optional references)	configuration-maintainer	permanent	versioned into stremio-webos/tooling/agent-config by the sync tool
 tmp/stremio-webos25/runs/reproducible-lg_ATT-002/evidence.log	evidence	ATT-002 source and action evidence	ATT-002	permanent	
 tmp/stremio-webos25/runs/reproducible-lg_ATT-002/evidence.log.sha256	evidence	ATT-002 evidence log digest	ATT-002	permanent	
+tmp/stremio-webos25/agent-config/model-tiers.json	config	Model tier catalogue with launch-time discovery	CFGP-029 implementation	permanent	

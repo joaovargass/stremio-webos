@@ -9,8 +9,6 @@ from __future__ import annotations
 
 import argparse
 import csv
-import json
-import re
 import sys
 from collections import Counter
 from pathlib import Path
@@ -19,7 +17,8 @@ HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-from naming_core import OK_KINDS, Hit, family_of  # noqa: E402
+from naming_core import OK_KINDS, Hit, NamingInputError, family_of, folder_kind, register_keys  # noqa: E402
+from naming_paths import hidden_segment, resolve_under_root, walk_paths  # noqa: E402
 from naming_scan import (  # noqa: E402
     SCANNED_SUFFIXES,
     STRUCTURED,
@@ -29,44 +28,18 @@ from naming_scan import (  # noqa: E402
     scan_file,
 )
 
-FOLDER_CODE_RE = re.compile(
-    r"(?<![a-z0-9])(?:r-?\d{1,4}[a-z]?|u\d+[a-z]?(?:[_-]\d+[a-z]*)*|ap\d+|p\d{1,2}|x-\d{3}"
-    r"|mt-\d{2,3}|ipt-\d{2,3}|cfgp-\d{2,3}|dst-\d{2,3}|nt-\d{2,3}|bf-\d{2,3}|q\d{2}|t\d{2}"
-    r"|cov-[ab]-\d{2,3}|att-[a-z]?\d+|nft-(?:[a-z]+-)*\d+)(?![a-z0-9])",
-    re.IGNORECASE,
-)
+SUMMARY_COLUMNS = frozenset({"named", "bare", "code_first", "name_mismatch", "unregistered"})
+
+# These registers define their own ids in the first column; they do not need a NAMES.tsv row.
+SELF_DEFINED_REGISTERS = frozenset({"ATTACHMENT_ASKS.tsv", "R_NUMBER_REGISTER.tsv"})
 
 NAMING_SENTENCE = (
     "Naming rule (R-518): never show a bare code; every item has a descriptive name, and its code "
     "appears only after the name, in parentheses."
 )
 
-KNOWN_KINDS = frozenset({"named", "bare", "code_first", "name_mismatch", "unregistered", "exempt"})
 GENERIC_NAMES = frozenset({"tmp", "temp", "misc", "stuff", "new", "old", "final", "copy", "untitled", "other"})
 
-def register_keys(master: Path) -> list[Hit]:
-    """Read the key codes of the structured registers; each one must have a names row.
-
-    Args:
-        master: The plan folder.
-
-    Returns:
-        A hit with the kind key for each register key.
-    """
-    # Keys come from the requirement register rows and the task list of the plan folder.
-    keys: list[Hit] = []
-    requirements = master / "REQUIREMENTS.tsv"
-    if requirements.is_file():
-        with requirements.open(encoding="utf-8", newline="") as handle:
-            for number, row in enumerate(csv.DictReader(handle, delimiter="\t"), 2):
-                code = row.get("master_id") or ""
-                keys.append(Hit(requirements.name, number, code, family_of(code), "key"))
-    tasks = master / "TASKS.json"
-    if tasks.is_file():
-        for number, task in enumerate(json.loads(tasks.read_text(encoding="utf-8"))["tasks"], 1):
-            code = task.get("master_task_id") or ""
-            keys.append(Hit(tasks.name, number, code, family_of(code), "key"))
-    return keys
 
 def plan_files(master: Path) -> list[Path]:
     """List the plan documents that the plan check reads.
@@ -78,30 +51,41 @@ def plan_files(master: Path) -> list[Path]:
         The sorted paths of the scanned files, without the structured registers.
     """
     # Hidden folders and the structured registers are skipped; their keys are checked separately.
-    return sorted(
+    return [
         path
-        for path in master.rglob("*")
+        for path in walk_paths(master)
         if path.is_file()
         and path.suffix in SCANNED_SUFFIXES
         and path.name not in STRUCTURED
-        and not any(part.startswith(".") for part in path.relative_to(master).parts)
-    )
+        and not any(hidden_segment(part) for part in path.relative_to(master).parts)
+    ]
 
-def unregistered_hits(candidates: list[Hit], names: dict[str, str]) -> list[Hit]:
-    """Return one finding per code that appears but has no names row.
+def unregistered_hits(
+    candidates: list[Hit], names: dict[str, str], extra_codes: set[str] | None = None
+) -> list[Hit]:
+    """Return one finding per code that appears but has no register definition.
 
     Args:
-        candidates: Scanned hits and register keys.
-        names: The names by code.
+        candidates: Scanned hits and names-backed register keys.
+        names: The names by code from NAMES.tsv.
+        extra_codes: Ids defined by other structured registers, such as attachment asks.
 
     Returns:
         One unregistered hit per distinct code, at its first appearance.
     """
-    # Only the first appearance is reported, so a code used in many places is one finding.
+    # A key still needs a names row; a scanned use is registered when any register defines it.
+    extra = extra_codes or set()
     first: dict[str, Hit] = {}
     for hit in candidates:
-        if hit.finding not in OK_KINDS and hit.code not in names:
-            first.setdefault(hit.code, hit)
+        if hit.finding == "exempt":
+            continue
+        if hit.finding == "named" and hit.family != "task":
+            continue
+        if hit.code in names:
+            continue
+        if hit.finding != "key" and hit.code in extra:
+            continue
+        first.setdefault(hit.code, hit)
     return [Hit(h.path, h.line, h.code, h.family, "unregistered") for h in first.values()]
 
 def plan_hits(master: Path) -> list[Hit]:
@@ -113,14 +97,18 @@ def plan_hits(master: Path) -> list[Hit]:
     Returns:
         Every finding and every hit of the plan documents.
     """
-    # Scanned hits and register keys both feed the unregistered check, so each code is reported once.
+    if not master.is_dir():
+        raise NamingInputError(master, "plan folder not found")
+    # Scanned uses resolve against every register key; names-backed keys still need a names row.
     names, problems = load_registry(master / "NAMES.tsv")
     pt_names = load_pt_names(master / "NAMES.tsv")
     scanned: list[Hit] = []
     for path in plan_files(master):
         scanned.extend(scan_file(path, str(path.relative_to(master)), names, pt_names))
-    keys = register_keys(master)
-    return problems + scanned + unregistered_hits(scanned + keys, names)
+    keys, key_problems = register_keys(master)
+    extra = {key.code for key in keys}
+    backed = [key for key in keys if key.path not in SELF_DEFINED_REGISTERS]
+    return problems + key_problems + scanned + unregistered_hits(scanned + backed, names, extra)
 
 def expand_paths(paths: list[Path]) -> list[Path]:
     """Replace each folder by the files under it, so a whole briefs folder can be checked at once.
@@ -134,7 +122,15 @@ def expand_paths(paths: list[Path]) -> list[Path]:
     # A folder contributes its files in sorted order, so repeated runs print the same lines.
     expanded: list[Path] = []
     for path in paths:
-        expanded.extend(sorted(item for item in path.rglob("*") if item.is_file()) if path.is_dir() else [path])
+        if path.is_dir():
+            for item in walk_paths(path):
+                if not item.is_file():
+                    continue
+                if any(hidden_segment(part) for part in item.relative_to(path).parts):
+                    continue
+                expanded.append(item)
+        else:
+            expanded.append(path)
     return expanded
 
 
@@ -151,10 +147,22 @@ def process_hits(paths: list[Path], registry: Path | None) -> list[Hit]:
     # Without a registry the names are only checked for placement, not against registry text.
     names, problems = load_registry(registry) if registry else ({}, [])
     pt_names = load_pt_names(registry) if registry else {}
+    explicit_files = {item.resolve() for item in paths if item.is_file()}
     hits: list[Hit] = list(problems)
+    scanned: list[Hit] = []
     for path in expand_paths(paths):
+        if not path.is_file():
+            raise NamingInputError(path, "file not found")
+        if path.resolve() in explicit_files and path.suffix not in SCANNED_SUFFIXES:
+            raise NamingInputError(path, f"cannot scan file type {path.suffix!r}")
+        if any(hidden_segment(part) for part in path.parts):
+            continue
         if path.suffix in SCANNED_SUFFIXES:
-            hits.extend(scan_file(path, str(path), names, pt_names))
+            file_hits = scan_file(path, str(path), names, pt_names)
+            scanned.extend(file_hits)
+            hits.extend(file_hits)
+    if registry:
+        hits.extend(unregistered_hits(scanned, names))
     return hits
 
 def title_hits(title: str) -> list[Hit]:
@@ -182,28 +190,12 @@ def brief_hits(path: Path) -> list[Hit]:
         The missing-rule hit, when any, and the code hits.
     """
     # Whitespace is collapsed first, so a sentence wrapped over two lines still matches.
+    if not path.is_file():
+        raise NamingInputError(path, "file not found")
     text = path.read_text(encoding="utf-8", errors="replace")
     missing = NAMING_SENTENCE not in " ".join(text.split())
     rule = [Hit(str(path), 0, "-", "rule", "naming_rule_missing")] if missing else []
     return rule + scan_file(path, str(path), {})
-
-def folder_kind(name: str) -> str:
-    """Classify one folder or file name: named, code_first or code_only.
-
-    Args:
-        name: The name without its extension.
-
-    Returns:
-        named when the name has no code or ends with one; code_first when a code leads; code_only
-        when the name is only codes.
-    """
-    # A name with a code and no descriptive word of three letters is code only.
-    matches = list(FOLDER_CODE_RE.finditer(name))
-    if not matches:
-        return "named"
-    if not re.search(r"[^\W\d_]{3,}", FOLDER_CODE_RE.sub(" ", name)):
-        return "code_only"
-    return "named" if matches[-1].end() == len(name) else "code_first"
 
 def folder_hits(root: Path) -> list[Hit]:
     """Check every folder and file name under a root.
@@ -215,9 +207,11 @@ def folder_hits(root: Path) -> list[Hit]:
         One hit per name that is not named.
     """
     # Hidden paths are skipped; a file is judged by its stem, a folder by its full name.
+    if not root.is_dir():
+        raise NamingInputError(root, "folder not found")
     hits: list[Hit] = []
-    for path in sorted(root.rglob("*")):
-        if any(part.startswith(".") for part in path.relative_to(root).parts):
+    for path in walk_paths(root):
+        if any(hidden_segment(part) for part in path.relative_to(root).parts):
             continue
         stem = path.stem if path.is_file() else path.name
         kind = folder_kind(stem)
@@ -248,8 +242,9 @@ def committed_hits(root: Path, paths: list[str]) -> list[Hit]:
                 hits.append(Hit(rel, 0, "-", "folder", kind, name))
             elif name.lower() in GENERIC_NAMES:
                 hits.append(Hit(rel, 0, "-", "folder", "generic_name", name))
-        if target.suffix in SCANNED_SUFFIXES and (root / rel).is_file():
-            hits.extend(scan_file(root / rel, rel, {}))
+        file_path = resolve_under_root(root, rel)
+        if target.suffix in SCANNED_SUFFIXES and file_path.is_file():
+            hits.extend(scan_file(file_path, rel, {}))
     return hits
 
 
@@ -263,6 +258,8 @@ def message_hits(path: Path) -> list[Hit]:
         The code findings of the message.
     """
     # The message is read as plain text, so a fenced block in it is skipped like in any document.
+    if not path.is_file():
+        raise NamingInputError(path, "file not found")
     return scan_file(path, "commit message", {})
 
 def row_text(label: str, counts: Counter) -> str:
@@ -275,8 +272,8 @@ def row_text(label: str, counts: Counter) -> str:
     Returns:
         The row text.
     """
-    # Kinds outside the known set are summed into one other column, so no finding is lost.
-    other = sum(value for kind, value in counts.items() if kind not in KNOWN_KINDS)
+    # Every kind without its own column is summed into other, including exempt and rule kinds.
+    other = sum(value for kind, value in counts.items() if kind not in SUMMARY_COLUMNS)
     return (
         f"{label} | {counts['named']} | {counts['bare']} | {counts['code_first']} | "
         f"{counts['name_mismatch']} | {counts['unregistered']} | {other}"
@@ -335,22 +332,25 @@ def collect(args: argparse.Namespace) -> list[Hit] | None:
     Returns:
         The hits, or None when no mode was given.
     """
-    # The modes are tried in a fixed order, so combining two flags runs only the first one.
+    if args.title is not None and not str(args.title).strip():
+        raise NamingInputError(Path("title"), "delegation title is empty")
+    hits: list[Hit] = []
     if args.plan:
-        return plan_hits(args.plan)
+        hits.extend(plan_hits(args.plan))
     if args.process:
-        return process_hits(args.process, args.registry)
+        hits.extend(process_hits(args.process, args.registry))
     if args.title is not None:
-        return title_hits(args.title)
+        hits.extend(title_hits(args.title))
     if args.brief:
-        return brief_hits(args.brief)
+        hits.extend(brief_hits(args.brief))
     if args.folders:
-        return folder_hits(args.folders)
+        hits.extend(folder_hits(args.folders))
     if args.committed:
-        return committed_hits(args.root, args.committed)
+        hits.extend(committed_hits(args.root, args.committed))
     if args.message:
-        return message_hits(args.message)
-    return None
+        hits.extend(message_hits(args.message))
+    modes = (args.plan, args.process, args.title is not None, args.brief, args.folders, args.committed, args.message)
+    return hits if hits or any(modes) else None
 
 def main(argv: list[str] | None = None) -> int:
     """Run the checks and print the findings or the summary.
@@ -359,18 +359,28 @@ def main(argv: list[str] | None = None) -> int:
         argv: The arguments, or None to read sys.argv.
 
     Returns:
-        0 when there is no finding (or with --summary), otherwise 1.
+        0 when there is no finding, 1 when a finding exists, 2 on a usage or input error.
     """
     # A missing mode is a usage error, exit status 2, so it is not confused with a finding.
     args = parse_args(argv)
-    hits = collect(args)
-    if hits is None:
-        print("no mode given: use --plan, --process, --title, --brief or --folders", file=sys.stderr)
+    try:
+        hits = collect(args)
+    except NamingInputError as error:
+        print(f"{error.path}: {error.reason}", file=sys.stderr)
         return 2
+    except (OSError, csv.Error) as error:
+        print(f"naming check failed: {error}", file=sys.stderr)
+        return 2
+    if hits is None:
+        print(
+            "no mode given: use --plan, --process, --title, --brief, --folders, --committed or --message",
+            file=sys.stderr,
+        )
+        return 2
+    findings = [h for h in hits if h.finding not in OK_KINDS]
     if args.summary:
         print("\n".join(summary_lines(hits)))
-        return 0
-    findings = [h for h in hits if h.finding not in OK_KINDS]
+        return 1 if findings else 0
     for hit in findings:
         print(f"{hit.path}:{hit.line} {hit.code} {hit.family} {hit.finding}")
     counts = Counter(h.finding for h in findings)

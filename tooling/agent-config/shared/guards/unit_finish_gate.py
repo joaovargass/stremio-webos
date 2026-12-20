@@ -17,21 +17,66 @@ stop_hook_active, last_assistant_message). Output: ``{}`` to allow the stop, or
 
 from __future__ import annotations
 
+import hashlib
+import importlib.util
 import json
+import os
 import re
 import sys
 import tempfile
 from pathlib import Path
 
-PROJECT = Path(__file__).resolve().parents[4]
-STATE_DIR = Path(tempfile.gettempdir()) / "unit-finish-gate-state"
+_HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(_HERE))  # noqa: E402
+sys.path.insert(0, str(_HERE.parent / "agent-hooks"))  # noqa: E402
+
+SESSION_RE = re.compile(r"^[A-Za-z0-9-]{8,64}$")
 MAX_BLOCKS = 8
 MAX_BLOCKS_NO_REPORT = 3
 WORKER_MARK = "ROLE: delegated worker"
-VERDICT = re.compile(r"^\W*(?:verdict:?\s*)?(done|pass|fail|blocked)\b", re.IGNORECASE)
-BLOCKER_KINDS = re.compile(
-    r"credential|login|token|permission|access|owner|decision|limit|quota|brief|contradict|approval|hook",
+VERDICT = re.compile(
+    r"^\W*(?:verdict:?\s*)?(done|pass|fail|blocked)\b(?!\?|\s+(?:but|except|although|however)\b)",
     re.IGNORECASE,
+)
+BLOCKER_KINDS = re.compile(
+    r"credential|login|token|permission|access|owner|decision|limit|quota|brief|contradict|approval",
+    re.IGNORECASE,
+)
+EARLY_STOP = re.compile(
+    r"^\W*BLOCKED:.*(context[ -]budget|orçamento de contexto|out of context|incomplet|não conclu"
+    r"|nao conclu|not (?:yet )?(?:complete|finished|done)|unfinished|pendente)",
+    re.IGNORECASE,
+)
+CONTEXT_STOP_FLOOR = 0.5
+GIVE_UP = re.compile(
+    r"^\W*(incomplete|i did not|i have not|not completed|unfinished)", re.IGNORECASE
+)
+REPORT_PATHS = (
+    re.compile(r"DELIVERABLE\s*:\s*`?(/[^\n`]*?\.(?:md|txt|tsv|json))(?=[\s`(),;]|$)"),
+    re.compile(r"DELIVERABLE\s*:[^\n]*?`?([^\s`]+/[^\s`]*\.(?:md|txt|tsv|json))"),
+    re.compile(r"DELIVERABLE\s*:\s*`?([^\s`]+\.(?:md|txt|tsv|json))"),
+    re.compile(r"REPORT(?: FILE)?(?:\s*\([^)]*\))?\s*:\s*`?([^\s`]+\.(?:md|txt|tsv))"),
+)
+_HOOK_LOG = None
+
+
+def _resolve_project() -> Path:
+    """Return the lg-tv root from an override, AGENTS.md, or the install depth."""
+    override = os.environ.get("UNIT_FINISH_GATE_PROJECT")
+    if override:
+        return Path(override)
+    for parent in Path(__file__).resolve().parents:
+        if (parent / "AGENTS.md").is_file() and (parent / "tmp" / "stremio-webos25").is_dir():
+            return parent
+    return Path(__file__).resolve().parents[4]
+
+
+PROJECT = _resolve_project()
+TASK_ROOT = Path(os.environ.get("UNIT_FINISH_GATE_TASK_ROOT") or (PROJECT / "tmp" / "stremio-webos25"))
+STATE_DIR = Path(
+    os.environ["UNIT_FINISH_GATE_STATE"]
+    if os.environ.get("UNIT_FINISH_GATE_TEST") == "1" and os.environ.get("UNIT_FINISH_GATE_STATE")
+    else str(Path(tempfile.gettempdir()) / "unit-finish-gate-state")
 )
 
 
@@ -42,31 +87,37 @@ def _is_verdict(last: str) -> bool:
         return False
     if match.group(1).lower() != "blocked":
         return True
-    # A BLOCKED line must state a blocker: a credential, an owner decision, a limit or a brief conflict
     return bool(BLOCKER_KINDS.search(last[match.end():]))
-GIVE_UP = re.compile(
-    r"^\W*(incomplete|i did not|i have not|not completed|unfinished)", re.IGNORECASE
-)
-REPORT_PATHS = (
-    re.compile(r"DELIVERABLE\s*:\s*`?(/[^\n`]*?\.(?:md|txt|tsv|json))(?=[\s`(),;]|$)"),
-    re.compile(r"DELIVERABLE\s*:[^\n]*?`?([^\s`]+/[^\s`]*\.(?:md|txt|tsv|json))"),
-    re.compile(r"DELIVERABLE\s*:\s*`?([^\s`]+\.(?:md|txt|tsv|json))"),
-    re.compile(r"REPORT(?: FILE)?(?:\s*\([^)]*\))?\s*:\s*`?([^\s`]+\.(?:md|txt|tsv))"),
-)
+
+
+def _hook_log():
+    """Load hook_log once by explicit path so python -I keeps the sibling module."""
+    global _HOOK_LOG
+    if _HOOK_LOG is not None:
+        return _HOOK_LOG
+    path = _HERE.parent / "agent-hooks" / "hook_log.py"
+    spec = importlib.util.spec_from_file_location("hook_log", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    _HOOK_LOG = module
+    return module
 
 
 def _log(decision: str, reason: str, session: str) -> None:
     """Append one hook log line; a failed write never changes the decision."""
-    # hook_log lives in the sibling agent-hooks folder, so it is imported lazily by path
     try:
-        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "agent-hooks"))
-        from hook_log import log_invocation
-
-        log_invocation(
-            "unit-finish-gate", "Stop", decision, reason[:200], session=session
-        )
+        _hook_log().log_invocation("unit-finish-gate", "Stop", decision, reason[:200], session=session)
     except Exception:  # noqa: BLE001, S110 - logging must never change the gate decision
         pass
+
+
+def _inside(path: Path, root: Path) -> bool:
+    """Return whether path resolves inside root."""
+    try:
+        path.resolve().relative_to(root.resolve())
+    except (OSError, ValueError):
+        return False
+    return True
 
 
 def _find_rollout(event: dict) -> Path | None:
@@ -75,16 +126,20 @@ def _find_rollout(event: dict) -> Path | None:
     if given and Path(given).is_file():
         return Path(given)
     session = str(event.get("session_id") or "")
-    if not session:
+    if not SESSION_RE.match(session):
         return None
     home = Path.home() / ".codex"
-    for folder in ("sessions", "archived_sessions"):
-        for path in (home / folder).rglob(f"rollout-*{session}*.jsonl"):
-            return path
-    # Claude Code keeps one transcript per session under its project folders
-    for path in (Path.home() / ".claude" / "projects").glob(f"*/{session}.jsonl"):
-        return path
-    return None
+    matches = [
+        path
+        for folder in ("sessions", "archived_sessions")
+        for path in (home / folder).rglob(f"rollout-*{session}*.jsonl")
+        if _inside(path, home)
+    ]
+    if matches:
+        return max(matches, key=lambda path: path.stat().st_mtime)
+    claude = Path.home() / ".claude" / "projects"
+    matches = [path for path in claude.glob(f"*/{session}.jsonl") if _inside(path, claude)]
+    return max(matches, key=lambda path: path.stat().st_mtime) if matches else None
 
 
 def _messages(rollout: Path) -> list[tuple[str, str]]:
@@ -96,15 +151,22 @@ def _messages(rollout: Path) -> list[tuple[str, str]]:
                 row = json.loads(line)
             except json.JSONDecodeError:
                 continue
-            payload = row.get("payload") or {}
+            if not isinstance(row, dict):
+                continue
+            payload = row.get("payload")
+            if not isinstance(payload, dict):
+                continue
             if row.get("type") == "response_item" and payload.get("type") == "message":
-                text = "".join(
-                    part.get("text", "") for part in payload.get("content", [])
-                )
+                content = payload.get("content", [])
+                if not isinstance(content, list):
+                    continue
+                text = "".join(part.get("text", "") for part in content if isinstance(part, dict))
                 found.append((payload.get("role", ""), text))
             elif row.get("type") == "user":
-                # Claude Code transcript: content is a string or a list of text parts
-                content = (row.get("message") or {}).get("content", "")
+                message = row.get("message")
+                if not isinstance(message, dict):
+                    continue
+                content = message.get("content", "")
                 if isinstance(content, list):
                     content = "".join(
                         part.get("text", "") for part in content if isinstance(part, dict)
@@ -123,11 +185,11 @@ def _report_path(brief: str, cwd: Path) -> Path | None:
         candidates = (
             [raw]
             if raw.is_absolute()
-            else [cwd / raw, PROJECT / raw, PROJECT / "tmp" / raw]
+            else [TASK_ROOT / raw, cwd / raw, PROJECT / raw]
         )
-        for candidate in candidates:
-            if candidate.parent.is_dir():
-                return candidate
+        existing = [item for item in candidates if item.is_file()]
+        with_parent = [item for item in candidates if item.parent.is_dir()]
+        return (existing or with_parent or candidates)[0]
     return None
 
 
@@ -139,72 +201,148 @@ def _last_line(path: Path) -> str:
             for line in path.read_text(encoding="utf-8").splitlines()
             if line.strip()
         ]
-    except OSError:
+    except (OSError, UnicodeDecodeError):
         return ""
     return lines[-1] if lines else ""
 
 
-def _blocks_so_far(session: str) -> int:
-    path = STATE_DIR / f"{session}.count"
+def _context_use(rollout: Path) -> float | None:
+    """Return the share of the context window the last turn used, or None when unknown."""
+    share = None
+    with rollout.open(encoding="utf-8") as stream:
+        for line in stream:
+            if "token_count" not in line:
+                continue
+            try:
+                row = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if not isinstance(row, dict):
+                continue
+            payload = row.get("payload")
+            info = payload.get("info") if isinstance(payload, dict) else None
+            if not isinstance(info, dict):
+                continue
+            usage = info.get("last_token_usage")
+            if not isinstance(usage, dict):
+                continue
+            used = usage.get("total_tokens")
+            window = info.get("model_context_window")
+            if used and window:
+                share = used / window
+    return share
+
+
+def _early_context_stop(final: str, last: str, rollout: Path) -> str:
+    """Return a refusal reason when a worker stops as blocked far below its context limit."""
+    final_last = next((ln for ln in reversed(final.splitlines()) if ln.strip()), "")
+    early_line = next((line for line in (last, final_last) if EARLY_STOP.search(line)), "")
+    if _is_verdict(early_line) and BLOCKER_KINDS.search(early_line.partition(":")[2]):
+        early_line = ""
+    if not early_line:
+        return ""
+    share = _context_use(rollout)
+    if share is None or share >= CONTEXT_STOP_FLOOR:
+        return ""
+    return (
+        f"you stopped early (context budget or unfinished work) but your context is only {share:.0%} used "
+        f"(the stop is allowed from {CONTEXT_STOP_FLOOR:.0%}); the budget in the brief is a ceiling, "
+        "not a target. Save your notes and continue with the next unfinished step now"
+    )
+
+
+def _count_path(session: str) -> Path:
+    """Return the continuation-count file for one session inside the state directory."""
+    key = re.sub(r"[^A-Za-z0-9_-]", "", session)[:100] or "unknown"
+    return STATE_DIR / f"{key}.count"
+
+
+def _brief_key(brief: str) -> str:
+    """Return a short fingerprint of the current worker brief."""
+    return hashlib.sha256(brief.encode("utf-8")).hexdigest()[:16]
+
+
+def _blocks_so_far(session: str, brief: str) -> int:
+    """Return the continuation count for this session and brief; a new brief starts at 0."""
+    path = _count_path(session)
+    expected = _brief_key(brief)
     try:
-        return int(path.read_text(encoding="utf-8").strip())
+        raw = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return 0
+    if isinstance(raw, int):
+        return 0
+    if not isinstance(raw, dict) or raw.get("brief") != expected:
+        return 0
+    count = raw.get("count")
+    return count if isinstance(count, int) and count >= 0 else 0
 
 
-def _count_block(session: str, count: int) -> None:
+def _write_blocks(session: str, brief: str, count: int) -> bool:
+    """Persist the continuation count atomically; False when the state folder cannot be written."""
+    path = _count_path(session)
     try:
         STATE_DIR.mkdir(parents=True, exist_ok=True)
-        (STATE_DIR / f"{session}.count").write_text(str(count), encoding="utf-8")
+        payload = json.dumps({"count": count, "brief": _brief_key(brief)})
+        fd, tmp = tempfile.mkstemp(prefix=path.name, dir=str(STATE_DIR))
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                handle.write(payload)
+            os.replace(tmp, path)
+        except OSError:
+            Path(tmp).unlink(missing_ok=True)
+            raise
     except OSError:
-        pass
+        return False
+    return True
+
+
+def _pick_problem(final: str, last: str, report: Path | None, rollout: Path) -> tuple[str, int] | None:
+    """Return the refusal reason and its continuation cap, or None when the stop is allowed."""
+    early = _early_context_stop(final, last, rollout)
+    if early:
+        return early, MAX_BLOCKS
+    if report is None:
+        return ("your final message reports the task as not done", MAX_BLOCKS_NO_REPORT) if GIVE_UP.match(final) else None
+    if _is_verdict(last):
+        return None
+    if not report.is_file():
+        return f"the report file {report} does not exist yet", MAX_BLOCKS
+    return f"the last line of {report} is not DONE, PASS, FAIL or BLOCKED: <blocker> (it is: {last[:80]!r})", MAX_BLOCKS
 
 
 def decide(event: dict) -> dict:
     """Return the hook answer for one Stop event."""
-    # Only delegated workers are gated; the orchestrator and plain sessions stop freely
     session = str(event.get("session_id") or "unknown")
     rollout = _find_rollout(event)
     if rollout is None:
         return {}
     messages = _messages(rollout)
-    # The AGENTS.md block also quotes the mark, so only the orchestrator message counts
     briefs = [
         text
         for role, text in messages
-        if role == "user"
-        and text.lstrip().startswith("[T3 Code")
-        and WORKER_MARK in text
+        if role == "user" and text.lstrip().startswith("[T3 Code") and WORKER_MARK in text
     ]
     if not briefs:
         return {}
-    brief = briefs[0]
+    brief = briefs[-1]
     final = (event.get("last_assistant_message") or "").strip()
     if not final:
         assistant = [text for role, text in messages if role == "assistant"]
         final = assistant[-1].strip() if assistant else ""
     report = _report_path(brief, Path(event.get("cwd") or PROJECT))
-    count = _blocks_so_far(session)
-    if report is not None:
-        last = _last_line(report) if report.is_file() else ""
-        if _is_verdict(last):
-            _log("allow", f"report ends with a verdict: {last[:80]}", session)
-            return {}
-        problem = (
-            f"the report file {report} does not exist yet"
-            if not report.is_file()
-            else f"the last line of {report} is not DONE, PASS, FAIL or BLOCKED: <blocker> (it is: {last[:80]!r})"
-        )
-        limit = MAX_BLOCKS
-    else:
-        if not GIVE_UP.match(final):
-            return {}
-        problem = "your final message reports the task as not done"
-        limit = MAX_BLOCKS_NO_REPORT
-    if count >= limit:
-        _log("allow", f"cap of {limit} continuations reached: {problem}", session)
+    count = _blocks_so_far(session, brief)
+    last = _last_line(report) if report is not None and report.is_file() else ""
+    picked = _pick_problem(final, last, report, rollout)
+    if picked is None:
+        _write_blocks(session, brief, 0)
+        _log("allow", f"stop allowed: {last[:80] or final[-80:]}", session)
         return {}
-    _count_block(session, count + 1)
+    problem, limit = picked
+    if count >= limit or not _write_blocks(session, brief, count + 1):
+        _write_blocks(session, brief, 0)
+        _log("allow", f"cap of {limit} continuations reached or not countable: {problem}", session)
+        return {}
     reason = (
         f"Your task is not finished: {problem}. A tool error, hook denial, failed dry run, "
         "assertion or patch rejection is never a reason to stop: read the error, fix the "
@@ -220,7 +358,7 @@ def decide(event: dict) -> dict:
 
 
 def check_report(path: str) -> int:
-    """Orchestrator-side check for providers without a Stop hook: exit 0 on a verdict line."""
+    """Return 0 for a finished report and 1 when its last line is unfinished."""
     last = _last_line(Path(path))
     verdict = _is_verdict(last)
     sys.stdout.write(f"{'FINISHED' if verdict else 'UNFINISHED'}: {path} last line: {last!r}\n")
@@ -228,11 +366,9 @@ def check_report(path: str) -> int:
 
 
 def main() -> int:
-    """Read the Stop event, print the answer and always exit 0."""
-    # `--check-report <path>` serves the orchestrator when a unit has no Stop hook (GLM agent)
+    """Read a Stop event; --check-report exits 1 for an unfinished report."""
     if len(sys.argv) == 3 and sys.argv[1] == "--check-report":
         return check_report(sys.argv[2])
-    # A broken gate must never trap a unit, so every failure allows the stop
     try:
         event = json.load(sys.stdin)
         answer = decide(event) if isinstance(event, dict) else {}
