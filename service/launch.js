@@ -2,9 +2,22 @@ process.env.NODE_PATH = (process.env.NODE_PATH || '') + ':/usr/lib/node_modules:
 require('module').Module._initPaths();
 process.env.APP_PATH = process.env.APP_PATH || __dirname;
 
+function missingWebosService(err) {
+    return !!(err && err.code === 'MODULE_NOT_FOUND' && /Cannot find module 'webos-service'/.test(String(err.message || '')));
+}
+
+function loadServiceModule() {
+    try {
+        return require('webos-service');
+    } catch (err) {
+        if (!missingWebosService(err)) throw err;
+        return require('./node-host');
+    }
+}
+
 var http = require('http');
 var path = require('path');
-var Service = require('webos-service');
+var Service = loadServiceModule();
 var state = require('./state');
 var control = require('./control');
 var staticFiles = require('./static');
@@ -77,6 +90,7 @@ server.listen(state.proxyUrl.port, state.proxyUrl.hostname, function() {
     state.ready = true;
     state.pendingMessages.forEach(function(msg) { msg.respond({ ready: true }); });
     state.pendingMessages = [];
+    console.log('[service] ready');
 });
 
 process.env.FFMPEG_BIN = path.join(__dirname, 'bin', 'ffmpeg');
