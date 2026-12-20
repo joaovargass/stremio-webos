@@ -15,8 +15,8 @@ Run `make build` to generate these before inspecting or modifying them.
 
 ```
 app/                  # webOS app shell — starts service, redirects to http://127.0.0.1:8080
-  appinfo.json        # webOS app manifest (id: com.joaovargass.stremiodbg, installs next to the official io.strem.tv)
-  index.html          # Starts server via Luna, polls :8080, redirects when ready
+  appinfo.json        # webOS app manifest (id: com.joaovargass.stremiodbg, title Cinder, installs next to the official io.strem.tv)
+  index.html          # Starts the server service through Luna and redirects to http://127.0.0.1:8080 when it answers ready (retry screen after 30 s)
   services.json       # Links to server service
   icon.png
 
@@ -36,10 +36,11 @@ service/              # webOS service
   state.js            # Loaded tweaks, upstream URLs, routes, caches, secure-link state, and service-wide counters
   static.js           # Serves built Theater files from service/www with MIME types
   subsync-routes.js   # /__tweaks/subsync — TV-measured sync first, optional Mac sync service fallback
-  subtitle-routes.js  # Subtitle converter and OpenSubtitles proxy routes used by the page and subsync
+  subtitle-routes.js  # Subtitle fetch and converter routes (`/subtitles.vtt?from=`) used by the page and subsync
   torrents.js         # Torrent create/remove, peer boost, mirrors, warm/read-ahead helpers toward the streaming server
   readahead.js        # RAM read-ahead window for torrent files, budget adapted to free memory
   readahead-window.js # In-memory download window: upstream read, mirrors, and player serving for readahead.js
+  embedsubs.js        # Embedded Matroska subtitle cues from bytes the read-ahead window already holds
   embedsubs-matroska.js # Matroska head parsing and cue text for embedded subtitles (embedsubs.js)
   answercache.js      # Short-lived RAM copies of repeated server answers (subtitle hash, track list, HLS start)
   servicelog.js       # Service log rings per level (debug.ring), streaming server requests as sentences with the raw line kept
@@ -56,7 +57,7 @@ service/              # webOS service
   webos-details.js    # Netflix-like title details: Play or Resume (best source at once), My List, Start over, All sources, seasons, More like this
   webos-search.js     # Netflix-like search: on-screen keyboard, picks before typing, results by name match then taste
   webos-enhance-rank.js # Ranking regexes and stream-label parsers used by webos-enhance.js
-  webos-enhance.js    # Points the profile at the proxy, adds trackers, ranks streams, prewarms the recommended one
+  webos-enhance.js    # Points the profile at the proxy, ranks streams, prewarms the recommended one
   webos-retry.js      # Stall recovery and in-player HLS fallback (no external player)
   webos-subs.js       # Subtitle list cleanup, OpenSubtitles lookup, sync-likelihood ranking, automatic choice, Netflix style
   webos-subsync.js    # Automatic subtitle delay, measured on the TV (the Mac sync service only when the TV is unsure)
@@ -98,9 +99,15 @@ mac/                  # Optional dedicated streaming server for a Mac on the sam
   discovery.js        # Answers the TV discovery query (UDP 11479, IPv4 broadcast + IPv6 group ff02::114) with ports and addresses
   devmode-keepalive.sh # Resets the 1000 h Dev Mode session daily
   gateway.js          # Secure gateway for the TV link, port 11483
-  pair.sh             # Pairing helper for the secure link
+  pair.sh             # Pairing helper: accepts the TV's PAIR_CODE_DIGITS code (10, from securechannel.js)
   ffsubsync-requirements.txt # Python dependencies of the sync service
-  server.js.sha256    # Checksum of the patched streaming server
+  server.js.sha256    # Checksum of the downloaded desktop server.js, verified before it is patched
+
+services/             # LaunchAgent plist templates, render-plist.sh and services.sh (Mac agent ports and 04:00 Dev Mode keepalive)
+
+tools/                # Build helpers: apply-brand.py, apply-palette.py, build-ffmpeg.sh, build-icons.mjs, build-mlkem.sh, patch-webos-server.py
+
+Makefile              # build, package, deploy, launch, restart, clean, ffmpeg, lint-css (stylelint on service/*.css)
 ```
 
 When `servers.secure` is on (default), TV-to-computer streaming on ports 11480–11482 uses the quantum-safe link (`securechannel.js`, `securelink.js`, `mac/gateway.js`, `mac/pair.sh`).
@@ -109,13 +116,15 @@ When `servers.secure` is on (default), TV-to-computer streaming on ports 11480�
 
 1. `make build` downloads the Vidaa frontend (pinned to a specific commit) and Stremio server, copies frontend files into `service/www/`, applies patches
 2. `make deploy` packages the IPK via `ares-package` and installs via `ares-install`
-3. On launch: `app/index.html` starts the server service via Luna, polls `:8080` with an `<img>` load, redirects when ready
+3. On launch: `app/index.html` starts the server service via Luna, waits for its ready answer and redirects to `:8080` (retry screen after 30 s)
 4. `service/launch.js` serves the Theater frontend on `servers.coreUrl` (127.0.0.1:8080, loopback only: its routes change settings and read logs, so no other host of the network reaches them) and proxies all non-static requests to the first reachable server: a computer found on the network first, since it streams and converts much faster, and the TV's own `127.0.0.1:11470` (`servers.candidates`) as the fallback, so everything also works with no computer (probed in parallel on `probePath` every `recheckIntervalMs`; a playing video keeps its server, unless that server stops answering, when the open read-ahead window continues on the next one at the next byte; a server counts as down only after `downAfterFailures` missed probes in a row, so a busy LAN server keeps its videos). Conversions also run on the computer when one answers, on the TV's own ffmpeg otherwise. It starts the bundled `server.js` only when nothing already answers on `:11470` (the official app's service usually does), which saves RAM. Every torrent the proxy serves, warms or seeds is removed from its server (`/<hash>/remove`) once nothing read it for `servers.idleTorrentMinutes` (a warmed but never played torrent: `servers.warmIdleMinutes`) and no video response is open: forgotten torrents keep dialing peers, and through the carrier NAT that starves every new connection in the home. LAN servers are found, not configured: while none answers (at start, after the TV joins another network or gets new addresses, and every `discover.everyMs`) the service sends one UDP query per address family (`discover.query` to `discover.queryPort`, an IPv4 broadcast and the IPv6 group `discover.group6` on every interface), merges the answers of each server, probes every address the server announced and adopts the first one that answers, so it works on a home router, after the router hands out new addresses and on an IPv6-only phone hotspot; a server without the responder is still found on an IPv4 network by scanning the /24 subnet for `discover.port`, at most every `discover.scanEveryMs`. Servers found on a previous network must answer again before they get a request, and ones that stopped answering leave the list with their routes. IPv6 addresses are bracketed in every URL built for a server. The first request of a torrent on each server is preceded by `POST /<hash>/create` with `trackers` and DHT (`peerBoost`, waiting at most `peerBoost.waitMs`): the server only applies peer sources when it creates a torrent, and they replace its own default list, so `trackers` includes that list. Routes:
    Routes (among others):
    - `GET /__tweaks/status`: upstream, candidates, transcoder, sync server, LAN fallback, per-video routes, read-ahead state.
    - `POST /__tweaks/route?hash=<infohash>&to=remote|default`: serve one torrent from the LAN fallback server (used by the doctor when the TV swarm is too slow).
    - `POST /__tweaks/warm?hash=&idx=&at=<0..1>&lan=1`: answers 202 at once, then the service creates the torrent with its peer sources (on the LAN fallback server when `lan=1`, routing it there) and reads `prewarm.warmBytes` at that position of the file, limited to `prewarm.timeoutMs`; the page keeps its few connections (six per origin on webOS Chrome) for the player.
-   - `POST /__tweaks/overrides`: on/off choices that live in the service (`servers.useLan`, `readAhead.enabled`, `peerBoost.enabled`, `readAhead.mergeSources`, `subtitles.convert`, `subtitles.allowHttp`, `subtitles.syncOnTv`, `answerCache.enabled`, `devMode.keepAlive`, plus `debug.detail`).
+   - `POST /__tweaks/overrides`: on/off choices that live in the service (`servers.useLan`, `readAhead.enabled`, `peerBoost.enabled`, `readAhead.mergeSources`, `subtitles.convert`, `subtitles.allowHttp`, `subtitles.syncOnTv`, `answerCache.enabled`, `answerCache.hlsStart.singleGroup`, `servers.secure`, `servers.discover.enabled`, `devMode.keepAlive`, plus `debug.detail`).
+   - `POST /__tweaks/embedsubs`: embedded Matroska subtitle cues for the page overlay (`embedsubs.js`).
+   - `POST /__tweaks/pair` and `POST /__tweaks/pair/keys`: secure-link pairing window and key exchange (`securelink.js`, `mac/pair.sh` with the same digit count as `PAIR_CODE_DIGITS` in `securechannel.js`).
    - `POST /__tweaks/subsync?media=&sub=&at=`: measured on the TV first (`subsync.js`, `subtitles.syncOnTv`, settings in `subtitles.tvSync`): the TV ffmpeg cuts the audio window from the server holding the video, the cues come from the TV subtitle converter, jobs run one at a time and each subtitle and audio slot is measured once. The sync service on the transcoder host answers only when the TV result is below `syncMinConfidence`, the TV measurement fails, or TV sync is switched off.
    - `/hlsv2/*`: sent to a server listed in `servers.transcoders` (ffmpeg), answered 503 at once when none is reachable.
    Media URLs inside requests (`http://127.0.0.1:8080/...`) are rewritten to an address the target server can read (its loopback, the TV address of the same family as that server, or the source host). An HLS session stays on the server that started it only while that server still answers and may be used.
@@ -130,7 +139,7 @@ The proxy exists because the app loads from `file://` which cannot XHR/fetch to 
 
 Findings behind them (LG 55UR8750PSA, webOS 25 10.3.2): the native pipeline plays H.264/HEVC 8/10-bit/AV1, MP4/MKV, AAC/AC3/E-AC3 and 4K directly; a torrent that delivers no bytes for ~40 s is reported as `MEDIA_ELEMENT_ERROR: Format error`; DTS/TrueHD files play silently (`audioTracks.length === 0`); the official server defaults to a 3.5 MB/s torrent cap and a 45 MB memory buffer.
 
-- `webos-enhance.js` sets `streamingServerUrl` to `servers.coreUrl` (local profile setting only, never synced), warms the recommended source through `/__tweaks/warm` and wraps `core.getState('meta_details')` to rank streams by swarm health, resolution and compatibility (`ranking`), adding a recommended badge and warnings. The ranking is reused while the sources and the context (quality, learned rates, Mac availability) stay the same, since the title page asks the core for `meta_details` many times a second.
+- `webos-enhance.js` sets `streamingServerUrl` to `servers.coreUrl` (local profile setting only, never synced), warms the recommended source through `/__tweaks/warm` and wraps `core.getState('meta_details')` to rank streams by swarm health, resolution and compatibility (`ranking`), adding a recommended badge and warnings. The ranking is reused while the sources and the context (quality, learned rates, Mac availability) stay the same, since the title page asks the core for `meta_details` many times a second. Trackers from `tweaks.trackers` are added by the service when it creates a torrent (`torrents.js`), not by this script.
 - `webos-retry.js` is called from the WebOsVideo error handler: a starved torrent (no data yet, or a source that already played and then stopped; a decode error is not starvation) is reloaded at the last position (`stallRetry`), a rejected format or a stream without a playable audio track (checked with the server ffprobe, limited to `hlsFallback.probeTimeoutMs`) switches to `/hlsv2/.../master.m3u8` on the streaming server (`hlsFallback`, optional `tvMaxWidth` on local transcoders via `proxy.js`). The server always re-encodes audio to AAC and keeps the channel count.
 - `webos-diag.js` renders health (doctor verdict, player + RAM buffer), server, swarm, speed against the needed bitrate, playback, recovery and the automatic subtitle choice; it polls only while open (`diagnostics.refreshMs`). Its file map paints the whole torrent file in equal parts: the downloaded share of each part, how many connected peers hold it (green 3+, yellow 1-2, red none), the ranges the engine fetches first and the playhead, from `/<infohash>/<file>/pieces.json?buckets=N` (a route `tools/patch-webos-server.py` adds to the bundled server).
 - `webos-doctor.js` samples the player, the torrent and the proxy every `doctor.checkEveryMs` (each request limited to `requestTimeoutMs`, so a server holding a request for a torrent without metadata cannot freeze the loop; the diagnostics panel reuses the same `fetchJson`) and acts only on symptoms the viewer sees: a video that does not start in `startTimeoutMs` or a frozen picture (not seeking) for `stalledForMs`. Remedies: the LAN server for that video (once; the proxy moves the running read-ahead download to it at the next byte, `seamless` in the route answer, so the player does not reload; when after `lanVerifyMs` the video has not moved and the LAN server has not even started downloading the torrent, the video goes back to the TV and, once watched, on to the next source), then the next source (`maxStartSwitches` before the first picture, `maxAutoSwitches` after), each followed by `graceMs` without new actions. A start that shows nothing after `raceAfterMs` (or playback that struggles for `prewarmAfterMs`) starts the next `raceCandidates` (one of them the best source of a lower resolution when the current one is higher, since a thin swarm often hits a whole resolution) sources in the background at the playback position (`prewarmNext`), on the LAN server when the current video already uses it or the TV cannot sustain the candidate (`prewarmOnLan`), so the race measures and later plays each source on the same server; after `quickStartMs` the doctor switches to the prepared source with the best download-speed-to-bitrate ratio, provided it downloads at least `raceMinRatio` of its bitrate (else it waits up to `startTimeoutMs`), and before the first picture the calm period is `startGraceMs`; a freeze longer than 10 s shows the green-key hint. Slowness alone only changes the status, and data the server already holds ahead counts as buffer. A picture frozen for `convertFrozenMs` while the server already holds `convertMinServerAheadS` past the playhead is a decoding problem, not a network one: with a converter available the doctor asks `window.__stremioConvert` (webos-retry.js) for an HLS remux at once (`convertFrozen`), once per source. It learns the download rate of each server while the player is hungry, the TV for its own videos (`learnTvSpeed`, `localStorage["twk.tvRate"]`) and the LAN server for routed ones (`learnLanSpeed`, `localStorage["twk.lanRate"]`), and starts sources the TV clearly cannot sustain on the LAN server (`startOnLanWhenHeavy`): the title page already routes such a recommended source to the LAN server before warming it, and the first time a source plays from the Mac the viewer is told once. Ranking penalizes sources heavier than the learned rate of the server that would play them (`ranking.overLanSpeed` when a LAN server answers, `ranking.overTvSpeed` otherwise). All navigation goes through the app router (`window.__stremioHistory`) so Back keeps working; a source switch replaces the player entry and hands the viewer position to the next player load (`__twkResumeMs`), so the new source does not open at the saved library position. When the automatic attempts run out and no tried torrent reached a single peer, the doctor names the network as the cause and plays a direct (HTTP) link when the list has one.
@@ -229,6 +238,7 @@ make package   # build + create IPK
 make launch    # (re)launch on TV without rebuilding
 make restart   # close + relaunch on TV
 make clean     # remove all build artifacts
+make lint-css  # stylelint on service/*.css (needs stylelint + stylelint-declaration-strict-value)
 make ffmpeg    # optional: bundle static ffmpeg (needs ~100 MB free on the TV app partition)
 ```
 
