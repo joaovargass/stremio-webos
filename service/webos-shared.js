@@ -196,9 +196,9 @@
 
     function fetchJson(target, timeoutMs) {
         // JSON or null on any failure; a server holding the request (a torrent without metadata) must not freeze the caller
-        var controller = new AbortController();
-        var timer = setTimeout(function () { controller.abort(); }, timeoutMs || (tweaks.doctor || {}).requestTimeoutMs || 4000);
-        return fetch(target, { signal: controller.signal })
+        var controller = typeof AbortController !== 'undefined' ? new AbortController() : null; // Chromium before 66 has none: no timeout abort there
+        var timer = setTimeout(function () { if (controller) controller.abort(); }, timeoutMs || (tweaks.doctor || {}).requestTimeoutMs || 4000);
+        return fetch(target, controller ? { signal: controller.signal } : {})
             .then(function (response) { return response.json(); })
             .catch(function () { return null; })
             .then(function (body) {

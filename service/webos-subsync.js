@@ -102,9 +102,9 @@
         var torrent = shared.sourceTorrent(video.currentSrc);
         var media = torrent ? torrent[0] : video.currentSrc;
         var query = 'media=' + encodeURIComponent(media) + '&sub=' + encodeURIComponent(track.url) + '&at=' + Math.floor(video.currentTime);
-        var controller = new AbortController();
-        var timer = setTimeout(function () { controller.abort(); }, config.syncTimeoutMs || 600000);
-        fetch('/__tweaks/subsync?' + query, { method: 'POST', signal: controller.signal }).then(function (resp) {
+        var controller = typeof AbortController !== 'undefined' ? new AbortController() : null; // Chromium before 66 has none: no timeout abort there
+        var timer = setTimeout(function () { if (controller) controller.abort(); }, config.syncTimeoutMs || 600000);
+        fetch('/__tweaks/subsync?' + query, controller ? { method: 'POST', signal: controller.signal } : { method: 'POST' }).then(function (resp) {
             clearTimeout(timer);
             if (resp.status === 502 || resp.status === 503) return { status: 503, body: null };
             return resp.json().then(function (body) { return { status: resp.status, body: body }; });
