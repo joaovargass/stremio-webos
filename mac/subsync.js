@@ -8,28 +8,37 @@
 // (framerate drift included) and confidence is the aligner score per 10 ms audio frame
 // (about 0.9 for a matching subtitle, about 0.2 for an unrelated one). Only Node built-ins are used.
 //
-// Env: SUBSYNC_PORT (11481), FFMPEG_BIN, FFS_BIN, SUBSYNC_WINDOW_S (240), SUBSYNC_LEAD_S (60), SUBSYNC_MAX_OFFSET_S (60),
-// SUBSYNC_FETCH_TIMEOUT_MS (30000)
+// Env: SUBSYNC_PORT (11481), BIND_HOST (127.0.0.1), FFMPEG_BIN, FFS_BIN, SUBSYNC_WINDOW_S (240), SUBSYNC_LEAD_S (60), SUBSYNC_MAX_OFFSET_S (60),
+// SUBSYNC_FETCH_TIMEOUT_MS (30000), SUBSYNC_QUEUE_MAX (4), SUBSYNC_MAX_SUB_BYTES (4194304), SUBSYNC_ALLOWED_HOSTS
 'use strict';
 
 const http = require('http');
 const fs = require('fs');
 const os = require('os');
+const net = require('net');
 const path = require('path');
 const { execFile } = require('child_process');
 
 const PORT = parseInt(process.env.SUBSYNC_PORT || '11481', 10);
+const BIND = process.env.BIND_HOST || '127.0.0.1';
 const FFMPEG = process.env.FFMPEG_BIN || '/opt/homebrew/bin/ffmpeg';
 const FFS = process.env.FFS_BIN || path.join(os.homedir(), '.local/share/stremio-subsync/venv/bin/ffs');
 const WINDOW_S = parseInt(process.env.SUBSYNC_WINDOW_S || '240', 10);
 const LEAD_S = parseInt(process.env.SUBSYNC_LEAD_S || '60', 10);
 const MAX_OFFSET_S = parseInt(process.env.SUBSYNC_MAX_OFFSET_S || '60', 10);
 const FETCH_TIMEOUT_MS = parseInt(process.env.SUBSYNC_FETCH_TIMEOUT_MS || '30000', 10);
+const QUEUE_MAX = parseInt(process.env.SUBSYNC_QUEUE_MAX || '4', 10);
+const MAX_SUB_BYTES = parseInt(process.env.SUBSYNC_MAX_SUB_BYTES || '4194304', 10);
+const MAX_AT_S = parseInt(process.env.SUBSYNC_MAX_AT_S || '604800', 10);
+const PROTOCOLS_NET = 'http,https,tcp,tls,crypto';
+const PROTOCOLS_LOCAL = 'file,http,https,tcp,tls,crypto';
+const EXTRA_HOSTS = (process.env.SUBSYNC_ALLOWED_HOSTS || '').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean);
 const AGREE_S = 0.3;
 const CACHE_MAX = 500;
 const TIME = /(?:(\d+):)?(\d{1,2}):(\d{2})[,.](\d{1,3})/;
 const cache = new Map();
 let queue = Promise.resolve();
+let pending = 0;
 
 function log(...args) {
     // Timestamped lines for the launchd log
@@ -76,13 +85,22 @@ function writeSrt(file, cues) {
     fs.writeFileSync(file, body);
 }
 
-function run(bin, args, timeoutMs) {
+function run(bin, args, timeoutMs, signal) {
     // Run a tool, resolve with its combined output and reject with its stderr on failure
     return new Promise((resolve, reject) => {
-        execFile(bin, args, { timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
-            if (err) return reject(new Error(`${path.basename(bin)} failed: ${String(stderr || err.message).slice(-400)}`));
+        const child = execFile(bin, args, { timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
+            if (signal) signal.removeEventListener('abort', onAbort);
+            if (err) {
+                const tail = String(stderr || err.message).slice(-400);
+                log(path.basename(bin), 'failed:', tail);
+                return reject(signal && signal.aborted ? new Error('aborted') : new Error(`${path.basename(bin)} failed`));
+            }
             resolve(`${stdout}\n${stderr}`);
         });
+        function onAbort() { child.kill('SIGKILL'); }
+        if (!signal) return;
+        if (signal.aborted) onAbort();
+        else signal.addEventListener('abort', onAbort);
     });
 }
 
@@ -103,7 +121,8 @@ function fitLine(xs, ys) {
         num += (xs[i] - mx) * (ys[i] - my);
         den += (xs[i] - mx) * (xs[i] - mx);
     }
-    const slope = den ? num / den : 1;
+    let slope = den ? num / den : 1;
+    if (!Number.isFinite(slope) || slope < 0.5 || slope > 1.5) slope = 1;
     return { slope, intercept: my - slope * mx };
 }
 
@@ -123,12 +142,12 @@ function pairCues(original, aligned) {
     return pairs;
 }
 
-async function align(dir, name, wav, cues) {
+async function align(dir, name, wav, cues, signal) {
     // Run ffsubsync on one set of cues against the cut audio and fit the result
     const input = path.join(dir, `${name}.in.srt`);
     const output = path.join(dir, `${name}.out.srt`);
     writeSrt(input, cues);
-    const log = await run(FFS, [wav, '-i', input, '-o', output, '--max-offset-seconds', String(MAX_OFFSET_S)], 240000);
+    const log = await run(FFS, [wav, '-i', input, '-o', output, '--max-offset-seconds', String(MAX_OFFSET_S)], 240000, signal);
     const pairs = pairCues(cues, parseCues(fs.readFileSync(output, 'utf8')));
     if (pairs.length < 8) throw new Error('aligner returned too few cues');
     const score = parseFloat((/score:\s*([\d.]+)/.exec(log) || [])[1] || '0');
@@ -142,43 +161,151 @@ function offsetAt(line, at0) {
     return at0 - (at0 - line.intercept) / line.slope;
 }
 
-async function subtitleText(sub) {
-    // Download the subtitle, time-limited since jobs run one at a time; when the TV converter fails, read the original file it wraps
-    const resp = await fetch(sub, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
-    if (resp.ok) return resp.text();
-    const from = new URL(sub).searchParams.get('from');
-    if (!from || !/^https?:\/\//.test(from)) throw new Error(`subtitle download failed: ${resp.status}`);
-    const direct = await fetch(from, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
-    if (!direct.ok) throw new Error(`subtitle download failed: ${resp.status}, original ${direct.status}`);
-    return direct.text();
+function hostOf(hostname) {
+    return String(hostname || '').replace(/^\[|\]$/g, '').toLowerCase();
 }
 
-async function sync(media, sub, at) {
+function ipv4Private(host) {
+    // Loopback and RFC1918 only: link-local 169.254/16 is excluded (cloud metadata)
+    const p = host.split('.').map(Number);
+    if (p.length !== 4 || p.some((n) => n < 0 || n > 255 || !Number.isInteger(n))) return false;
+    if (p[0] === 127) return true;
+    if (p[0] === 10) return true;
+    if (p[0] === 192 && p[1] === 168) return true;
+    return p[0] === 172 && p[1] >= 16 && p[1] <= 31;
+}
+
+function ipv6Allowed(host) {
+    if (host === '::1') return true;
+    if (/^fe80:/i.test(host)) return false;
+    if (/^fd00:ec2:/i.test(host)) return false;
+    if (host.startsWith('::ffff:')) return ipv4Private(host.slice(7));
+    return host.startsWith('fc') || host.startsWith('fd');
+}
+
+function linkLocalIpv4(host) {
+    const p = host.split('.').map(Number);
+    return p.length === 4 && p[0] === 169 && p[1] === 254;
+}
+
+function announcedHosts() {
+    // This computer's addresses, plus extras the TV or installer announced
+    const hosts = new Set(EXTRA_HOSTS);
+    hosts.add('localhost');
+    const hostname = os.hostname().toLowerCase();
+    if (hostname && !net.isIP(hostname)) {
+        hosts.add(hostname);
+        hosts.add(`${hostname.replace(/\.local$/, '')}.local`);
+    }
+    for (const list of Object.values(os.networkInterfaces())) {
+        for (const n of list || []) {
+            if (!n.address) continue;
+            const addr = n.address.toLowerCase();
+            if (linkLocalIpv4(addr) || /^fe80:/i.test(addr)) continue;
+            hosts.add(addr);
+        }
+    }
+    return hosts;
+}
+
+function allowedUrl(raw) {
+    // http(s) to loopback, LAN-private, unique-local, or an address this service announced
+    let parsed;
+    try { parsed = new URL(raw); } catch (_) { return false; }
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+    if (parsed.username || parsed.password) return false;
+    const host = hostOf(parsed.hostname);
+    if (!host) return false;
+    if (announcedHosts().has(host) || host === 'localhost') return true;
+    const kind = net.isIP(host);
+    if (kind === 4) return ipv4Private(host);
+    if (kind === 6) return ipv6Allowed(host);
+    return false;
+}
+
+function logUrl(raw) {
+    try {
+        const parsed = new URL(raw);
+        return parsed.origin + parsed.pathname;
+    } catch (_) {
+        return '(invalid-url)';
+    }
+}
+
+async function readCapped(resp, max) {
+    const reader = resp.body && resp.body.getReader ? resp.body.getReader() : null;
+    if (!reader) throw new Error('subtitle body not streamable');
+    const chunks = [];
+    let size = 0;
+    for (;;) {
+        const step = await reader.read();
+        if (step.done) break;
+        size += step.value.byteLength;
+        if (size > max) {
+            reader.cancel();
+            throw new Error('subtitle too large');
+        }
+        chunks.push(Buffer.from(step.value));
+    }
+    return Buffer.concat(chunks).toString('utf8');
+}
+
+function fetchSignal(signal) {
+    const timeout = AbortSignal.timeout(FETCH_TIMEOUT_MS);
+    return signal ? AbortSignal.any([signal, timeout]) : timeout;
+}
+
+async function subtitleText(sub, signal) {
+    // Download the subtitle, time-limited since jobs run one at a time; when the TV converter fails, read the original file it wraps
+    if (!allowedUrl(sub)) throw new Error('subtitle url not allowed');
+    const opts = { signal: fetchSignal(signal), redirect: 'error' };
+    const resp = await fetch(sub, opts);
+    if (resp.ok) return readCapped(resp, MAX_SUB_BYTES);
+    let from = null;
+    try { from = new URL(sub).searchParams.get('from'); } catch (_) {}
+    if (!from || !allowedUrl(from)) throw new Error(`subtitle download failed: ${resp.status}`);
+    const direct = await fetch(from, opts);
+    if (!direct.ok) throw new Error(`subtitle download failed: ${resp.status}, original ${direct.status}`);
+    return readCapped(direct, MAX_SUB_BYTES);
+}
+
+async function preflightMedia(media, signal) {
+    const resp = await fetch(media, {
+        method: 'GET',
+        headers: { Range: 'bytes=0-0' },
+        redirect: 'error',
+        signal: fetchSignal(signal)
+    });
+    if (!resp.ok && resp.status !== 206) throw new Error(`media preflight failed: ${resp.status}`);
+}
+
+function ffmpegCut(media, winStart) {
+    return ['-nostdin', '-loglevel', 'error', '-max_redirect', '0', '-protocol_whitelist', PROTOCOLS_NET, '-ss', String(winStart), '-t', String(WINDOW_S), '-i', media, '-vn', '-ac', '1', '-ar', '16000', '-f', 'wav'];
+}
+
+async function sync(media, sub, at, signal) {
     // Align the subtitle cues of a window ending shortly after the playback position to the speech in it
+    if (!allowedUrl(media)) throw new Error('media url not allowed');
+    await preflightMedia(media, signal);
     const started = Date.now();
     // Mostly behind the playhead: those bytes are cached on the server, so the cut is fast and downloads nothing new
     const winStart = Math.max(0, at + LEAD_S - WINDOW_S);
-    const all = parseCues(await subtitleText(sub));
+    const all = parseCues(await subtitleText(sub, signal));
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'subsync-'));
     try {
         const wav = path.join(dir, 'audio.wav');
-        // Seeking before -i reads only the needed byte ranges of the remote file
-        await run(FFMPEG, ['-nostdin', '-loglevel', 'error', '-ss', String(winStart), '-t', String(WINDOW_S), '-i', media, '-vn', '-ac', '1', '-ar', '16000', '-f', 'wav', wav], 240000);
-        // Near the end of a video the cut audio is shorter than the window
+        await run(FFMPEG, ffmpegCut(media, winStart).concat(wav), 240000, signal);
         const audioS = Math.max(0, (fs.statSync(wav).size - 44) / 2 / 16000);
-        // Only cues inside the cut audio: cues past its end have no voice to match and pull the alignment off
         const cues = all.filter((c) => c.start >= winStart && c.end <= winStart + audioS)
             .map((c) => ({ start: c.start - winStart, end: c.end - winStart, text: c.text || '...' }));
         if (cues.length < 16) throw new Error(`too few cues in the window (${cues.length})`);
         const at0 = at - winStart;
-        const full = await align(dir, 'full', wav, cues);
-        // Two independent checks must agree: the second half of the cues against the second half of the audio only,
-        // since half of the cues against all of the audio fits anywhere in continuous speech
+        const full = await align(dir, 'full', wav, cues, signal);
         const halfS = audioS / 2;
         const halfWav = path.join(dir, 'half.wav');
-        await run(FFMPEG, ['-nostdin', '-loglevel', 'error', '-ss', String(halfS), '-i', wav, '-c', 'copy', halfWav], 60000);
+        await run(FFMPEG, ['-nostdin', '-loglevel', 'error', '-protocol_whitelist', PROTOCOLS_LOCAL, '-ss', String(halfS), '-i', wav, '-c', 'copy', halfWav], 60000, signal);
         const halfCues = cues.filter((c) => c.start >= halfS).map((c) => ({ start: c.start - halfS, end: c.end - halfS, text: c.text }));
-        const half = await align(dir, 'half', halfWav, halfCues);
+        const half = await align(dir, 'half', halfWav, halfCues, signal);
         const offset = offsetAt(full.line, at0);
         const disagreement = Math.abs(offset - offsetAt(half.line, at0 - halfS));
         const confidence = disagreement > AGREE_S ? 0 : full.score / Math.max(1, audioS * 100);
@@ -192,31 +319,49 @@ async function sync(media, sub, at) {
 }
 
 function answer(res, status, body) {
-    // JSON response readable from the TV app
-    res.writeHead(status, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+    // JSON response readable from the TV service (server to server: no CORS header)
+    res.writeHead(status, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(body));
 }
 
-http.createServer((req, res) => {
-    const url = new URL(req.url, 'http://localhost');
-    if (url.pathname === '/health') return answer(res, 200, { ok: true, ffs: fs.existsSync(FFS) });
-    if (url.pathname !== '/sync') return answer(res, 404, { error: 'not found' });
+function enqueue(work) {
+    pending++;
+    const job = queue.then(work, work).finally(() => { pending--; });
+    queue = job.catch(() => {});
+    return job;
+}
+
+function onSync(req, res, url) {
     const media = url.searchParams.get('media');
     const sub = url.searchParams.get('sub');
-    const at = parseFloat(url.searchParams.get('at') || '0');
+    const at = Number(url.searchParams.get('at') || '0');
     if (!media || !sub) return answer(res, 400, { error: 'media and sub are required' });
-    // One result per subtitle and audio-window slot, so repeated requests are free
-    const key = `${media}|${sub}|${Math.floor(at / WINDOW_S)}`;
+    if (!Number.isFinite(at) || at < 0 || at > MAX_AT_S) return answer(res, 400, { error: 'at is invalid' });
+    const key = `${media}|${sub}|${at}`;
     if (cache.has(key)) return answer(res, 200, Object.assign({ cached: true }, cache.get(key)));
-    // Jobs run one at a time to keep ffmpeg and the aligner from competing for the CPU
-    queue = queue.then(() => sync(media, sub, at)).then((result) => {
+    if (pending >= QUEUE_MAX) return answer(res, 429, { error: 'busy' });
+    const ac = new AbortController();
+    req.on('close', () => { if (!res.writableEnded) ac.abort(); });
+    enqueue(() => {
+        if (ac.signal.aborted) throw new Error('aborted');
+        return sync(media, sub, at, ac.signal);
+    }).then((result) => {
+        if (ac.signal.aborted || res.writableEnded) return;
         cache.set(key, result);
-        // The oldest results leave first, so a service running for months keeps a bounded memory
         if (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value);
-        log('synced', JSON.stringify(result), sub);
+        log('synced', JSON.stringify(result), logUrl(sub));
         answer(res, 200, result);
     }, (err) => {
-        log('sync failed', err.message, sub);
+        if (ac.signal.aborted || res.writableEnded) return;
+        log('sync failed', err.message, logUrl(sub));
         answer(res, 500, { error: err.message });
     });
-}).listen(PORT, () => log(`subsync listening on :${PORT}, ffs=${FFS}`));
+}
+
+http.createServer((req, res) => {
+    let url;
+    try { url = new URL(req.url, 'http://localhost'); } catch (_) { return answer(res, 400, { error: 'bad request' }); }
+    if (url.pathname === '/health') return answer(res, 200, { ok: true, ffs: fs.existsSync(FFS) });
+    if (url.pathname !== '/sync') return answer(res, 404, { error: 'not found' });
+    onSync(req, res, url);
+}).listen(PORT, BIND, () => log(`subsync listening on ${BIND}:${PORT}, ffs=${FFS}`));

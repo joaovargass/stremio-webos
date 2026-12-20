@@ -24,8 +24,12 @@ const PORT = parseInt(process.env.GATEWAY_PORT || '11483', 10);
 const ALLOWED = (process.env.GATEWAY_PORTS || '11480,11481,11482').split(',').map((p) => parseInt(p, 10));
 const DIR = process.env.GATEWAY_DIR || __dirname;
 const MAX_PAIR_ATTEMPTS = parseInt(process.env.GATEWAY_PAIR_ATTEMPTS || '3', 10);
+const MAX_CONNECTIONS = parseInt(process.env.GATEWAY_MAX_CONNECTIONS || '32', 10);
+const PAIRED_MAX = parseInt(process.env.GATEWAY_PAIRED_MAX || '32', 10);
+let liveConnections = 0;
 const PAIRED_FILE = path.join(DIR, 'paired.json');
 const PAIRING_FILE = path.join(DIR, 'pairing.json');
+const pairFails = new Map();
 
 function computerName() {
     // The name people gave the computer, as the discovery service reports it; a bare address says nothing, so it is dropped
@@ -55,10 +59,24 @@ function readJson(file, fallback) {
 }
 
 function writePrivate(file, value) {
-    // Keys are written next to the target and renamed in, readable by this user only
-    const temp = file + '.tmp';
-    fs.writeFileSync(temp, JSON.stringify(value, null, 2), { mode: 0o600 });
-    fs.renameSync(temp, file);
+    // Keys are written next to the target under a unique name and renamed in, readable by this user only
+    const temp = path.join(path.dirname(file), `.${path.basename(file)}.${process.pid}.${crypto.randomBytes(6).toString('hex')}.tmp`);
+    try {
+        fs.writeFileSync(temp, JSON.stringify(value, null, 2), { mode: 0o600 });
+        fs.renameSync(temp, file);
+    } catch (err) {
+        try { fs.rmSync(temp, { force: true }); } catch (_) {}
+        throw err;
+    }
+}
+
+let pairingBusy = false;
+
+function withPairingLock(fn) {
+    // One pairing mutation at a time; handlers stay synchronous because the channel reads the return value
+    if (pairingBusy) return null;
+    pairingBusy = true;
+    try { return fn(); } finally { pairingBusy = false; }
 }
 
 function lookupPsk(keyId) {
@@ -73,28 +91,40 @@ function pairingCode() {
     return window.code;
 }
 
-function onPairFailed() {
-    // Only a wrong code counts as an attempt, so the window closes after a few mistyped codes instead of staying open to guesses
-    const window = readJson(PAIRING_FILE, null);
-    if (!window) return;
-    window.attempts = (window.attempts || 0) + 1;
-    if (window.attempts >= MAX_PAIR_ATTEMPTS) {
-        fs.rmSync(PAIRING_FILE, { force: true });
-        log('pairing window closed after too many wrong codes');
-        return;
-    }
-    writePrivate(PAIRING_FILE, window);
+function bumpFailedAttempt(addr) {
+    // Wrong codes count per source so one LAN host cannot close the window for the TV
+    if (!pairingCode()) return;
+    const key = String(addr || 'unknown');
+    const n = (pairFails.get(key) || 0) + 1;
+    if (!pairFails.has(key) && pairFails.size >= 512) pairFails.delete(pairFails.keys().next().value);
+    pairFails.set(key, n);
+    if (n >= MAX_PAIR_ATTEMPTS) log('pairing attempts exhausted for one source');
+}
+
+function trimPaired(paired) {
+    const keys = Object.keys(paired);
+    if (keys.length <= PAIRED_MAX) return paired;
+    keys.sort((a, b) => String(paired[a].pairedAt || '').localeCompare(String(paired[b].pairedAt || '')));
+    const kept = {};
+    for (const key of keys.slice(keys.length - PAIRED_MAX)) kept[key] = paired[key];
+    return kept;
+}
+
+function makePairedKey() {
+    // Re-check the window inside the lock: a second TV with the same code finds it already closed
+    if (!pairingCode()) return null;
+    const psk = crypto.randomBytes(32);
+    const paired = readJson(PAIRED_FILE, {});
+    paired[secure.keyIdOf(psk).toString('hex')] = { psk: psk.toString('hex'), pairedAt: new Date().toISOString() };
+    writePrivate(PAIRED_FILE, trimPaired(paired));
+    fs.rmSync(PAIRING_FILE, { force: true });
+    log('a TV was paired');
+    return { psk: psk, name: NAME };
 }
 
 function onPair() {
     // A correct code makes a new key for this TV and closes the window, so one code pairs one TV
-    const psk = crypto.randomBytes(32);
-    const paired = readJson(PAIRED_FILE, {});
-    paired[secure.keyIdOf(psk).toString('hex')] = { psk: psk.toString('hex'), pairedAt: new Date().toISOString() };
-    writePrivate(PAIRED_FILE, paired);
-    fs.rmSync(PAIRING_FILE, { force: true });
-    log('a TV was paired');
-    return { psk: psk, name: NAME };
+    return withPairingLock(makePairedKey);
 }
 
 function forward(channel, port) {
@@ -109,6 +139,16 @@ function forward(channel, port) {
     local.pipe(channel);
 }
 
-net.createServer((raw) => {
+function onRaw(raw) {
+    raw.on('error', () => { try { raw.destroy(); } catch (_) {} });
+    if (liveConnections >= MAX_CONNECTIONS) {
+        raw.destroy();
+        return;
+    }
+    liveConnections++;
+    raw.once('close', () => { liveConnections = Math.max(0, liveConnections - 1); });
+    const onPairFailed = () => withPairingLock(() => bumpFailedAttempt(raw.remoteAddress));
     secure.accept(raw, { lookupPsk, pairingCode, onPair, onPairFailed, allowedPorts: ALLOWED }, forward);
-}).listen(PORT, () => log(`secure gateway on :${PORT} for ports ${ALLOWED.join(', ')}`));
+}
+
+net.createServer(onRaw).listen(PORT, () => log(`secure gateway on :${PORT} for ports ${ALLOWED.join(', ')}`));

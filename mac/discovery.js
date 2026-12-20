@@ -20,8 +20,12 @@ const SERVER_PORT = parseInt(process.env.STREMIO_PORT || '11480', 10);
 const SUBSYNC_PORT = parseInt(process.env.SUBSYNC_PORT || '11481', 10);
 const AI_PORT = parseInt(process.env.AI_PORT || '11482', 10);
 const GATEWAY_PORT = parseInt(process.env.GATEWAY_PORT || '11483', 10);
+const RATE_MS = parseInt(process.env.DISCOVERY_RATE_MS || '1000', 10);
+const MAX_REPLY_FACTOR = parseInt(process.env.DISCOVERY_MAX_REPLY_FACTOR || '24', 10);
 const QUERY = 'stremio-lan?';
-const NAME = computerName();
+const NAME = computerName().slice(0, 64);
+const lastReply = new Map();
+let lastAnswerLog = 0;
 
 function log(...args) {
     // Timestamped lines for the service log
@@ -42,27 +46,74 @@ function computerName() {
     return isIP(name) ? '' : name.replace(/\.local$/, '');
 }
 
-function reachableAddresses() {
-    // Every address of this computer a TV on the same network can use: IPv4 and global or unique-local IPv6
+function isVirtualIface(name) {
+    return /^(lo|awdl|llw|utun|bridge|vmenet|ap|anpi|gif|stf|pktap)\d*$/i.test(name);
+}
+
+function reachableAddresses(peer) {
+    // Addresses a TV on the asking family can use; skip link-local, virtual, and the other family
+    const want6 = String(peer || '').includes(':');
     const found = [];
     for (const [name, list] of Object.entries(os.networkInterfaces())) {
+        if (isVirtualIface(name)) continue;
         for (const net of list || []) {
-            // Link-local IPv6 needs an interface name only the TV knows, so the TV takes it from the answer source instead
-            if (net.internal || /^fe80:/i.test(net.address)) continue;
-            found.push({ address: net.address, family: net.family === 4 || net.family === 'IPv4' ? 'IPv4' : 'IPv6', interface: name });
+            if (net.internal || /^fe80:/i.test(net.address) || /^169\.254\./.test(net.address)) continue;
+            const v6 = net.family === 6 || net.family === 'IPv6';
+            if (peer && v6 !== want6) continue;
+            found.push({ address: net.address, family: v6 ? 'IPv6' : 'IPv4', interface: name });
         }
     }
     return found;
 }
 
+function rateLimited(addr) {
+    const now = Date.now();
+    const prev = lastReply.get(addr) || 0;
+    if (now - prev < RATE_MS) return true;
+    lastReply.set(addr, now);
+    if (lastReply.size > 512) {
+        for (const [key, at] of lastReply) {
+            if (now - at > RATE_MS * 4) lastReply.delete(key);
+        }
+    }
+    return false;
+}
+
+function replyBody(peer) {
+    // Same keys the TV parses; extra addresses drop when the datagram would amplify the query
+    const payload = { service: 'stremio-lan', version: 1, name: NAME, port: SERVER_PORT, subsyncPort: SUBSYNC_PORT, aiPort: AI_PORT, gatewayPort: GATEWAY_PORT, addresses: [] };
+    const budget = Buffer.byteLength(QUERY) * MAX_REPLY_FACTOR;
+    let list = reachableAddresses(peer);
+    if (!list.length) list = reachableAddresses('');
+    for (const addr of list) {
+        payload.addresses.push(addr);
+        if (Buffer.byteLength(JSON.stringify(payload)) > budget) {
+            payload.addresses.pop();
+            break;
+        }
+    }
+    return JSON.stringify(payload);
+}
+
 function answer(socket, message, rinfo) {
-    // Reply to a query only, straight to the asking TV
+    // Reply to a query only, straight to the asking TV, once per source per interval
     if (message.toString('utf8') !== QUERY) return;
-    const body = JSON.stringify({ service: 'stremio-lan', version: 1, name: NAME, port: SERVER_PORT, subsyncPort: SUBSYNC_PORT, aiPort: AI_PORT, gatewayPort: GATEWAY_PORT, addresses: reachableAddresses() });
+    if (rateLimited(rinfo.address)) return;
+    const body = replyBody(rinfo.address);
     socket.send(body, rinfo.port, rinfo.address, (err) => {
         if (err) log('answer failed', rinfo.address, err.message);
     });
+    if (Date.now() - lastAnswerLog < 60000) return;
+    lastAnswerLog = Date.now();
     log('answered', rinfo.address);
+}
+
+function ifaceIpv6(list) {
+    for (const net of list || []) {
+        if (net.internal) continue;
+        if (net.family === 6 || net.family === 'IPv6') return net.address;
+    }
+    return null;
 }
 
 function joinGroup6(socket) {
@@ -72,8 +123,17 @@ function joinGroup6(socket) {
         try {
             socket.addMembership(GROUP6, '::%' + name);
         } catch (err) {
-            // An interface already in the group answers EADDRINUSE on every later pass
-            if (err.code !== 'EADDRINUSE') log('group not joined on', name, err.message);
+            if (err.code === 'EADDRINUSE') continue;
+            const addr = ifaceIpv6(list);
+            if (!addr) {
+                log('group not joined on', name, err.message);
+                continue;
+            }
+            try {
+                socket.addMembership(GROUP6, addr);
+            } catch (err2) {
+                log('group not joined on', name, err2.message);
+            }
         }
     }
 }

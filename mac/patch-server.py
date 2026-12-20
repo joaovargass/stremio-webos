@@ -7,6 +7,7 @@ requests it sends to itself. Each reference is replaced by STREMIO_PORT (default
 Usage: python3 patch-server.py path/to/server.js
 """
 
+import os
 import sys
 
 PORT_EXPR = 'parseInt(process.env.STREMIO_PORT || "11470", 10)'
@@ -46,10 +47,21 @@ def patch(path: str) -> None:
         if found != 1:
             sys.exit(f"ERROR: expected 1 occurrence of {old[:50]!r}, found {found}")
         source = source.replace(old, new)
-    with open(path, "w", encoding="utf-8", errors="surrogateescape") as handle:
-        handle.write(source)
+    temp = f"{path}.tmp.{os.getpid()}"
+    try:
+        with open(temp, "w", encoding="utf-8", errors="surrogateescape") as handle:
+            handle.write(source)
+        os.replace(temp, path)
+    except OSError:
+        try:
+            os.remove(temp)
+        except OSError:
+            pass
+        raise
     print(f"server.js patched: {len(PATCHES)} port references")
 
 
 if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        sys.exit("Usage: python3 patch-server.py path/to/server.js")
     patch(sys.argv[1])
