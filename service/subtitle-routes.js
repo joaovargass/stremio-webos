@@ -1,3 +1,4 @@
+var fs = require('fs');
 var https = require('https');
 var http = require('http');
 var url = require('url');
@@ -91,14 +92,56 @@ function originalSubtitle(address) {
     return from;
 }
 
+var SUBTITLE_CACHE_TTL_MS = 300000;
+var SUBTITLE_CACHE_MAX = 6;
+
+function subtitleCacheBytes(entry) {
+    return Buffer.byteLength(entry.vtt || '');
+}
+
+function memoryIsLow() {
+    try {
+        var match = /MemAvailable:\s+(\d+)\s+kB/.exec(fs.readFileSync('/proc/meminfo', 'utf8'));
+        return match ? parseInt(match[1], 10) < 80 * 1024 : false;
+    } catch (_) {
+        return false;
+    }
+}
+
+function pruneSubtitleCache() {
+    var settings = state.tweaks.subtitles || {};
+    var ttl = settings.cacheTtlMs || SUBTITLE_CACHE_TTL_MS;
+    var maxBytes = settings.cacheMaxBytes || settings.convertMaxBytes || 4194304;
+    var maxEntries = settings.cacheMaxEntries || SUBTITLE_CACHE_MAX;
+    var now = Date.now();
+    if (memoryIsLow()) {
+        state.subtitleCache = [];
+        return;
+    }
+    var bytes = 0;
+    var kept = [];
+    state.subtitleCache.forEach(function(entry) {
+        if (now - (entry.at || 0) >= ttl) return;
+        var n = subtitleCacheBytes(entry);
+        if (kept.length >= maxEntries || bytes + n > maxBytes) return;
+        bytes += n;
+        kept.push(entry);
+    });
+    state.subtitleCache = kept;
+}
+
 function subtitleVtt(from, done) {
+    pruneSubtitleCache();
     var cached = state.subtitleCache.filter(function(entry) { return entry.from === from; })[0];
     if (cached) return done(cached.vtt);
     var started = Date.now();
     convertSubtitles(subtitleTargets(from), function(vtt) {
         var took = ' in ' + (Date.now() - started) + ' ms (' + from.slice(0, 80) + ')';
         console.log('[subtitles] ' + (vtt ? 'Converted a subtitle file with ' + (vtt.split('-->').length - 1) + ' lines' + took : 'No readable subtitle file found' + took));
-        if (vtt) state.subtitleCache = [{ from: from, vtt: vtt }].concat(state.subtitleCache).slice(0, 6);
+        if (vtt) {
+            state.subtitleCache = [{ from: from, vtt: vtt, at: Date.now() }].concat(state.subtitleCache);
+            pruneSubtitleCache();
+        }
         done(vtt);
     });
 }

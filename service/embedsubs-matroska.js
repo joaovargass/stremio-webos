@@ -1,7 +1,6 @@
 // Matroska head parsing and cue text extraction for embedsubs.js.
 var http = require('http');
 var url = require('url');
-var zlib = require('zlib');
 var subtitles = require('./subtitles');
 
 var ID = {
@@ -58,7 +57,11 @@ function children(buf, start, end, visit) {
 
 function uint(buf, start, end) {
     var value = 0;
-    for (var i = start; i < end; i++) value = value * 256 + buf[i];
+    var from = start < 0 ? 0 : start;
+    var to = end < from ? from : end;
+    if (to > buf.length) to = buf.length;
+    if (to > from + 8) to = from + 8;
+    for (var i = from; i < to; i++) value = value * 256 + buf[i];
     return value;
 }
 
@@ -169,7 +172,7 @@ function cueText(track, data) {
     var raw = data;
     if (track.compression && track.compression.algo === 3 && track.compression.settings) raw = Buffer.concat([track.compression.settings, data]);
     else if (track.compression && track.compression.algo === 0) {
-        try { raw = zlib.inflateSync(data, { maxOutputLength: INFLATE_MAX }); } catch (_) { return ''; }
+        try { raw = subtitles.inflateCapped(data, INFLATE_MAX, 'deflate'); } catch (_) { return ''; }
     }
     var text = raw.toString('utf8');
     if (/^S_(TEXT\/)?(ASS|SSA)$/.test(track.codec)) {

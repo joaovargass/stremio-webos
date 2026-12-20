@@ -184,12 +184,87 @@ function clock(ms) {
     return pad(Math.floor(ms / 3600000), 2) + ':' + pad(Math.floor(ms / 60000) % 60, 2) + ':' + pad(Math.floor(ms / 1000) % 60, 2) + '.' + pad(ms % 1000, 3);
 }
 
+var Z_NO_FLUSH = 0;
+var Z_FINISH = 4;
+var INFLATE_OUT = 16384;
+
+function closeZlibEngine(engine) {
+    try {
+        if (engine._handle && typeof engine._handle.close === 'function') engine._handle.close();
+        else if (typeof engine.close === 'function') engine.close();
+    } catch (_) {}
+}
+
+function zlibSyncState(engine, ret) {
+    if (ret && typeof ret.availOutAfter === 'number' && typeof ret.availInAfter === 'number') {
+        return { availOutAfter: ret.availOutAfter, availInAfter: ret.availInAfter };
+    }
+    var state = engine._writeState;
+    if (state && typeof state[0] === 'number' && typeof state[1] === 'number') {
+        return { availOutAfter: state[0], availInAfter: state[1] };
+    }
+    return null;
+}
+
+function writeZlibSync(engine, flush, input, inOff, inLen, outBuf) {
+    var handle = engine._handle;
+    if (!handle || typeof handle.writeSync !== 'function') return null;
+    var ret = handle.writeSync(flush, input, inOff, inLen, outBuf, 0, outBuf.length);
+    if (engine._hadError || !engine._handle) return null;
+    return zlibSyncState(engine, ret);
+}
+
+function pushInflateOut(chunks, outBuf, produced, n, cap, engine) {
+    if (produced <= 0) return n;
+    n += produced;
+    if (n > cap) {
+        closeZlibEngine(engine);
+        throw new Error('decompressed output exceeds cap');
+    }
+    chunks.push(Buffer.from(outBuf.slice(0, produced)));
+    return n;
+}
+
+function inflateCapped(input, cap, encoding) {
+    var engine = encoding === 'gzip' ? zlib.createGunzip() : zlib.createInflate();
+    var outBuf = Buffer.alloc(INFLATE_OUT);
+    var chunks = [];
+    var n = 0;
+    var inOff = 0;
+    var err = null;
+    engine.on('error', function(e) { err = e; });
+    while (inOff < input.length) {
+        var inLen = input.length - inOff;
+        var status = writeZlibSync(engine, Z_NO_FLUSH, input, inOff, inLen, outBuf);
+        if (!status || err) {
+            closeZlibEngine(engine);
+            throw err || new Error('inflate failed');
+        }
+        n = pushInflateOut(chunks, outBuf, outBuf.length - status.availOutAfter, n, cap, engine);
+        var consumed = inLen - status.availInAfter;
+        if (consumed <= 0 && outBuf.length - status.availOutAfter <= 0) break;
+        inOff += consumed;
+    }
+    for (;;) {
+        var finish = writeZlibSync(engine, Z_FINISH, input, inOff, 0, outBuf);
+        if (!finish || err) {
+            closeZlibEngine(engine);
+            throw err || new Error('inflate failed');
+        }
+        var last = outBuf.length - finish.availOutAfter;
+        if (last <= 0) break;
+        n = pushInflateOut(chunks, outBuf, last, n, cap, engine);
+    }
+    closeZlibEngine(engine);
+    return Buffer.concat(chunks, n);
+}
+
 function toVtt(buffer, maxOutput) {
     // Convert a subtitle file to WebVTT; null when no cue could be read
     var cap = maxOutput || 4194304;
     var raw;
     try {
-        raw = buffer[0] === 0x1f && buffer[1] === 0x8b ? zlib.gunzipSync(buffer, { maxOutputLength: cap }) : buffer;
+        raw = buffer[0] === 0x1f && buffer[1] === 0x8b ? inflateCapped(buffer, cap, 'gzip') : buffer;
     } catch (_) {
         return null;
     }
@@ -205,4 +280,4 @@ function toVtt(buffer, maxOutput) {
     return 'WEBVTT\n\n' + out.map(function(c) { return clock(c.start) + ' --> ' + clock(c.end) + '\n' + c.text; }).join('\n\n') + '\n';
 }
 
-module.exports = { toVtt: toVtt, cleanText: cleanText, decodeBytes: decodeBytes };
+module.exports = { toVtt: toVtt, cleanText: cleanText, decodeBytes: decodeBytes, inflateCapped: inflateCapped };

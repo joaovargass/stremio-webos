@@ -62,13 +62,18 @@ Scanner.prototype.group = function(payload) {
 
 Scanner.prototype.findCluster = function(buf) {
     var from = 0;
-    for (;;) {
+    var attempts = 0;
+    var maxAttempts = Math.max(64, buf.length);
+    while (attempts++ < maxAttempts) {
         var at = buf.indexOf(matroska.CLUSTER_ID, from);
         if (at === -1) return -1;
         var found = matroska.clusterHeaderAt(buf, at);
         if (found !== null) return found;
-        from = at + 1;
+        var size = matroska.vint(buf, at + 4, false);
+        from = size ? at + 4 + size.len : at + 1;
+        if (from <= at) from = at + 1;
     }
+    return -1;
 };
 
 Scanner.prototype.syncToCluster = function(buf, pos) {
