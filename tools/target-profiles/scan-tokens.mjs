@@ -20,6 +20,15 @@ function isDeclaration(text, index) {
   return /(?:\b(?:async\s+)?function|\bclass|\b(?:const|let|var))\s+$/.test(before);
 }
 
+function isTypeofGuarded(text, index, name) {
+  // A use on a line that also tests `typeof Name` is a feature-detected fallback, not a hard dependency
+  if (!/^[A-Za-z_$][\w$]*$/.test(name)) return false;
+  const start = text.lastIndexOf("\n", index) + 1;
+  const end = text.indexOf("\n", index);
+  const line = text.slice(start, end === -1 ? text.length : end);
+  return new RegExp(`typeof\\s+${name}\\b`).test(line);
+}
+
 export function scanApis(file, stripped, profile, findings, lines) {
   for (const feature of API_FEATURES) {
     if (!featureApplies(feature, profile)) continue;
@@ -27,6 +36,7 @@ export function scanApis(file, stripped, profile, findings, lines) {
     let match;
     while ((match = re.exec(stripped)) !== null) {
       if (isDeclaration(stripped, match.index)) continue;
+      if (isTypeofGuarded(stripped, match.index, match[0])) continue;
       pushHit(file, lines, match.index, feature, profile, findings);
     }
   }
