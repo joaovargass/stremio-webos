@@ -136,6 +136,13 @@ if [ "$PY_MM" != "3.14" ]; then
     echo "ERROR: ffsubsync hashes are for CPython 3.14 (this is $PY_MM). Set PYTHON_BIN to python3.14 or regenerate mac/ffsubsync-requirements.txt" >&2
     exit 1
 fi
+if [ -x "$VENV/bin/python" ]; then
+    VENV_MM="$("$VENV/bin/python" -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null || true)"
+    if [ "$VENV_MM" != "$PY_MM" ]; then
+        echo "==> Existing venv uses Python ${VENV_MM:-unknown}, recreating with $PY_MM (old one goes to the Trash)"
+        mv "$VENV" "$HOME/.Trash/stremio-subsync-venv.$(date +%s)"
+    fi
+fi
 [ -x "$VENV/bin/python" ] || "$PYTHON_BIN" -m venv "$VENV"
 REQ_HASH="$(shasum -a 256 "$REQ_FILE" | awk '{ print $1 }')"
 REQ_STAMP="$VENV/.req-$REQ_HASH"
