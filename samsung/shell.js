@@ -1,6 +1,6 @@
 (function () {
-    var STORAGE_URL = 'cinder.serverUrl';
-    var STORAGE_GOOD = 'cinder.lastGoodUrl';
+    var STORAGE_URL = 'twk.serverUrl';
+    var STORAGE_GOOD = 'twk.lastGoodUrl';
     var PROBE_TIMEOUT_MS = 5000;
     var RETRY_EVERY_S = 5;
     var READY_TIMEOUT_MS = 20000;

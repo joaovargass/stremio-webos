@@ -37,19 +37,19 @@ function mergeDefaults(base, over) {
 
 function mergeOverlay(tweaks, overlay) {
     if (!overlay || typeof overlay !== 'object' || Array.isArray(overlay)) {
-        console.error('[service] CINDER_TWEAKS overlay is not an object, so the base config is kept');
+        console.error('[service] BOMBAFLIX_TWEAKS overlay is not an object, so the base config is kept');
         return tweaks;
     }
     return mergeDefaults(tweaks, overlay);
 }
 
 function overlayFromEnv(tweaks) {
-    var overlayPath = process.env.CINDER_TWEAKS;
+    var overlayPath = process.env.BOMBAFLIX_TWEAKS;
     if (!overlayPath) return tweaks;
     try {
         return mergeOverlay(tweaks, JSON.parse(fs.readFileSync(overlayPath, 'utf8')));
     } catch (err) {
-        console.error('[service] Could not read CINDER_TWEAKS overlay, so the base config is kept: ' + err.message);
+        console.error('[service] Could not read BOMBAFLIX_TWEAKS overlay, so the base config is kept: ' + err.message);
         return tweaks;
     }
 }

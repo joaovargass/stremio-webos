@@ -1,12 +1,12 @@
 [package]
-name = "cinder"
+name = "bombaflix"
 version = "0.1.0"
 description = "BombaFlix macOS shell"
 authors = ["BombaFlix"]
 edition = "2021"
 
 [lib]
-name = "cinder_lib"
+name = "bombaflix_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

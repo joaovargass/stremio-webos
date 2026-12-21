@@ -12,7 +12,7 @@ These rules apply to code under `stremio-webos/service/`.
 
 ## Configuration and code shape
 
-- Put tweak defaults in `tweaks.json`; read and wire them through `launch.js` and the frontend settings flow. When set, `CINDER_TWEAKS` is a JSON file merged over `tweaks.json` by `mergeDefaults` (off-TV host ports and flags; leave unset on the TV).
+- Put tweak defaults in `tweaks.json`; read and wire them through `launch.js` and the frontend settings flow. When set, `BOMBAFLIX_TWEAKS` is a JSON file merged over `tweaks.json` by `mergeDefaults` (off-TV host ports and flags; leave unset on the TV).
 - Do not hand-edit generated `server.js` or `www/` build artifacts. Change their source and regenerate through the established build.
 - Do not add a dependency without an owner-visible note explaining why the existing code or tools are insufficient.
 

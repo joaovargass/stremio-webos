@@ -2,8 +2,8 @@
 
 fn main() {
     if std::env::args().skip(1).any(|arg| arg == "--print-config") {
-        cinder_lib::print_config();
+        bombaflix_lib::print_config();
         return;
     }
-    cinder_lib::run();
+    bombaflix_lib::run();
 }

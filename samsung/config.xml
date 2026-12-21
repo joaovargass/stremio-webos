@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <widget xmlns="http://www.w3.org/ns/widgets"
         xmlns:tizen="http://tizen.org/ns/widgets"
-        id="http://cinder.local/Cinder"
+        id="http://bombaflix.local/BombaFlix"
         version="0.1.0"
         viewmodes="maximized">
 
-  <tizen:application id="CinderSh01.Cinder" package="CinderSh01" required_version="5.0"/>
+  <tizen:application id="BombaFlx01.BombaFlix" package="BombaFlx01" required_version="5.0"/>
   <name>BombaFlix</name>
   <icon src="icon.png"/>
 

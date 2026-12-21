@@ -30,7 +30,7 @@ function windowFailLimit() {
 
 function dataDir() {
     if (process.env.GATEWAY_DIR) return process.env.GATEWAY_DIR;
-    if (process.env.CINDER_TWEAKS) return path.dirname(process.env.CINDER_TWEAKS);
+    if (process.env.BOMBAFLIX_TWEAKS) return path.dirname(process.env.BOMBAFLIX_TWEAKS);
     return process.env.APP_PATH || __dirname;
 }
 
