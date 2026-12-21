@@ -249,7 +249,7 @@ function normalizeCssVal(value) {
 /** Declaration pairs inside an @supports condition head. */
 function supportsDecls(cond) {
   const decls = [];
-  const re = /\(\s*([^()]+?)\s*\)/g;
+  const re = /\(\s*([^()]*(?:\([^()]*\)[^()]*)*)\s*\)/g;
   let match;
   while ((match = re.exec(cond)) !== null) {
     let inner = match[1].trim();
@@ -279,9 +279,24 @@ function declarationAt(stripped, index, matchText) {
   let start = index;
   const lead = matchText && matchText.match(/([\w-]+\s*:)/);
   if (lead) start = index + matchText.indexOf(lead[1]);
-  let end = start;
+  else {
+    while (start > 0 && stripped[start - 1] !== ";" && stripped[start - 1] !== "{" && stripped[start - 1] !== "}") start -= 1;
+  }
+  let end = Math.max(start, index);
   while (end < stripped.length && stripped[end] !== ";" && stripped[end] !== "}") end += 1;
   return stripped.slice(start, end).trim();
+}
+
+function stripVendorVal(value) {
+  return value.replace(/^(?:-webkit-|-moz-|-ms-)/, "");
+}
+
+function supportsValueMatches(guardVal, hitVal) {
+  if (guardVal === hitVal) return true;
+  const guard = stripVendorVal(guardVal);
+  const hit = stripVendorVal(hitVal);
+  if (guard === hit) return true;
+  return hit === "inline-" + guard;
 }
 
 /** A supports block guards a hit only when its condition tests the same property and value. */
@@ -290,7 +305,7 @@ function supportsTests(ranges, index, hitText) {
   if (!hit) return false;
   return ranges.some((range) => {
     if (index < range.start || index >= range.end) return false;
-    return supportsDecls(range.cond).some((decl) => decl.prop === hit.prop && decl.val === hit.val);
+    return supportsDecls(range.cond).some((decl) => decl.prop === hit.prop && supportsValueMatches(decl.val, hit.val));
   });
 }
 
@@ -305,7 +320,7 @@ function skipCssHit(feature, stripped, index, hitText, ctx) {
   if (!feature.preludeOk && inPrelude(stripped, index)) return true;
   if (!feature.flexOnly && !feature.gridOnly) return false;
   const block = innermost(ctx.blocks, index);
-  if (!block) return false;
+  if (!block) return true;
   const own = displayKind(stripped.slice(block.start, block.end));
   const kinds = own ? new Set([own]) : ctx.kinds.get(selectorOf(stripped, block.start)) ?? new Set();
   return !kinds.has(feature.flexOnly ? "flex" : "grid");

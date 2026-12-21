@@ -264,14 +264,15 @@ export function jsStringRegions(text, acorn) {
       const token = parser.getToken();
       if (token.type === acorn.tokTypes.eof) break;
       if (token.type === acorn.tokTypes.string) {
-        if (typeof token.value === "string" && token.value.length > 0) {
-          regions.push({ start: token.start, content: token.value });
-        }
+        const raw = text.slice(token.start + 1, Math.max(token.start + 1, token.end - 1));
+        if (raw.length > 0) regions.push({ start: token.start + 1, content: raw });
         continue;
       }
       if (token.type === acorn.tokTypes.template || token.type === acorn.tokTypes.invalidTemplate) {
-        const cooked = templateCssSurface(text.slice(token.start, token.end));
-        if (cooked.length > 0) regions.push({ start: token.start, content: cooked });
+        const raw = text.slice(token.start, token.end);
+        const body = raw.startsWith("`") && raw.endsWith("`") ? raw.slice(1, -1) : raw;
+        const cooked = templateCssSurface(body);
+        if (cooked.length > 0) regions.push({ start: raw.startsWith("`") ? token.start + 1 : token.start, content: cooked });
       }
     }
   } catch (_err) {
@@ -281,24 +282,24 @@ export function jsStringRegions(text, acorn) {
 }
 
 function templateCssSurface(raw) {
-  if (!raw.startsWith("`") || !raw.endsWith("`")) return "";
   let out = "";
-  let i = 1;
-  while (i < raw.length - 1) {
+  let i = 0;
+  while (i < raw.length) {
     if (raw[i] === "\\") {
-      out += " ";
+      out += "  ";
       i += 2;
       continue;
     }
     if (raw[i] === "$" && raw[i + 1] === "{") {
+      const from = i;
       i += 2;
       let depth = 1;
-      while (i < raw.length - 1 && depth > 0) {
+      while (i < raw.length && depth > 0) {
         if (raw[i] === "{") depth += 1;
         else if (raw[i] === "}") depth -= 1;
         i += 1;
       }
-      out += " ";
+      out += " ".repeat(i - from);
       continue;
     }
     out += raw[i];
