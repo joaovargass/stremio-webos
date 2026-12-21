@@ -11,11 +11,18 @@ var mimeTypes = {
     '.map': 'application/json', '.txt': 'text/plain', '.mp3': 'audio/mpeg'
 };
 
+function responseGone(res) {
+    return !!(res.destroyed || (res.socket && res.socket.destroyed));
+}
+
 function serveStatic(urlPath, res, next) {
     var decoded;
     try { decoded = decodeURIComponent(urlPath.split('?')[0]); } catch (_) { return next(); }
     if (decoded.indexOf('\0') !== -1) return next();
     var relative = decoded === '/' ? 'index.html' : decoded.replace(/^\/+/, '');
+    var stream = null;
+    res.on('close', function() { if (stream) stream.destroy(); });
+    res.on('error', function() { if (stream) stream.destroy(); });
     fs.realpath(wwwDir, function(rootErr, wwwReal) {
         if (rootErr) return next();
         var filePath = path.resolve(wwwReal, relative);
@@ -25,9 +32,14 @@ function serveStatic(urlPath, res, next) {
             if (fileErr || fileReal.indexOf(prefix) !== 0) return next();
             fs.stat(fileReal, function(err, stat) {
                 if (err || !stat.isFile()) return next();
+                if (responseGone(res)) return;
+                if (res.headersSent) {
+                    if (!res.writableEnded && !res.finished) res.end();
+                    return;
+                }
                 var ext = path.extname(fileReal).toLowerCase();
                 res.writeHead(200, { 'Content-Type': mimeTypes[ext] || 'application/octet-stream' });
-                var stream = fs.createReadStream(fileReal);
+                stream = fs.createReadStream(fileReal);
                 stream.on('error', function() { res.destroy(); });
                 stream.pipe(res);
             });

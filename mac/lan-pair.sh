@@ -43,16 +43,25 @@ mkdir -p "$DEST"
 LOCK="$DEST/.lan-pairing.lock.d"
 PIDFILE="$LOCK/pid"
 tmp=""
-# A live run holds the lock; a leftover whose pid is gone was left by a killed run
+# A live run holds the lock; a leftover whose pid is gone was left by a killed run.
+# The pid alone is not enough: it can be reused by another process, and kill -0
+# fails with EPERM for another user's process. ps sees every process, and the
+# recorded start time tells the holder from a reused pid. ps -o lstart= is
+# locale and timezone dependent, so both write and read use LC_ALL=C TZ=UTC.
 if [ -d "$LOCK" ]; then
-    oldpid=""
-    [ -f "$PIDFILE" ] && oldpid="$(cat "$PIDFILE" 2>/dev/null || true)"
+    oldpid=""; oldstart=""
+    if [ -f "$PIDFILE" ]; then
+        read -r oldpid oldstart < "$PIDFILE" || true
+    fi
     # A lock with no pid yet may belong to a run that is just starting, so only an old one is stale
     stale=""
     if [ -z "$oldpid" ]; then
         stale="$(find "$LOCK" -maxdepth 0 -mmin +1 2>/dev/null)"
-    elif ! kill -0 "$oldpid" 2>/dev/null; then
-        stale=1
+    else
+        nowstart="$(LC_ALL=C TZ=UTC ps -p "$oldpid" -o lstart= 2>/dev/null | sed 's/[[:space:]]*$//')"
+        if [ -z "$nowstart" ] || [ "$nowstart" != "$oldstart" ]; then
+            stale=1
+        fi
     fi
     if [ -n "$stale" ]; then
         rm -f "$PIDFILE"
@@ -68,7 +77,7 @@ while ! mkdir "$LOCK" 2>/dev/null; do
     fi
     sleep 0.1
 done
-echo $$ > "$PIDFILE"
+echo "$$ $(LC_ALL=C TZ=UTC ps -p $$ -o lstart= | sed 's/[[:space:]]*$//')" > "$PIDFILE"
 trap 'rm -f "$PIDFILE"; rmdir "$LOCK" 2>/dev/null; [ -z "$tmp" ] || rm -f "$tmp"' EXIT
 if [ -f "$DEST/lan-pairing.json" ]; then
     set +e

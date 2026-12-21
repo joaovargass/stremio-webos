@@ -241,8 +241,13 @@ function cleanDeviceName(name) {
     var text = String(name || '');
     if (typeof text.normalize === 'function') text = text.normalize('NFC');
     // Drop C0, DEL, and format marks that can spoof the paired-device list, then keep 80 code points.
-    text = text.replace(/[\u0000-\u001f\u007f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u08e2\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]/g, '');
-    return Array.from(text).slice(0, 80).join('');
+    // U+200C ZWNJ and U+200D ZWJ stay: they join emoji sequences and several scripts need them.
+    text = text.replace(/[\u0000-\u001f\u007f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u08e2\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]/g, '');
+    text = Array.from(text).slice(0, 80).join('');
+    // Joiners only glue visible characters. Strip them at the edges so a cap
+    // cut cannot leave a dangling ZWJ and a joiner-only name cannot look blank.
+    text = text.replace(/^[\u200c\u200d]+|[\u200c\u200d]+$/g, '');
+    return text || 'Device';
 }
 
 function claimDevice(code, name) {
