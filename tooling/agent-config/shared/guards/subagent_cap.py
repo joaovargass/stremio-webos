@@ -319,10 +319,15 @@ def _cli_check_account(parent_thread_id: str, target_instance: str, started: flo
         message = _policy.reserved_account_message(parent, [target_instance])
         code = 2 if message else 0
         if not message:
-            message = (
-                f"Account reservation: allowed, target {target_instance.strip()} is distinct "
-                f"from parent instance {parent}."
-            )
+            if parent.strip() == "cursor" and target_instance.strip() in ("", "cursor"):
+                message = (
+                    "Account reservation: allowed, Cursor main chat may launch Cursor subagents."
+                )
+            else:
+                message = (
+                    f"Account reservation: allowed, target {target_instance.strip()} is distinct "
+                    f"from parent instance {parent}."
+                )
     except UnusableError as exc:
         code, message = 2, f"Subagent cap: denied, the hook payload is unusable ({exc})."
     except Exception as exc:  # noqa: BLE001

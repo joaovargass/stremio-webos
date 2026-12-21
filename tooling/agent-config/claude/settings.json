@@ -31,6 +31,15 @@
         ]
       },
       {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -B -I \"$CLAUDE_PROJECT_DIR/tmp/stremio-webos25/tools/guards/claude_delete_guard.py\""
+          }
+        ]
+      },
+      {
         "hooks": [
           {
             "type": "command",

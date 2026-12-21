@@ -139,9 +139,12 @@ def launch_instances(tool_input: JSONDict) -> list[str]:
 def reserved_account_message(parent_instance: str, instances: list[str]) -> str:
     """Return a denial when any launch uses the reserved parent provider instance."""
     # Distinct accounts under the same driver stay allowed; only the instance id is compared.
+    # Cursor is the owner exception: the Cursor main chat may launch Cursor subagents.
     parent = parent_instance.strip()
     if not parent:
         raise UnusableError("parent provider instance is missing")
+    if parent == "cursor":
+        return ""
     for raw in instances:
         instance = raw.strip() if isinstance(raw, str) else ""
         if instance and instance != parent:

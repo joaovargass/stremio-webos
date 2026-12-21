@@ -85,6 +85,11 @@ def _hook_log():
 
 def _log(decision: str, reason: str, trigger: str, session: str, started: float) -> None:
     """Write one invocation record; a log failure never changes the decision."""
+    # Fixture runs set a test flag or a scratch state folder and must not touch the production log.
+    if os.environ.get("STATUS_FRESHNESS_TEST") == "1":
+        return
+    if os.environ.get("STATUS_FRESHNESS_STATE_DIR", "").strip():
+        return
     try:
         _hook_log().log_invocation(
             HOOK_NAME,

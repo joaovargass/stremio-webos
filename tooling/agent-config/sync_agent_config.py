@@ -86,20 +86,15 @@ FILES: tuple[tuple[str, Path], ...] = (
     ("claude/hooks/after-compact.sh", PROJECT / ".claude" / "hooks" / "after-compact.sh"),
     ("claude/hooks/prompt-research.sh", PROJECT / ".claude" / "hooks" / "prompt-research.sh"),
     ("codex/hooks.json", PROJECT / ".codex" / "hooks.json"),
-    (
-        "cursor/rules/lg-tv-standing-context.mdc",
-        PROJECT / ".cursor" / "rules" / "lg-tv-standing-context.mdc",
-    ),
+    ("cursor/rules/lg-tv-standing-context.mdc", PROJECT / ".cursor" / "rules" / "lg-tv-standing-context.mdc"),
+    ("cursor/hooks.json", PROJECT / ".cursor" / "hooks.json"),
     ("opencode/opencode.json", PROJECT / ".opencode" / "opencode.json"),
     ("opencode/bin/set-compact-limit.cjs", PROJECT / ".opencode" / "bin" / "set-compact-limit.cjs"),
-    (
-        "opencode/plugins/lg-tv-guard/index.ts",
-        PROJECT / ".opencode" / "plugins" / "lg-tv-guard" / "index.ts",
-    ),
-    (
-        "opencode/skills/lg-tv-tv-test/SKILL.md",
-        PROJECT / ".opencode" / "skills" / "lg-tv-tv-test" / "SKILL.md",
-    ),
+    ("opencode/plugins/lg-tv-guard/index.ts", PROJECT / ".opencode" / "plugins" / "lg-tv-guard" / "index.ts"),
+    ("opencode/plugins/lg-tv-guard/runtime.ts", PROJECT / ".opencode" / "plugins" / "lg-tv-guard" / "runtime.ts"),
+    ("opencode/plugins/lg-tv-guard/protect.ts", PROJECT / ".opencode" / "plugins" / "lg-tv-guard" / "protect.ts"),
+    ("opencode/plugins/lg-tv-guard/rules.ts", PROJECT / ".opencode" / "plugins" / "lg-tv-guard" / "rules.ts"),
+    ("opencode/skills/lg-tv-tv-test/SKILL.md", PROJECT / ".opencode" / "skills" / "lg-tv-tv-test" / "SKILL.md"),
     (
         "shared/standing-context/provider-agnostic-standing-context.md",
         HOOKS_TOOLS / "provider-agnostic-standing-context.md",
@@ -134,6 +129,8 @@ FILES: tuple[tuple[str, Path], ...] = (
     ("shared/guards/subagent_cap_policy.py", TMP / "tools" / "guards" / "subagent_cap_policy.py"),
     ("shared/guards/delegate-models.json", TMP / "tools" / "guards" / "delegate-models.json"),
     ("shared/guards/unit_finish_gate.py", TMP / "tools" / "guards" / "unit_finish_gate.py"),
+    ("shared/guards/git_guard_host.py", TMP / "tools" / "guards" / "git_guard_host.py"),
+    ("shared/guards/claude_delete_guard.py", TMP / "tools" / "guards" / "claude_delete_guard.py"),
     ("shared/guards/status_freshness_gate.py", TMP / "tools" / "guards" / "status_freshness_gate.py"),
     ("shared/guards/status_freshness.json", TMP / "tools" / "guards" / "status_freshness.json"),
     ("t3/settings.json", T3_HOME / "settings.json"),
@@ -170,6 +167,7 @@ FILES: tuple[tuple[str, Path], ...] = (
     ("shared/limits/limits_selftest.py", TMP / "tools" / "limits" / "limits_selftest.py"),
     ("shared/limits/README.md", TMP / "tools" / "limits" / "README.md"),
     ("shared/limits/settings.json", TMP / "tools" / "limits" / "settings.json"),
+    ("githooks/commit-msg", PROJECT / "stremio-webos" / ".githooks" / "commit-msg"),
 )
 
 IGNORED_WATCHED = {"tools/agent-config/check_edited_files.py", "tools/agent-config/check_hygiene.py", "tools/agent-config/check_master.py", "tools/agent-config/release_doc_lock.py", "tools/agent-config/shared_doc_lock.py"}

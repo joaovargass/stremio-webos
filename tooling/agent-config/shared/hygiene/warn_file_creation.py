@@ -12,7 +12,16 @@ import sys
 from pathlib import Path
 
 PROJECT = Path(__file__).resolve().parents[4]
-ROOT_ALLOWED = {".claude", ".codex", ".cursor", ".opencode", "AGENTS.md", "stremio-webos", "tmp", "wt"}
+ROOT_ALLOWED = {
+    ".claude",
+    ".codex",
+    ".cursor",
+    ".opencode",
+    "AGENTS.md",
+    "stremio-webos",
+    "tmp",
+    "wt",
+}
 REMINDER = (
     "Creation heads-up: record what, where, when, how and why in the creation register "
     "(tmp/stremio-webos25/harness/creation-register.md), or with "
@@ -27,12 +36,18 @@ FOLDER_ONLY = re.compile(r"\bmkdir\b(?:(?!&&|;|\||\btouch\b|>).)*$")
 
 
 def _scratch_warning(path: Path) -> str | None:
-    """Return a warning for a new script or document in system temp or a scratchpad."""
-    if path.suffix not in SCRATCH_SUFFIXES or not str(path).startswith("/private/tmp/"):
+    """Return a warning for a new script or document in system temp, skipping the session scratchpad."""
+    text = str(path)
+    if "/scratchpad/" in text:
+        return None
+    if path.suffix not in SCRATCH_SUFFIXES or not text.startswith("/private/tmp/"):
         return None
     if VARIANT.search(path.stem):
         return f"{path.name} looks like a variant of an earlier file; edit that file in place"
-    return f"{path.name} is a new scratch file; register it with its purpose before using it"
+    return (
+        f"{path.name} is a new scratch file; register a project-relative path with "
+        "tmp/stremio-webos25/tools/hygiene/register_path.py --scratch"
+    )
 
 
 def _path_warning(raw: str) -> str | None:
@@ -82,7 +97,12 @@ def main() -> int:
         found = _bash_warning(command)
     if found:
         context = f"{found}. {REMINDER}"
-        answer = {"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": context}}
+        answer = {
+            "hookSpecificOutput": {
+                "hookEventName": "PreToolUse",
+                "additionalContext": context,
+            }
+        }
         sys.stdout.write(json.dumps(answer))
     return 0
 

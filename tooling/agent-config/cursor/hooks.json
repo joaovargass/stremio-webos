@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "hooks": {
+    "beforeShellExecution": [
+      {
+        "command": "python3 -B -I \"__LG_TV_HOME__/Desktop/Agents General/10-2026/lg-tv/tmp/stremio-webos25/tools/guards/git_guard_host.py\" cursor",
+        "timeout": 10
+      },
+      {
+        "command": "python3 -B -I \"__LG_TV_HOME__/Desktop/Agents General/10-2026/lg-tv/tmp/stremio-webos25/tools/guards/claude_delete_guard.py\" cursor",
+        "timeout": 10
+      }
+    ]
+  }
+}

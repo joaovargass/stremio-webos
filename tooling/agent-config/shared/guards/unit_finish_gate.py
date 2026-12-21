@@ -3,9 +3,7 @@
 
 The gate reads the launch brief from the rollout and refuses the stop until the named report's
 last line is DONE, PASS, FAIL, or BLOCKED with a named blocker. Continuations are capped.
-Input: Stop event on stdin. Output: ``{}`` to allow, or ``{"decision": "block", "reason": ...}``.
 """
-
 from __future__ import annotations
 
 import hashlib
@@ -47,7 +45,6 @@ REPORT_PATHS = (
 REPORT_TAIL_BYTES = 65536
 _HOOK_LOG = None
 
-
 def _resolve_project() -> Path:
     """Return the lg-tv root from an override, AGENTS.md, or the install depth."""
     override = os.environ.get("UNIT_FINISH_GATE_PROJECT")
@@ -65,7 +62,6 @@ STATE_DIR = Path(
     (os.environ.get("UNIT_FINISH_GATE_STATE") if os.environ.get("UNIT_FINISH_GATE_TEST") == "1" else None)
     or (Path(tempfile.gettempdir()) / "unit-finish-gate-state")
 )
-
 
 def _is_verdict(last: str) -> bool:
     """Return True for DONE, PASS, FAIL or a BLOCKED line that names a real blocker."""
@@ -97,6 +93,10 @@ def _log(decision: str, reason: str, session: str) -> None:
     except Exception:  # noqa: BLE001, S110 - logging must never change the gate decision
         pass
 
+def _skip(session: str, reason: str) -> dict:
+    """Record a skip and allow the stop."""
+    _log("skip", reason, session)
+    return {}
 
 def _inside(path: Path, root: Path) -> bool:
     """Return whether path resolves inside root."""
@@ -337,11 +337,11 @@ def decide(event: dict) -> dict:
     session = str(event.get("session_id") or "unknown")
     rollout = _find_rollout(event)
     if rollout is None:
-        return {}
+        return _skip(session, "no rollout for this session")
     messages = _messages(rollout)
     briefs = _launch_briefs(messages)
     if not briefs:
-        return {}
+        return _skip(session, "no delegated brief in this session")
     brief, report, rejected = _select_brief(briefs, Path(event.get("cwd") or PROJECT))
     final = (event.get("last_assistant_message") or "").strip()
     if not final:
@@ -380,7 +380,6 @@ def check_report(path: str) -> int:
     sys.stdout.write(f"{'FINISHED' if verdict else 'UNFINISHED'}: {path} last line: {last!r}\n")
     return 0 if verdict else 1
 
-
 def main() -> int:
     """Read a Stop event; --check-report exits 1 for an unfinished report."""
     if len(sys.argv) == 3 and sys.argv[1] == "--check-report":
@@ -393,7 +392,6 @@ def main() -> int:
         answer = {}
     sys.stdout.write(json.dumps(answer))
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())
