@@ -137,6 +137,11 @@ if [ "$SUBSYNC_URLS_CHANGED" = 1 ]; then
 fi
 DISCOVERY_CHANGED=$(install_file "$HERE/discovery.js" "$DEST/discovery.js")
 AI_CHANGED=$(install_file "$HERE/airecs.js" "$DEST/airecs.js")
+# The AI service loads its reply checks from the same folder, so a change there restarts it too
+AI_REPLY_CHANGED=$(install_file "$HERE/airecs-reply.js" "$DEST/airecs-reply.js")
+if [ "$AI_REPLY_CHANGED" = 1 ]; then
+    AI_CHANGED=1
+fi
 # The quantum-safe gateway runs the same channel code as the TV; the pairing keys stay in $DEST (paired.json, mode 600)
 SECURECHANNEL_CHANGED=$(install_file "$HERE/../service/securechannel.js" "$DEST/securechannel.js")
 MLKEM_CHANGED=$(install_file "$HERE/../service/mlkem.cjs" "$DEST/mlkem.cjs")

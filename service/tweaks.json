@@ -399,6 +399,12 @@
         "aiCandidates": 100,
         "aiTimeoutMs": 300000,
         "aiDeadlineMs": 360000,
+        "aiProviderTimeoutMs": 240000,
+        "aiRetryMax": 2,
+        "aiRetryBackoffMs": 250,
+        "aiInputMaxBytes": 65536,
+        "aiOutputMaxBytes": 65536,
+        "aiFallbackBudgetMs": 200,
         "billboardTitles": 6,
         "fatigueAfter": 6,
         "weights": {

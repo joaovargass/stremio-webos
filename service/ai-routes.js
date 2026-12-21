@@ -30,6 +30,29 @@ function failAiJob(job, req, period, reason) {
 
 var AI_BODY_MAX = 262144;
 var AI_ANSWER_MAX = 524288;
+// Request field the computer reads -> recommendations key in tweaks.json
+var AI_LIMIT_KEYS = {
+    providerTimeoutMs: 'aiProviderTimeoutMs',
+    retryMax: 'aiRetryMax',
+    retryBackoffMs: 'aiRetryBackoffMs',
+    inputMaxBytes: 'aiInputMaxBytes',
+    outputMaxBytes: 'aiOutputMaxBytes',
+    fallbackBudgetMs: 'aiFallbackBudgetMs'
+};
+
+function withLimits(text, recs) {
+    // The page's request plus the limits from tweaks.json; the computer clamps them, and limits sent by the page are dropped
+    var request;
+    try { request = JSON.parse(text); } catch (_) { return text; }
+    if (!request || typeof request !== 'object' || Array.isArray(request)) return text;
+    var limits = {};
+    Object.keys(AI_LIMIT_KEYS).forEach(function(name) {
+        var value = recs[AI_LIMIT_KEYS[name]];
+        if (typeof value === 'number' && isFinite(value)) limits[name] = Math.floor(value);
+    });
+    request.limits = limits;
+    return JSON.stringify(request);
+}
 // Live request and timer per period: kept out of the job object, which is answered as JSON
 var transport = {};
 
@@ -38,11 +61,12 @@ function jobView(period) {
     return job ? { status: job.status, at: job.at, answer: job.answer || null } : null;
 }
 
-function startAiJob(period, body) {
+function startAiJob(period, text) {
     var target = aiServer();
     if (!target) return false;
-    if (Buffer.byteLength(body) > AI_BODY_MAX) return false;
     var recs = state.tweaks.recommendations || {};
+    var body = withLimits(text, recs);
+    if (Buffer.byteLength(body) > AI_BODY_MAX) return false;
     var prior = transport[period];
     if (prior) {
         try { prior.req.destroy(); } catch (_) {}
@@ -92,4 +116,4 @@ function serveAi(req, res) {
     });
 }
 
-module.exports = { serveAi: serveAi, aiServer: aiServer };
+module.exports = { serveAi: serveAi, aiServer: aiServer, withLimits: withLimits };
