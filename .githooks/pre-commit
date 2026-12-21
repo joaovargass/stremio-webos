@@ -1,18 +1,25 @@
 #!/bin/sh
-# Fast local CI on commit. Chains a leftover .git/hooks/pre-commit when present.
+# Fast local CI on the staged tree. Chains a leftover .git/hooks/pre-commit when present.
 
 set -e
 
 ROOT=$(git rev-parse --show-toplevel)
 cd "$ROOT"
 
-branch=$(git rev-parse --abbrev-ref HEAD)
+# main is refused on the branch and on a detached HEAD that sits inside main.
+branch=$(git symbolic-ref -q --short HEAD || true)
+on_main=0
 if [ "$branch" = main ]; then
+  on_main=1
+elif [ -z "$branch" ] && git merge-base --is-ancestor HEAD refs/heads/main 2>/dev/null; then
+  on_main=1
+fi
+if [ "$on_main" = 1 ]; then
   printf '%s\n' "Commit blocked: main receives work from dev after make ci. Commit on a short-lived branch." >&2
   exit 1
 fi
 
-"$ROOT/tools/run-local-ci.sh" fast
+"$ROOT/tools/run-local-ci.sh" fast --index
 
 legacy="$(git rev-parse --git-common-dir)/hooks/pre-commit"
 if [ -x "$legacy" ]; then

@@ -1,8 +1,21 @@
 #!/bin/sh
-# Keep a leftover .git/hooks/pre-merge-commit running under core.hooksPath=.githooks.
+# A merge into main needs a merge gate pass for the exact tree (tools/merge-gate.sh check, run for
+# the pull request). Any other merge runs the fast CI on the merged tree. Chains a leftover
+# .git/hooks/pre-merge-commit.
+
+set -e
+
+ROOT=$(git rev-parse --show-toplevel)
+cd "$ROOT"
+
+branch=$(git symbolic-ref -q --short HEAD || true)
+if [ "$branch" = main ]; then
+  "$ROOT/tools/merge-gate.sh" verify "$(git write-tree)" || exit 1
+else
+  "$ROOT/tools/run-local-ci.sh" fast --index
+fi
 
 legacy="$(git rev-parse --git-common-dir)/hooks/pre-merge-commit"
 if [ -x "$legacy" ]; then
-  exec "$legacy" "$@"
+  "$legacy" "$@"
 fi
-exit 0

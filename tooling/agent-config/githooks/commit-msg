@@ -1,12 +1,29 @@
 #!/bin/sh
+# Drop agent attribution trailers in any letter case, trim trailing blank lines, and refuse a
+# subject longer than 50 characters. The subject is the first paragraph joined by spaces, as git
+# reads it.
 
-# Drop agent attribution trailers that a host may append to the message.
-sed -i.bak -E '/^[[:space:]]*(Co-authored-by|Made-with|Generated-by):.*([Cc]ursor|[Gg]rok|[Cc]laude|[Cc]odex|[Oo]pen[Cc]ode|[Aa]nthropic|[Oo]pen[Aa][Ii])/d' "$1" && rm -f "$1.bak"
-# Trim trailing blank lines left by the removal.
-printf '%s\n' "$(cat "$1")" > "$1.tmp" && mv "$1.tmp" "$1"
+set -e
 
-# Refuse a commit whose subject line is longer than 50 characters.
-subject=$(sed -n '1p' "$1" | tr -d '\r')
+tmp=$(mktemp)
+trap 'rm -f "$tmp"' EXIT
+
+awk '
+  {
+    low = tolower($0)
+    if (low ~ /^[ \t]*(co-authored-by|made-with|generated-by):/ && \
+        low ~ /(cursor|grok|claude|codex|opencode|anthropic|openai)/) next
+  }
+  /^[ \t]*\r?$/ { blank++; next }
+  { for (; blank > 0; blank--) print ""; print }
+' "$1" >"$tmp"
+cat "$tmp" >"$1"
+
+subject=$(awk '
+  /^[ \t]*\r?$/ { if (started) exit; next }
+  { started = 1; sub(/\r$/, ""); s = (s == "" ? $0 : s " " $0) }
+  END { print s }
+' "$1")
 length=$(printf '%s' "$subject" | wc -m | tr -d ' ')
 if [ "$length" -gt 50 ]; then
   printf '%s\n' "Commit subject is ${length} characters; the limit is 50." >&2

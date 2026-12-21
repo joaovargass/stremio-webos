@@ -1,26 +1,60 @@
 #!/bin/sh
-# Full local CI when pushing to dev or main. Fast CI on other branches.
-# Chains a leftover .git/hooks/pre-push when present.
+# CI on the commit being pushed, never on the checkout: full when the target is dev or main, fast
+# otherwise. A push to main also needs a merge gate pass for the tree. Chains a leftover
+# .git/hooks/pre-push and hands it the same refs on stdin.
 
 set -e
 
 ROOT=$(git rev-parse --show-toplevel)
 cd "$ROOT"
 
-full=0
-while read -r _ _ remote_ref _; do
-  case "$remote_ref" in
-    refs/heads/dev|refs/heads/main) full=1 ;;
-  esac
-done
+refs=$(mktemp)
+trap 'rm -f "$refs"' EXIT
+cat >"$refs"
 
-if [ "$full" = 1 ]; then
-  "$ROOT/tools/run-local-ci.sh" full
-else
-  "$ROOT/tools/run-local-ci.sh" fast
-fi
+# Commits the remote does not have yet, for the secret scan.
+pushed_range() {
+  local_sha=$1
+  remote_sha=$2
+  case "$remote_sha" in
+    *[!0]*)
+      if git cat-file -e "$remote_sha^{commit}" 2>/dev/null; then
+        printf '%s\n' "$remote_sha..$local_sha"
+        return 0
+      fi
+      ;;
+  esac
+  printf '%s\n' "$local_sha --not --remotes"
+}
+
+check_ref() {
+  local_sha=$1
+  remote_ref=$2
+  remote_sha=$3
+  mode=fast
+  case "$remote_ref" in
+    refs/heads/main)
+      "$ROOT/tools/merge-gate.sh" verify "$(git rev-parse "$local_sha^{tree}")" || exit 1
+      mode=full
+      ;;
+    refs/heads/dev) mode=full ;;
+  esac
+  "$ROOT/tools/run-local-ci.sh" "$mode" --rev "$local_sha" --scan "$(pushed_range "$local_sha" "$remote_sha")"
+}
+
+while read -r _ local_sha remote_ref remote_sha; do
+  case "$local_sha" in
+    *[!0]*) check_ref "$local_sha" "$remote_ref" "$remote_sha" ;;
+    *)
+      if [ "$remote_ref" = refs/heads/main ]; then
+        printf '%s\n' "Push blocked: main is never deleted." >&2
+        exit 1
+      fi
+      ;;
+  esac
+done <"$refs"
 
 legacy="$(git rev-parse --git-common-dir)/hooks/pre-push"
 if [ -x "$legacy" ]; then
-  "$legacy" "$@"
+  "$legacy" "$@" <"$refs"
 fi

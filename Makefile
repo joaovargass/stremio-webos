@@ -12,6 +12,7 @@ VIDAA_REF = 208d437e5138adff0865443a2a88c4fcee84ece6
 # SHA-256 of the $(VIDAA_REPO) tarball after the redirect to codeload (curl -L), as saved by the recipe below.
 VIDAA_SHA256 := 1882d5aee965f7ee18353b5977ced335f05257751e83f4adc7516c5f74415bd2
 ALLOW_UNVERIFIED ?=
+CI_ARGS ?=
 VIDAA_REPO = https://github.com/NoobyGains/stremio-vidaa-tv/archive/$(VIDAA_REF).tar.gz
 TWEAKS = tweaks.json webos-ui.css webos-skin.css webos-compat.js webos-shared.js webos-lan-pair.js webos-guest-login.js webos-guest-login-ui.js webos-addons-sync.js webos-shell-bridge.js webos-icons.js webos-i18n.js webos-i18n-pt.js webos-profiles.js webos-evidence.js webos-recs-store.js webos-recs.js webos-enhance-rank.js webos-enhance.js webos-retry.js webos-subs.js webos-subsync.js webos-embedsubs.js webos-doctor-core.js webos-doctor-switch.js webos-doctor.js webos-sources-cards.js webos-sources.js webos-settings-network.js webos-settings.js webos-diag.js webos-details.js webos-home-trailer.js webos-home.js webos-search.js webos-layer.js webos-debug.js webos-logview.js
 APP_ID := $(shell python3 -c "import json; print(json.load(open('app/appinfo.json'))['id'])" 2>/dev/null)
@@ -40,7 +41,7 @@ MACAPP_CARGO_HOME := $(MACAPP_SDK)/cargo
 MACAPP_RUSTUP_HOME := $(MACAPP_SDK)/rustup
 MACAPP_TARGET := /private/tmp/macapp-target
 
-.PHONY: build package deploy launch restart clean ffmpeg lint-css check-profiles samsung-package macapp-build ci ci-fast hooks lint syntax
+.PHONY: build package deploy launch restart clean ffmpeg lint-css check-profiles samsung-package macapp-build ci ci-fast hooks lint syntax test
 
 $(SERVER_STAMP): Makefile tools/patch-webos-server.py
 	@echo "==> Downloading Stremio server v$(SERVER_VERSION)..."
@@ -84,14 +85,18 @@ lint:
 syntax:
 	@tools/run-local-ci.sh syntax
 
+test:
+	@tools/run-local-ci.sh test
+
+# CI_ARGS picks the source: empty is the working tree (preview), `--rev <commit>` a committed tree.
 ci-fast:
-	@tools/run-local-ci.sh fast
+	@tools/run-local-ci.sh fast $(CI_ARGS)
 
 ci:
-	@tools/run-local-ci.sh full
+	@tools/run-local-ci.sh full $(CI_ARGS)
 
 hooks:
-	@chmod +x .githooks/commit-msg .githooks/prepare-commit-msg .githooks/pre-commit .githooks/pre-push .githooks/pre-merge-commit tools/run-local-ci.sh
+	@chmod +x .githooks/* tools/run-local-ci.sh tools/merge-gate.sh tools/ci-snapshot.sh
 	@current=$$(git config --get core.hooksPath || true); \
 	if [ -z "$$current" ]; then \
 		git config core.hooksPath .githooks; \
@@ -148,7 +153,7 @@ service/www/.build-$(VIDAA_REF).stamp: $(SERVER_STAMP) $(PATCH_DEPS) patches ser
 		echo "    Applying $$(basename $$p)..."; \
 		patch $$vflag --batch --forward --fuzz=0 -p0 -d "$$www" < "$$p" || { echo "FAILED $$p"; exit 1; }; \
 	done; \
-	if find "$$www" -name '*.rej' | grep -q .; then \
+	if [ -n "$$(find "$$www" -name '*.rej' -print -quit)" ]; then \
 		echo "ERROR: patch left .rej files"; find "$$www" -name '*.rej'; exit 1; \
 	fi; \
 	find "$$www" -name '*.orig' -delete; \
