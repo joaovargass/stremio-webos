@@ -257,14 +257,16 @@ function wiringChecks(suite) {
     assert.ok(src.indexOf('Node 16') !== -1);
   });
 
-  suite.ok('launch.js requires bootstrap after APP_PATH and does not dispatch /pair', function () {
+  suite.ok('launch.js dispatches /pair through the bootstrapped handler', function () {
     var src = fs.readFileSync(LAUNCH, 'utf8');
     var appAt = src.indexOf('process.env.APP_PATH');
     var bootAt = src.indexOf("require('./pairing/bootstrap')");
     assert.ok(appAt !== -1);
     assert.ok(bootAt !== -1);
     assert.ok(appAt < bootAt);
-    assert.strictEqual(src.indexOf("urlPath === '/pair'"), -1);
+    var dispatchAt = src.indexOf("if (urlPath === '/pair') return state.phonePair.handler.onRequest(req, res);");
+    assert.ok(dispatchAt !== -1);
+    assert.ok(dispatchAt > bootAt);
     assert.ok(src.indexOf("urlPath === '/__tweaks/pair'") !== -1);
   });
 

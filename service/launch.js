@@ -138,6 +138,7 @@ function dispatchRequest(req, res) {
     if (rawPath === '/__tweaks' || rawPath === '/__tweaks/' || urlPath.indexOf('/__tweaks/') === 0) {
         return dispatchTweaks(req, res, urlPath === '/__tweaks' ? '/__tweaks' : urlPath);
     }
+    if (urlPath === '/pair') return state.phonePair.handler.onRequest(req, res);
     if (urlPath === '/device-info') return afterLoopback(req, res, function() { return diagnostics.serveDeviceInfo(res); });
     if (urlPath === '/subtitles.vtt' && (state.tweaks.subtitles || {}).convert !== false) return subtitleRoutes.serveSubtitles(req, res);
     staticFiles.serveStatic(urlPath, res, runGuarded('Streaming proxy', function() {

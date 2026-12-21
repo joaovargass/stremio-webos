@@ -189,7 +189,7 @@ package: build ffmpeg
 	rm -f "$$IPK"; \
 	staged=$$(mktemp -d); \
 	trap 'rm -rf "$$staged"' EXIT; \
-	rsync -a --exclude '.*' --exclude '*.orig' --exclude 'playwright.config.js' --exclude 'server-settings.json' app service "$$staged"/; \
+	rsync -a --exclude '.*' --exclude '*.orig' --exclude 'playwright.config.js' --exclude 'server-settings.json' --exclude '/service/pairing/test/***' --exclude '/service/**/test/***' app service "$$staged"/; \
 	test "$$(stat -f %OLp "$$staged/service/server.js" 2>/dev/null || stat -c %a "$$staged/service/server.js")" = 644; \
 	ares-package --no-minify "$$staged"/app "$$staged"/service -o .; \
 	test -f "$$IPK"
