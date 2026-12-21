@@ -396,8 +396,7 @@ tmp/stremio-webos25/harness/consolidation/iphone-home-server/GUIA-LINUX.md	guide
 tmp/stremio-webos25/harness/consolidation/iphone-home-server/proposals/host-fixture-artifacts/**	artifact	Host-only R77 fixture build and selftest outputs; no device I/O	IPT-032 worker	transient	
 tmp/stremio-webos25/harness/consolidation/netflix-audit/private/**	evidence	Private Netflix logged-in captures, path and hash only	unit	permanent	
 tmp/stremio-webos25/harness/consolidation/**	plan work	Plan consolidation inputs and handoffs	orchestrator	consolidate	folded into the plan, then deleted
-tmp/stremio-webos25/harness/complaints/complaint-register.md	register	Register owner complaints and enforcing mechanisms	orchestrator	permanent	
-tmp/stremio-webos25/harness/complaints/**	register	Complaint register	orchestrator	permanent	reviewed at every audit tick
+tmp/stremio-webos25/harness/complaints/complaint-register.md	register	Register owner complaints and enforcing mechanisms	orchestrator	permanent	Reviewed at every audit tick
 tmp/stremio-webos25/harness/creation-register.md	register	Creation register of agent-made items	orchestrator	permanent	reviewed at every audit tick
 tmp/stremio-webos25/harness/registry/**	register	Path registry	orchestrator	permanent	extended by the reorganization
 tmp/stremio-webos25/harness/intake/**	worksheet	Intake worksheets of owner requests	orchestrator	delete	deleted when the request is closed and recorded in the plan
@@ -1333,6 +1332,7 @@ tmp/stremio-webos25/harness/implementation/pairing-phone-page-evidence.md	eviden
 tmp/stremio-webos25/harness/implementation/netflix-loggedin-map.md	document	Logged-in Netflix screen map	orchestrator	permanent	Route map and blocker state for logged-in Netflix audit.
 tmp/stremio-webos25/harness/implementation/plan-states-evidence.md	evidence	MASTER task status changes with 2026-12-21 evidence	plan-states unit	consolidate	
 tmp/stremio-webos25/harness/implementation/plan-states-notes.md	note	Handoff notes for MASTER task status alignment	plan-states unit	transient	
+tmp/stremio-webos25/harness/implementation/pairing-hardening-inventory.md	report	Read-only inventory of remaining phone-pairing hardening items (state file containment, /pair/ trailing slash, GET /pair content, TweetNaCl and no-BigInt ML-KEM)	research sub-agent (pairing hardening inventory)	transient	Retain until inventory findings are resolved or classified in the plan
 tmp/stremio-webos25/harness/**	harness data	Gate, TV batch, tests and run data (first match wins: earlier specific rows keep their own lifecycle)	orchestrator	transient	classified at the reorganization: used by the final plan or deleted
 tmp/stremio-webos25/shots/**	evidence	Screenshots of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
 tmp/stremio-webos25/videos/**	evidence	Videos of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
