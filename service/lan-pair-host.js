@@ -10,12 +10,17 @@ var cachedNames = null;
 
 function hostNameOnly(normalized) {
     if (!normalized) return '';
+    var name;
     if (normalized.charAt(0) === '[') {
         var end = normalized.indexOf(']');
-        return end === -1 ? '' : normalized.slice(1, end);
+        name = end === -1 ? '' : normalized.slice(1, end);
+    } else if (nodeNet.isIP(normalized)) {
+        name = normalized;
+    } else {
+        var idx = normalized.lastIndexOf(':');
+        name = idx === -1 ? normalized : normalized.slice(0, idx);
     }
-    var idx = normalized.lastIndexOf(':');
-    return idx === -1 ? normalized : normalized.slice(0, idx);
+    return String(name || '').toLowerCase().replace(/\.$/, '');
 }
 
 function pushName(names, value) {

@@ -41,9 +41,24 @@ DEST="${GATEWAY_DIR:-$HOME/Library/Application Support/stremio-lan-server}"
 umask 077
 mkdir -p "$DEST"
 LOCK="$DEST/.lan-pairing.lock.d"
+PIDFILE="$LOCK/pid"
 tmp=""
-# A live run holds the lock for under a second, so an older one was left by a killed run
-if [ -n "$(find "$LOCK" -maxdepth 0 -mmin +1 2>/dev/null)" ]; then rmdir "$LOCK" 2>/dev/null || true; fi
+# A live run holds the lock; a leftover whose pid is gone was left by a killed run
+if [ -d "$LOCK" ]; then
+    oldpid=""
+    [ -f "$PIDFILE" ] && oldpid="$(cat "$PIDFILE" 2>/dev/null || true)"
+    # A lock with no pid yet may belong to a run that is just starting, so only an old one is stale
+    stale=""
+    if [ -z "$oldpid" ]; then
+        stale="$(find "$LOCK" -maxdepth 0 -mmin +1 2>/dev/null)"
+    elif ! kill -0 "$oldpid" 2>/dev/null; then
+        stale=1
+    fi
+    if [ -n "$stale" ]; then
+        rm -f "$PIDFILE"
+        rmdir "$LOCK" 2>/dev/null || true
+    fi
+fi
 tries=0
 while ! mkdir "$LOCK" 2>/dev/null; do
     tries=$((tries + 1))
@@ -53,7 +68,8 @@ while ! mkdir "$LOCK" 2>/dev/null; do
     fi
     sleep 0.1
 done
-trap 'rmdir "$LOCK" 2>/dev/null; [ -z "$tmp" ] || rm -f "$tmp"' EXIT
+echo $$ > "$PIDFILE"
+trap 'rm -f "$PIDFILE"; rmdir "$LOCK" 2>/dev/null; [ -z "$tmp" ] || rm -f "$tmp"' EXIT
 if [ -f "$DEST/lan-pairing.json" ]; then
     set +e
     "$NODE_BIN" -e 'try{const j=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); process.exit(Date.now()<j.expiresAt?3:0)}catch(e){process.exit(0)}' "$DEST/lan-pairing.json"
@@ -68,6 +84,6 @@ tmp="$(mktemp "$DEST/.lan-pairing.XXXXXX")"
 printf '{"code":"%s","expiresAt":%s,"attempts":0}\n' "$CODE" "$(( ($(date +%s) + 300) * 1000 ))" > "$tmp"
 chmod 600 "$tmp"
 mv "$tmp" "$DEST/lan-pairing.json"
-trap 'rmdir "$LOCK" 2>/dev/null' EXIT
+trap 'rm -f "$PIDFILE"; rmdir "$LOCK" 2>/dev/null' EXIT
 echo "LAN pairing open for 5 minutes. Enter the ${DIGITS}-digit code on the client."
 echo "$CODE"

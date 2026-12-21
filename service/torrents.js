@@ -240,10 +240,6 @@ function serveMirror(req, res) {
 function serveForget(req, res) {
     if (!control.requirePost(req, res)) return;
     var hash = String(url.parse(req.url, true).query.hash || '').toLowerCase();
-    if (!hash) {
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        return res.end(JSON.stringify({ hash: hash, removed: [] }));
-    }
     if (!/^[0-9a-f]{40}$/.test(hash)) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify({ hash: hash, removed: [] }));

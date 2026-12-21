@@ -237,6 +237,14 @@ function takeWindowFile() {
     return true;
 }
 
+function cleanDeviceName(name) {
+    var text = String(name || '');
+    if (typeof text.normalize === 'function') text = text.normalize('NFC');
+    // Drop C0, DEL, and format marks that can spoof the paired-device list, then keep 80 code points.
+    text = text.replace(/[\u0000-\u001f\u007f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u08e2\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]/g, '');
+    return Array.from(text).slice(0, 80).join('');
+}
+
 function claimDevice(code, name) {
     var window = readWindow();
     if (!window) return { denied: true };
@@ -259,7 +267,7 @@ function claimDevice(code, name) {
     var raw = crypto.randomBytes(32);
     loaded.devices[tokenIdOf(raw)] = {
         tokenHash: tokenHashOf(raw).toString('hex'),
-        name: String(name || '').replace(/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/g, '').slice(0, 80),
+        name: cleanDeviceName(name),
         pairedAt: new Date().toISOString(),
         lastUsed: new Date().toISOString()
     };
@@ -281,8 +289,7 @@ function matchToken(token) {
     var id = tokenIdOf(raw);
     var now = Date.now();
     row.lastUsed = new Date().toISOString();
-    var idleDays = (servers().lanPair || {}).idleDays || 0;
-    if (idleDays || !lastFlushMs[id] || now - lastFlushMs[id] >= LAST_USED_FLUSH_MS) {
+    if (!lastFlushMs[id] || now - lastFlushMs[id] >= LAST_USED_FLUSH_MS) {
         lastFlushMs[id] = now;
         try { saveDevices(store); } catch (_) {}
     }
