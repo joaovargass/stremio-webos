@@ -211,11 +211,11 @@
             editMark();
             return;
         }
-        // From Settings, Back closes the picker; at start it stays, so leaving it would close the app
+        // From Settings or over login, Back closes the picker; at start it stays, so leaving it would close the app
         var last = cells.length - 1;
         var onRow = focus < last;
         if (code === KEYS.back || code === KEYS.escape) {
-            if (stacked) closeGate();
+            if (stacked || overLogin()) closeGate();
             return;
         }
         if (code === KEYS.left && onRow) focus = Math.max(0, focus - 1);
@@ -233,12 +233,17 @@
         window.__twkPanels.closed('profiles');
     }
 
+    function overLogin() {
+        // Login is not an authenticated start screen, so Back may leave the picker
+        return (location.hash || '').indexOf('#/login') === 0;
+    }
+
     function show() {
         // The picker over everything; the last viewer has the focus
         if (gate) return;
         managing = false;
         editing = null;
-        stacked = window.__twkPanels.current() === 'settings';
+        stacked = window.__twkPanels.current() === 'settings' || overLogin();
         gate = document.body.appendChild(element('div', 'twk-profiles'));
         // Whatever plays behind the picker stops (the billboard trailer)
         window.dispatchEvent(new CustomEvent('twk-profiles-open'));
