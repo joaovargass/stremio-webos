@@ -40,6 +40,7 @@ stremio-webos/service/webos-guest-login.js	source	Local guest login control copi
 stremio-webos/mac/subsync.js	source	Guard subtitle sync media and loopback playlist routes	orchestrator	permanent	
 stremio-webos/mac/subsync-urls.js	source	Validate and rewrite subtitle sync media URLs and playlists	orchestrator	permanent	
 stremio-webos/CLAUDE.md	documentation	Document subtitle sync URL guard behavior	orchestrator	permanent	
+stremio-webos/service/pairing/*.js	module	Pairing protocol primitive errors and wire encoding	Pairing protocol primitives (PW-01)	permanent	Two pure CommonJS modules; no I/O or listener.
 stremio-webos/**	product	Product repository tracked by git	product tasks	permanent	history in git
 tmp/stremio-webos25/REQUESTS.md	plan document	Owner requests by topic	orchestrator	permanent	rewritten as one final version
 tmp/stremio-webos25/REQUESTS_INBOX.md	raw input	Raw owner messages	orchestrator	consolidate	folded into REQUESTS.md topics, then deleted

@@ -35,6 +35,12 @@ EARLY_STOP = re.compile(
     re.IGNORECASE,
 )
 CONTEXT_STOP_FLOOR = 0.5
+UNFINISHED = re.compile(
+    r"não conclu|não executei|ainda não|ainda faltam|continuam pendentes|vou retomar|remains? outstanding"
+    r"|did not (?:complete|finish|run)|have not (?:completed|finished)|not yet (?:complete|finished|done)|will resume",
+    re.IGNORECASE,
+)
+EXTERNAL_BLOCKER = re.compile(r"credential|login|token|permission|quota|limit|approval|owner", re.IGNORECASE)
 GIVE_UP = re.compile(r"^\W*(incomplete|i did not|i have not|not completed|unfinished)", re.IGNORECASE)
 REPORT_PATHS = (
     re.compile(r"DELIVERABLE\s*:\s*`?(/[^\n`]*?\.(?:md|txt|tsv|json))(?=[\s`(),;]|$)"),
@@ -166,6 +172,9 @@ def _deliverable(brief: str, cwd: Path) -> tuple[Path | None, str]:
         if not match:
             continue
         raw = Path(match.group(1))
+        # Briefs define T as the task folder.
+        if raw.parts[:1] == ("T",):
+            raw = TASK_ROOT.joinpath(*raw.parts[1:])
         candidates = [raw] if raw.is_absolute() else [TASK_ROOT / raw, cwd / raw, PROJECT / raw]
         contained = []
         for path in candidates:
@@ -191,7 +200,8 @@ def _launch_briefs(messages: list[tuple[str, str]]) -> list[str]:
             continue
         body = [ln.strip() for ln in text.lstrip("\ufeff").splitlines() if ln.strip()]
         # Only a launch brief opens with the role line; a later steering mention must not replace it.
-        if len(body) > 1 and body[1].startswith(WORKER_MARK):
+        # T3 may add one "Act as the ... sub-agent" line before the role line.
+        if any(ln.startswith(WORKER_MARK) for ln in body[1:3]):
             found.append(text)
     return found
 
@@ -257,7 +267,10 @@ def _early_context_stop(final: str, last: str, rollout: Path) -> str:
     early_line = next((line for line in (last, final_last) if EARLY_STOP.search(line)), "")
     if _is_verdict(early_line) and BLOCKER_KINDS.search(early_line.partition(":")[2]):
         early_line = ""
-    if not early_line:
+    # A unit that says its own work is not done, with no outside blocker, has not earned a verdict.
+    verdict = VERDICT.match(final_last) or VERDICT.match(final)
+    gave_up = bool(UNFINISHED.search(final)) and not EXTERNAL_BLOCKER.search(final)
+    if not early_line and not (gave_up and (verdict is None or verdict.group(1).lower() in ("fail", "blocked"))):
         return ""
     share = _context_use(rollout)
     if share is None or share >= CONTEXT_STOP_FLOOR:
