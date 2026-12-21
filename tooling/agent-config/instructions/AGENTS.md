@@ -145,6 +145,9 @@ Provider-agnostic duties are generated from `tmp/stremio-webos25/tools/agent-hoo
 - Workers never commit or push. The principal chat may commit, merge and push at any time, main included; forced pushes, deletion of main and the upstream remote stay forbidden.
 - Commit titles: title only, at most 50 characters, imperative, atomic. No agent names, `Co-Authored-By` or AI attribution anywhere in git: commits, branches, authors, tags or PRs.
 - Branches: main is stable, dev is integration, and short-lived `feat/*`, `fix/*`, `chore/*` and `docs/*` start from dev. Main receives work from dev after the local CI passes. There is no GitHub Actions CI. Every change passes `tmp/stremio-webos25/harness/gate.cjs` and the repository formatter and linter. Never bypass the gate, formatter or linter.
+- Every file the project uses is versioned in a repository (the public product fork, or a private project repository for everything else); credentials and private captures are never versioned.
+- tmp/ holds only plans and working notes: code, its documentation, generators, agent configs, hooks, guards and checkers are versioned in a repository, never only in tmp. Exception: proof that something works (evidence, proof scripts) stays in tmp and is kept, not trashed.
+- Original projects are watched, never merged automatically: keep a saved snapshot of each new upstream main, review its changes and adapt the wanted ones through pull requests; update the pinned server version and frontend commit the same way. All of this is for the next versions; v1 keeps its pins.
 - Evidence lives under `tmp/stremio-webos25/`, cited by absolute path. Binaries are never committed.
 
 ## Periodic progress audit
