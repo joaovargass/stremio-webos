@@ -142,7 +142,9 @@ function dispatchTweaks(req, res, urlPath) {
 // Pairing is absent below its Node floor and after a startup error.
 function dispatchPair(req, res) {
     var handler = state.phonePair && state.phonePair.handler;
-    if (handler) return handler.onRequest(req, res);
+    // The listener can be reachable from the LAN through coreUrl even with bindLan off.
+    var lanAllowed = !!(state.tweaks.servers || {}).bindLan;
+    if (handler && (lanAllowed || lanPair.trustedLocal(req))) return handler.onRequest(req, res);
     res.writeHead(404, {'Cache-Control': 'no-store'});
     res.end();
 }
