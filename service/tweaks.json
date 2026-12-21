@@ -18,6 +18,14 @@
         "lanPair": {
             "idleDays": 0
         },
+        "phonePair": {
+            "windowMs": 120000,
+            "sessionTtlMs": 120000,
+            "approvalMs": 60000,
+            "holdMs": 60000,
+            "idleMs": 190000,
+            "stateFile": "pairing-state.json"
+        },
         "publicOrigins": [],
         "discover": {
             "enabled": true,

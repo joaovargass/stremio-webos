@@ -20,6 +20,14 @@ var DEFAULT_TWEAKS = {
         bindLan: false,
         bindHost: '0.0.0.0',
         lanPair: { idleDays: 0 },
+        phonePair: {
+            windowMs: 120000,
+            sessionTtlMs: 120000,
+            approvalMs: 60000,
+            holdMs: 60000,
+            idleMs: 190000,
+            stateFile: 'pairing-state.json'
+        },
         publicOrigins: []
     }
 };
@@ -70,6 +78,7 @@ function loadTweaks() {
     if (typeof tweaks.servers.bindLan !== 'boolean') tweaks.servers.bindLan = false;
     if (!tweaks.servers.bindHost) tweaks.servers.bindHost = '0.0.0.0';
     if (!tweaks.servers.lanPair) tweaks.servers.lanPair = { idleDays: 0 };
+    if (!tweaks.servers.phonePair) tweaks.servers.phonePair = DEFAULT_TWEAKS.servers.phonePair;
     if (!Array.isArray(tweaks.servers.publicOrigins)) tweaks.servers.publicOrigins = [];
     return tweaks;
 }

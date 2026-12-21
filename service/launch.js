@@ -23,6 +23,12 @@ var path = require('path');
 var url = require('url');
 var Service = loadServiceModule();
 var state = require('./state');
+try {
+    state.phonePair = require('./pairing/bootstrap').start({ state: state });
+} catch (err) {
+    console.error('[service] Pairing bootstrap failed: ' + (err && err.message ? err.message : err));
+    state.phonePair = { constructed: false, reason: err && err.message ? err.message : String(err) };
+}
 var control = require('./control');
 var lanPair = require('./lan-pair');
 var staticFiles = require('./static');
