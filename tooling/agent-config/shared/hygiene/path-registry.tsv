@@ -49,11 +49,13 @@ stremio-webos/service/pairing/lockout.js	module	Pairing lockout ladder, token bu
 stremio-webos/service/pairing/state-store.js	module	Atomic 0600 pairing state file with PID lock and in-process queue	Pairing lockout and state store (PW-03)	permanent	Scratch paths in tests; no TV APP_PATH write in this unit.
 stremio-webos/service/pairing/admission.js	module	Pairing /pair Host Origin method content-type body cap and timingSafeEqual admission	Pairing admission (PW-05)	permanent	Empty allowedHosts denies with 421. Pure functions, no listener.
 stremio-webos/service/pairing/mlkem768.js	module	ML-KEM-768 pairing adapter wrapping product mlkem.cjs with seeded keygen	Pairing ML-KEM product adapter (PW-07)	permanent	Relative require of ../mlkem.cjs only; Node 16 seeded keygen; no fake KEM.
+stremio-webos/service/pairing/hosts.js	module	Build pairing allowedHosts from loopback Host:port and lan-pair-host names	Pairing host allowlist (PW-21)	permanent	bindLan false is loopback names only. Empty list denies. No listener.
 stremio-webos/service/pairing/*.js	module	Pairing protocol primitive errors and wire encoding	Pairing protocol primitives (PW-01)	permanent	Two pure CommonJS modules; no I/O or listener.
 stremio-webos/service/pairing/test/test-lockout.js	test	Fourteen lockout and state-store checks including persistence and owner clear	Pairing lockout and state store (PW-03)	permanent	Scratch pairing-state.json under test/.tmp; never lan-devices.json.
 stremio-webos/service/pairing/test/test-admission.js	test	Admission checks for Host Origin method content-type body cap timingSafeEqual and empty allowlist	Pairing admission (PW-05)	permanent	Draft 9 checks plus empty allowedHosts 421. Node 16.20.2.
 stremio-webos/service/pairing/test/test-real-kem.js	test	Two real-KEM checks: ML-KEM-768 sizes/interface and honest encapsulate/decapsulate	Pairing ML-KEM product adapter (PW-07)	permanent	Seeded keygen via crypto.randomBytes(64). PairingService flow is a later unit.
 stremio-webos/service/pairing/test/test-mlkem768.js	test	Adapter checks: lengths, caller m, implicit rejection, Node 12 parse fail	Pairing ML-KEM product adapter (PW-07)	permanent	Spawns official Node 12.22.12; require ../mlkem.cjs must SyntaxError.
+stremio-webos/service/pairing/test/test-hosts.js	test	Host allowlist checks: loopback admitted, unknown Host 421, empty list denies	Pairing host allowlist (PW-21)	permanent	Node 16.20.2. No HTTP listener. Node 12 syntax scan on hosts.js.
 stremio-webos/service/pairing/test/**/*.js	test	Pairing encoding and transcript tests plus Node 12 harness	Pairing transcript and hybrid (PW-02)	permanent	test-encoding.js covers M1-M9 sizes and the encoding review defects; test-transcript.js is 11 SAS/HKDF checks.
 stremio-webos/**	product	Product repository tracked by git	product tasks	permanent	history in git
 tmp/stremio-webos25/REQUESTS.md	plan document	Owner requests by topic	orchestrator	permanent	rewritten as one final version
@@ -1307,6 +1309,9 @@ tmp/stremio-webos25/harness/implementation/guest-per-account-notes.md	notes	Work
 tmp/stremio-webos25/harness/implementation/guest-per-account-evidence.md	evidence	Chromium 68 before/after proof of per-account guest backup	guest-per-account unit	transient	
 tmp/stremio-webos25/harness/implementation/pairing-pw05-*.md	evidence	Pairing admission implementation notes and acceptance evidence	Pairing admission (PW-05)	permanent	Node 16.20.2 admission checks including empty allowedHosts deny.
 tmp/stremio-webos25/harness/implementation/pairing-pw07-*.md	evidence	Pairing ML-KEM product adapter implementation notes and acceptance evidence	Pairing ML-KEM product adapter (PW-07)	permanent	Node 16.20.2 real-KEM and adapter checks; Node 12.22 parse fail of mlkem.cjs.
+tmp/stremio-webos25/harness/implementation/pairing-pw21-notes.md	notes	Worker notes for Pairing host allowlist (PW-21)	Pairing host allowlist (PW-21)	transient	
+tmp/stremio-webos25/harness/implementation/pairing-pw11-*.md	evidence	Pairing i18n strings implementation notes and acceptance evidence	Pairing i18n strings (PW-11)	permanent	
+tmp/stremio-webos25/harness/implementation/pairing-pw21-evidence.md	evidence	Evidence for Pairing host allowlist (PW-21)	Pairing host allowlist (PW-21)	transient	
 tmp/stremio-webos25/harness/**	harness data	Gate, TV batch, tests and run data (first match wins: earlier specific rows keep their own lifecycle)	orchestrator	transient	classified at the reorganization: used by the final plan or deleted
 tmp/stremio-webos25/shots/**	evidence	Screenshots of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
 tmp/stremio-webos25/videos/**	evidence	Videos of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
