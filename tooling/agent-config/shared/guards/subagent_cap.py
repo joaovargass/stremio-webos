@@ -185,7 +185,7 @@ def judge(payload: object) -> tuple[int, str]:
         return 2, (
             "Unit size: delegate_task denied. The brief lacks: " + ", ".join(missing) + ". "
             "State CONTEXT BUDGET (stop at 60 percent of the context window, 80 at most with notes), "
-            "WORK SIZE (items and chunk size, about 30 minutes), a NOTES FILE path and RECONTEXTUALIZE "
+            "WORK SIZE (items and chunk size, sized for a run of 25 to 40 minutes), a NOTES FILE path and RECONTEXTUALIZE "
             "(after compaction re-read the brief, the notes file and AGENTS.md), and a DELIVERABLE: line naming the report "
             "whose last line is DONE, PASS, FAIL or BLOCKED (the Stop gate holds the unit until it does), or split the task. "
             "The brief must start with the line ROLE: delegated worker, followed by one sentence saying "
