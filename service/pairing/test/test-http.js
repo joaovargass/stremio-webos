@@ -81,6 +81,28 @@ function optionsAndPath(suite) {
   });
 }
 
+function trailingSlash(suite) {
+  return suite.okAsync('/pair/ and /pair/?asset=js are 404 for GET and POST, never the page', function () {
+    return withHttp(function (server, service, addr) {
+      var paths = ['/pair/', '/pair/?asset=js', '/pair//', '/pair/x'];
+      return paths.reduce(function (chain, urlPath) {
+        return chain.then(function () {
+          return client.get(addr, { path: urlPath });
+        }).then(function (res) {
+          assert.strictEqual(res.status, 404, 'GET ' + urlPath);
+          assert.strictEqual(client.errorCode(res), 'not-found');
+          assert.strictEqual(res.body.toString('utf8').indexOf('<html'), -1);
+          security(res);
+          noCors(res);
+          return client.post(addr, { path: urlPath, body: Buffer.alloc(10) });
+        }).then(function (res) {
+          assert.strictEqual(res.status, 404, 'POST ' + urlPath);
+        });
+      }, Promise.resolve());
+    });
+  });
+}
+
 function postAdmission(suite) {
   return suite.okAsync('POST reuses admission: Host, Origin, type, 4096 cap', function () {
     return withHttp(function (server, service, addr) {
@@ -202,6 +224,7 @@ function run() {
     getPage,
     getAdmission,
     optionsAndPath,
+    trailingSlash,
     postAdmission,
     offerAndSession,
     honestHeld,

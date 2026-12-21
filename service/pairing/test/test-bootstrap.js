@@ -239,6 +239,125 @@ function handlerAndLockChecks(suite) {
   });
 }
 
+function stateFileOptions(dir, stateFile) {
+  var options = startOpts(dir, { version: 'v16.20.2' });
+  var phonePair = options.state.tweaks.servers.phonePair;
+  if (stateFile === undefined) delete phonePair.stateFile;
+  else phonePair.stateFile = stateFile;
+  return options;
+}
+
+function expectRefused(dir, stateFile) {
+  var collected = collectLog();
+  var options = stateFileOptions(dir, stateFile);
+  options.log = collected.log;
+  var result = bootstrap.start(options);
+  if (result.store) result.store.close();
+  assert.strictEqual(result.constructed, false, 'refused: ' + JSON.stringify(stateFile));
+  assert.strictEqual(result.reason, bootstrap.STATE_FILE_MESSAGE);
+  assert.strictEqual(result.store, null);
+  assert.strictEqual(result.handler, null);
+  assert.deepStrictEqual(collected.lines, [bootstrap.STATE_FILE_MESSAGE]);
+}
+
+function expectAccepted(dir, stateFile, expectedFile) {
+  var result = bootstrap.start(stateFileOptions(dir, stateFile));
+  try {
+    assert.strictEqual(result.constructed, true, 'accepted: ' + JSON.stringify(stateFile));
+    assert.strictEqual(result.file, expectedFile);
+    assert.strictEqual(fs.existsSync(expectedFile), true);
+  } finally {
+    closeRuntime(result);
+  }
+}
+
+function sandbox(label) {
+  var dir = harness.tmpDir(label);
+  var data = path.join(dir, 'data');
+  fs.mkdirSync(data);
+  fs.mkdirSync(path.join(dir, 'outside'));
+  return { root: dir, data: data, outside: path.join(dir, 'outside') };
+}
+
+function stateFileValueChecks(suite) {
+  suite.ok('stateFile accepts default, plain, nested and absolute-inside names', function () {
+    var box = sandbox('sf-accept');
+    try {
+      fs.mkdirSync(path.join(box.data, 'sub'));
+      expectAccepted(box.data, undefined, path.join(box.data, 'pairing-state.json'));
+      expectAccepted(box.data, null, path.join(box.data, 'pairing-state.json'));
+      expectAccepted(box.data, 'custom.json', path.join(box.data, 'custom.json'));
+      expectAccepted(box.data, 'sub/nested.json', path.join(box.data, 'sub', 'nested.json'));
+      expectAccepted(box.data, 'sub/../back.json', path.join(box.data, 'back.json'));
+      expectAccepted(box.data, '..state.json', path.join(box.data, '..state.json'));
+      var inside = path.join(box.data, 'abs.json');
+      expectAccepted(box.data, inside, inside);
+    } finally {
+      harness.removeDir(box.root);
+    }
+  });
+
+  suite.ok('stateFile rejects traversal, outside-absolute, empty and non-string values', function () {
+    var box = sandbox('sf-reject');
+    var outsideFile = path.join(box.outside, 'x.json');
+    var bad = ['../outside/x.json', 'a/../../outside/x.json', '..', '.', './', 'sub/..',
+      outsideFile, '/etc/passwd', '', 42, true, {}, ['x.json'], 'x\0.json'];
+    try {
+      bad.forEach(function (value) { expectRefused(box.data, value); });
+      assert.deepStrictEqual(fs.readdirSync(box.outside), []);
+      assert.deepStrictEqual(fs.readdirSync(box.data), []);
+    } finally {
+      harness.removeDir(box.root);
+    }
+  });
+
+  suite.ok('stateFile rejects a missing parent and a missing data folder', function () {
+    var box = sandbox('sf-missing');
+    var savedAppPath = process.env.APP_PATH;
+    try {
+      expectRefused(box.data, 'no-such-dir/state.json');
+      expectRefused(path.join(box.root, 'absent'), undefined);
+      var noPath = stateFileOptions(box.data, undefined);
+      delete noPath.appPath;
+      delete process.env.APP_PATH;
+      assert.strictEqual(bootstrap.start(noPath).constructed, false);
+    } finally {
+      if (savedAppPath === undefined) delete process.env.APP_PATH;
+      else process.env.APP_PATH = savedAppPath;
+      harness.removeDir(box.root);
+    }
+  });
+}
+
+function stateFileSymlinkChecks(suite) {
+  suite.ok('stateFile rejects a symlink file and a symlinked parent that leave or hit the folder', function () {
+    var box = sandbox('sf-link');
+    try {
+      fs.symlinkSync(path.join(box.outside, 'x.json'), path.join(box.data, 'link.json'));
+      fs.symlinkSync(box.outside, path.join(box.data, 'dirlink'));
+      fs.writeFileSync(path.join(box.data, 'real.json'), '{}');
+      fs.symlinkSync(path.join(box.data, 'real.json'), path.join(box.data, 'inside-link.json'));
+      expectRefused(box.data, 'link.json');
+      expectRefused(box.data, 'dirlink/x.json');
+      expectRefused(box.data, 'inside-link.json');
+      assert.deepStrictEqual(fs.readdirSync(box.outside), []);
+    } finally {
+      harness.removeDir(box.root);
+    }
+  });
+
+  suite.ok('stateFile accepts a data folder that is itself a symlink', function () {
+    var box = sandbox('sf-rootlink');
+    var viaLink = path.join(box.root, 'via-link');
+    try {
+      fs.symlinkSync(box.data, viaLink);
+      expectAccepted(viaLink, undefined, path.join(viaLink, 'pairing-state.json'));
+    } finally {
+      harness.removeDir(box.root);
+    }
+  });
+}
+
 function wiringChecks(suite) {
   suite.ok('bootstrap lazy-loads KEM, never listens, never reads lan-devices.json', function () {
     var src = fs.readFileSync(BOOTSTRAP, 'utf8');
@@ -294,6 +413,8 @@ function run() {
   node12SpawnChecks(suite);
   singletonChecks(suite);
   handlerAndLockChecks(suite);
+  stateFileValueChecks(suite);
+  stateFileSymlinkChecks(suite);
   wiringChecks(suite);
   return Promise.resolve(suite.summary());
 }

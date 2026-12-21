@@ -13,12 +13,15 @@
 // Use hosts.pairingOptions for allowedHosts. Do not dispatch /pair, do not
 // open a window, and do not call listen.
 
+var fs = require('fs');
 var path = require('path');
 var StateStore = require('./state-store').StateStore;
 var PairingService = require('./service').PairingService;
 
 var NODE_FLOOR_MESSAGE = 'Pairing needs Node 12.17 or newer.';
 var KEM_FLOOR_MESSAGE = 'Pairing needs Node 16 or newer for ML-KEM.';
+var STATE_FILE_MESSAGE = 'Pairing state file must stay inside the service data folder.';
+var DEFAULT_STATE_FILE = 'pairing-state.json';
 
 function parseVersion(version) {
   var match = /^v?(\d+)\.(\d+)\.(\d+)/.exec(String(version || ''));
@@ -61,10 +64,37 @@ function serversOf(options) {
   return ((options.state || {}).tweaks || {}).servers || {};
 }
 
+function strictlyInside(dir, target) {
+  var rel = path.relative(dir, target);
+  return rel !== '' && rel.split(path.sep)[0] !== '..' && !path.isAbsolute(rel);
+}
+
+function configuredStateFile(options) {
+  var name = phonePairOf(options).stateFile;
+  if (name === undefined || name === null) return DEFAULT_STATE_FILE;
+  if (typeof name !== 'string' || name === '' || name.indexOf('\0') !== -1) {
+    throw new Error(STATE_FILE_MESSAGE);
+  }
+  return name;
+}
+
+// The state file must resolve inside the data folder: no traversal, no
+// absolute path outside it, no symlinked parent leaving it, no symlink file.
 function stateFilePath(options) {
-  var fileName = phonePairOf(options).stateFile || 'pairing-state.json';
-  var appPath = options.appPath || process.env.APP_PATH;
-  return path.join(appPath, fileName);
+  var root = path.resolve(options.appPath || process.env.APP_PATH);
+  var target = path.resolve(root, configuredStateFile(options));
+  if (!strictlyInside(root, target)) throw new Error(STATE_FILE_MESSAGE);
+  var realRoot = fs.realpathSync(root);
+  var realParent = fs.realpathSync(path.dirname(target));
+  if (realParent !== realRoot && !strictlyInside(realRoot, realParent)) {
+    throw new Error(STATE_FILE_MESSAGE);
+  }
+  try {
+    if (fs.lstatSync(target).isSymbolicLink()) throw new Error(STATE_FILE_MESSAGE);
+  } catch (err) {
+    if (err.code !== 'ENOENT') throw err;
+  }
+  return target;
 }
 
 function listenPort(options) {
@@ -113,9 +143,8 @@ function constructHandler(options, service) {
   });
 }
 
-function construct(options) {
+function construct(options, file) {
   var kem = loadKem(options);
-  var file = stateFilePath(options);
   var store = new StateStore({ file: file }).open();
   var service;
   var handler;
@@ -147,11 +176,18 @@ function start(options) {
   if (!options.kem && !versionAtLeast(parsed, 16, 0, 0)) {
     return refuse(log, KEM_FLOOR_MESSAGE);
   }
-  return construct(options);
+  var file;
+  try {
+    file = stateFilePath(options);
+  } catch (err) {
+    return refuse(log, STATE_FILE_MESSAGE);
+  }
+  return construct(options, file);
 }
 
 module.exports = {
   start: start,
   NODE_FLOOR_MESSAGE: NODE_FLOOR_MESSAGE,
-  KEM_FLOOR_MESSAGE: KEM_FLOOR_MESSAGE
+  KEM_FLOOR_MESSAGE: KEM_FLOOR_MESSAGE,
+  STATE_FILE_MESSAGE: STATE_FILE_MESSAGE
 };
