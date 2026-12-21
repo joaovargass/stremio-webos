@@ -37,7 +37,9 @@ PIECE_MAP = (
     "for(var w=0;w<wires.length;w++)wires[w].peerPieces[i]&&held++}"
     "var len=to-from+1;parts.push([Math.round(have/len*100)/100,Math.round(held/len*10)/10])}"
     "return{pieceLength:size,pieces:total,peers:wires.length,downloadSpeed:e.swarm.downloadSpeed(),ahead:ahead,"
-    "parts:parts,selections:e.selection.map((function(s){return[Math.max(0,s.from-start),Math.min(total-1,s.to-start),s.priority]}))}}"
+    "parts:parts,selections:e.selection.reduce((function(a,s){if(s.to<start)return a;"
+    "var f=Math.max(0,(s.from-start)|0),t=Math.min(total-1,(s.to-start)|0);"
+    "return t<f?a:(a.push([f,t,s.priority]),a)}),[])}}"
 )
 
 PATCHES = [
@@ -62,9 +64,10 @@ PATCHES = [
         "res.end(JSON.stringify(getStatistics(engines[req.params.infoHash],req.params.idx)))})),",
         'router.get("/:infoHash/:idx/stats.json",(function(req,res){res.writeHead(200,jsonHead),'
         "res.end(JSON.stringify(getStatistics(engines[req.params.infoHash],req.params.idx)))})),"
-        'router.get("/:infoHash/:idx/pieces.json",(function(req,res){res.writeHead(200,jsonHead),'
-        "res.end(JSON.stringify(getPieceMap(engines[req.params.infoHash],req.params.idx,"
-        "url.parse(req.url,!0).query.buckets,url.parse(req.url,!0).query.at)))})),",
+        'router.get("/:infoHash/:idx/pieces.json",(function(req,res){try{var q=url.parse(req.url,!0).query,'
+        "body=JSON.stringify(getPieceMap(engines[req.params.infoHash],req.params.idx,q.buckets,q.at));"
+        'res.writeHead(200,jsonHead),res.end(body)}catch(err){if(!res.headersSent)res.writeHead(500,jsonHead);'
+        'res.end(JSON.stringify({error:String(err&&err.message||err)}))}})),',
     ),
 ]
 
