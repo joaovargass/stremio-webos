@@ -11,7 +11,8 @@
     <script>window.__STREMIO_SERVER_URL__ = (function () {
         if (location.protocol === 'https:') return location.origin;
         var host = location.hostname;
-        if (host === '127.0.0.1' || host === 'localhost' || host === '[::1]' || host === '::1') return 'http://127.0.0.1:8080';
+        // A loopback page is served by the core itself, so the core answers on the port the page came from (8080 on the TV by default)
+        if (host === '127.0.0.1' || host === 'localhost' || host === '[::1]' || host === '::1') return 'http://127.0.0.1' + (location.port ? ':' + location.port : '');
         return location.origin;
     })();</script>
     <script>
