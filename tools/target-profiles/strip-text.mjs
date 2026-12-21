@@ -255,6 +255,58 @@ function blankJsFallback(text) {
   return chars.join("");
 }
 
+/** String and template literal bodies with their start index in the source (for CSS scans inside JS). */
+export function jsStringRegions(text, acorn) {
+  const regions = [];
+  try {
+    const parser = acorn.tokenizer(text, { ecmaVersion: "latest", allowHashBang: true });
+    for (;;) {
+      const token = parser.getToken();
+      if (token.type === acorn.tokTypes.eof) break;
+      if (token.type === acorn.tokTypes.string) {
+        if (typeof token.value === "string" && token.value.length > 0) {
+          regions.push({ start: token.start, content: token.value });
+        }
+        continue;
+      }
+      if (token.type === acorn.tokTypes.template || token.type === acorn.tokTypes.invalidTemplate) {
+        const cooked = templateCssSurface(text.slice(token.start, token.end));
+        if (cooked.length > 0) regions.push({ start: token.start, content: cooked });
+      }
+    }
+  } catch (_err) {
+    /* malformed JS falls back to syntax findings elsewhere */
+  }
+  return regions;
+}
+
+function templateCssSurface(raw) {
+  if (!raw.startsWith("`") || !raw.endsWith("`")) return "";
+  let out = "";
+  let i = 1;
+  while (i < raw.length - 1) {
+    if (raw[i] === "\\") {
+      out += " ";
+      i += 2;
+      continue;
+    }
+    if (raw[i] === "$" && raw[i + 1] === "{") {
+      i += 2;
+      let depth = 1;
+      while (i < raw.length - 1 && depth > 0) {
+        if (raw[i] === "{") depth += 1;
+        else if (raw[i] === "}") depth -= 1;
+        i += 1;
+      }
+      out += " ";
+      continue;
+    }
+    out += raw[i];
+    i += 1;
+  }
+  return out;
+}
+
 export function stripJs(text, acorn) {
   const chars = text.split("");
   const blank = (start, end) => blankRange(chars, start, end);

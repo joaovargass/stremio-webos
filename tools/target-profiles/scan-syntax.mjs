@@ -74,12 +74,7 @@ function add(ctx, id, node) {
   });
 }
 
-function onLiteral(node, ctx) {
-  if (node.bigint != null) add(ctx, "js/bigint", node);
-  const numeric = typeof node.value === "number" || node.bigint != null;
-  if (numeric && typeof node.raw === "string" && node.raw.includes("_")) add(ctx, "js/numeric-separators", node);
-  if (!node.regex) return;
-  const { pattern, flags } = node.regex;
+function regexFeatures(pattern, flags, node, ctx) {
   if (flags.includes("s")) add(ctx, "js/regex-dotall", node);
   if (flags.includes("d")) add(ctx, "js/regex-indices", node);
   if (flags.includes("v")) add(ctx, "js/regex-unicode-sets", node);
@@ -88,6 +83,29 @@ function onLiteral(node, ctx) {
   }
   if (/\(\?<[=!]/.test(pattern)) add(ctx, "js/regex-lookbehind", node);
   if (/\(\?<[^!=]/.test(pattern)) add(ctx, "js/regex-named-groups", node);
+}
+
+function onLiteral(node, ctx) {
+  if (node.bigint != null) add(ctx, "js/bigint", node);
+  const numeric = typeof node.value === "number" || node.bigint != null;
+  if (numeric && typeof node.raw === "string" && node.raw.includes("_")) add(ctx, "js/numeric-separators", node);
+  if (!node.regex) return;
+  regexFeatures(node.regex.pattern, node.regex.flags || "", node, ctx);
+}
+
+function regExpCallee(callee) {
+  if (callee.type === "Identifier" && callee.name === "RegExp") return true;
+  return callee.type === "MemberExpression" && !callee.computed && callee.property.type === "Identifier" && callee.property.name === "RegExp";
+}
+
+function onRegExpCtor(node, ctx) {
+  if (node.type !== "NewExpression" && node.type !== "CallExpression") return;
+  if (!regExpCallee(node.callee)) return;
+  const patternNode = node.arguments[0];
+  const flagsNode = node.arguments[1];
+  if (!patternNode || patternNode.type !== "Literal" || typeof patternNode.value !== "string") return;
+  const flags = flagsNode && flagsNode.type === "Literal" && typeof flagsNode.value === "string" ? flagsNode.value : "";
+  regexFeatures(patternNode.value, flags, node, ctx);
 }
 
 function onClass(node, ctx) {
@@ -109,7 +127,7 @@ function onOperator(node, parent, ctx) {
   if (node.type === "AssignmentExpression" && (node.operator === "||=" || node.operator === "&&=" || node.operator === "??=")) {
     add(ctx, "js/logical-assignment", node);
   }
-  if ((node.type === "BinaryExpression" || node.type === "AssignmentExpression") && node.operator === "**") {
+  if ((node.type === "BinaryExpression" || node.type === "AssignmentExpression") && (node.operator === "**" || node.operator === "**=")) {
     add(ctx, "js/exponent", node);
   }
   if (node.type === "BinaryExpression" && node.operator === "in" && node.left && node.left.type === "PrivateIdentifier") {
@@ -144,6 +162,7 @@ function onEnter(node, parent, ctx) {
   onOperator(node, parent, ctx);
   onClass(node, ctx);
   if (node.type === "Literal") onLiteral(node, ctx);
+  onRegExpCtor(node, ctx);
   onMisc(node, ctx);
 }
 

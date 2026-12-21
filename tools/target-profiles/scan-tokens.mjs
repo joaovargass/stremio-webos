@@ -242,11 +242,56 @@ function selectorKinds(stripped, blocks) {
   return kinds;
 }
 
-/** A supports block guards a hit only when its condition names the hit's own property or function. */
-function supportsTests(ranges, index, keyword) {
-  if (!keyword) return false;
-  const named = new RegExp(`(?<![\\w-])${keyword}(?![\\w-])`, "i");
-  return ranges.some((range) => index >= range.start && index < range.end && named.test(range.cond));
+function normalizeCssVal(value) {
+  return value.trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+/** Declaration pairs inside an @supports condition head. */
+function supportsDecls(cond) {
+  const decls = [];
+  const re = /\(\s*([^()]+?)\s*\)/g;
+  let match;
+  while ((match = re.exec(cond)) !== null) {
+    let inner = match[1].trim();
+    if (/^not\b/i.test(inner)) continue;
+    const colon = inner.indexOf(":");
+    if (colon < 0) continue;
+    decls.push({
+      prop: inner.slice(0, colon).trim().toLowerCase(),
+      val: normalizeCssVal(inner.slice(colon + 1)),
+    });
+  }
+  return decls;
+}
+
+function hitDeclaration(hitText) {
+  const colon = hitText.indexOf(":");
+  if (colon < 0) return null;
+  const val = normalizeCssVal(hitText.slice(colon + 1));
+  if (!val) return null;
+  return {
+    prop: hitText.slice(0, colon).trim().toLowerCase(),
+    val,
+  };
+}
+
+function declarationAt(stripped, index, matchText) {
+  let start = index;
+  const lead = matchText && matchText.match(/([\w-]+\s*:)/);
+  if (lead) start = index + matchText.indexOf(lead[1]);
+  let end = start;
+  while (end < stripped.length && stripped[end] !== ";" && stripped[end] !== "}") end += 1;
+  return stripped.slice(start, end).trim();
+}
+
+/** A supports block guards a hit only when its condition tests the same property and value. */
+function supportsTests(ranges, index, hitText) {
+  const hit = hitDeclaration(hitText);
+  if (!hit) return false;
+  return ranges.some((range) => {
+    if (index < range.start || index >= range.end) return false;
+    return supportsDecls(range.cond).some((decl) => decl.prop === hit.prop && decl.val === hit.val);
+  });
 }
 
 function inPrelude(text, index) {
@@ -255,21 +300,21 @@ function inPrelude(text, index) {
   return /^\s*@[\w-]+\b/.test(text.slice(i + 1, index));
 }
 
-function skipCssHit(feature, stripped, index, keyword, ctx) {
-  if (supportsTests(ctx.supports, index, keyword)) return true;
+function skipCssHit(feature, stripped, index, hitText, ctx) {
+  if (supportsTests(ctx.supports, index, hitText)) return true;
   if (!feature.preludeOk && inPrelude(stripped, index)) return true;
   if (!feature.flexOnly && !feature.gridOnly) return false;
   const block = innermost(ctx.blocks, index);
-  if (!block) return true;
+  if (!block) return false;
   const own = displayKind(stripped.slice(block.start, block.end));
   const kinds = own ? new Set([own]) : ctx.kinds.get(selectorOf(stripped, block.start)) ?? new Set();
   return !kinds.has(feature.flexOnly ? "flex" : "grid");
 }
 
-export function scanCss(file, stripped, profile, findings, lines) {
+export function scanCss(file, stripped, profile, findings, lines, indexOffset = 0) {
   const indexed = indexCss(stripped);
   const ctx = { supports: indexed.supports, blocks: indexed.blocks, kinds: selectorKinds(stripped, indexed.blocks) };
-  if (indexed.unbalanced) {
+  if (indexed.unbalanced && indexOffset === 0) {
     findings.push({
       file,
       line: 1,
@@ -284,8 +329,8 @@ export function scanCss(file, stripped, profile, findings, lines) {
     const re = new RegExp(feature.pattern, "gi");
     let match;
     while ((match = re.exec(stripped)) !== null) {
-      if (skipCssHit(feature, stripped, match.index, featureKeyword(match[0]), ctx)) continue;
-      pushHit(file, lines, match.index, feature, profile, findings);
+      if (skipCssHit(feature, stripped, match.index, declarationAt(stripped, match.index, match[0]), ctx)) continue;
+      pushHit(file, lines, match.index + indexOffset, feature, profile, findings);
     }
   }
 }

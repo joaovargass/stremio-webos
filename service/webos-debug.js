@@ -16,7 +16,11 @@
     var SCREENS = [[/^#\/player/, 'Player'], [/^#\/detail\/series\/[^/]+\/[^/]+/, 'Episode'], [/^#\/detail/, 'Title page'], [/^#\/discover/, 'Discover'], [/^#\/library/, 'Library'], [/^#\/search/, 'Search'], [/^#\/settings/, 'Stremio settings'], [/^#\/addons/, 'Addons'], [/^#\/login/, 'Login'], [/^#\/?(home)?$/, 'Home']];
     var CAUSES = [[/webos-doctor/, 'the playback doctor'], [/webos-sources/, 'the source picker'], [/webos-subs/, 'the subtitle tweak'], [/webos-settings/, 'the tweak settings'], [/login\.chunk/, 'the login screen'], [/<anonymous>/, 'a script outside the app']];
     var ring = config.ring || {};
-    var RING_LIMITS = [ring.important || 200, ring.normal || 300, ring.verbose || 400];
+    var RING_LIMITS = [
+        ring.important == null ? 200 : ring.important,
+        ring.normal == null ? 300 : ring.normal,
+        ring.verbose == null ? 400 : ring.verbose
+    ];
     var detailName = DETAIL[config.detail] !== undefined ? config.detail : 'detailed';
     var detail = DETAIL[detailName];
     var lines = [];
@@ -59,8 +63,14 @@
         // Credentials and personal data never reach the log, the same rules the service applies to its own lines
         return String(text)
             .replace(/\b(https?:\/\/)([^/\s?#@]+(?::[^/@\s?#]*)?@)/gi, '$1[REDACTED]@')
-            .replace(/([?&](?:access_token|token|key|auth|password|profile|sessionToken|from)=)[^&\s]+/gi, '$1[REDACTED]')
+            .replace(
+                /([?&](?:access_token|token|key|auth|password|profile|sessionToken|from|api[_-]?key|apikey|code|sig|signature|secret|session|refresh_token)=)[^&\s#]+/gi,
+                '$1[REDACTED]'
+            )
             .replace(/\bBearer\s+[^\s]+/gi, 'Bearer [REDACTED]')
+            .replace(/\bAuthorization:\s*Basic\s+\S+/gi, 'Authorization: Basic [REDACTED]')
+            .replace(/\bCookie:\s*[^\n]+/gi, 'Cookie: [REDACTED]')
+            .replace(/"((?:token|password|secret|api[_-]?key|refresh_token|access_token))"\s*:\s*"[^"]*"/gi, '"$1":"[REDACTED]"')
             .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[EMAIL]');
     }
 
@@ -105,7 +115,7 @@
         return lines.filter(function (line) { return shows(line); })
             .map(function (line, i) { return { line: line, i: i }; })
             .sort(function (a, b) { return a.line.at - b.line.at || a.i - b.i; })
-            .slice(-(config.lines || 10))
+            .slice(-(config.lines == null ? 10 : config.lines))
             .map(function (entry) { return entry.line; });
     }
 
@@ -158,10 +168,10 @@
 
     function pollDelay() {
         // Fast while the overlay or the reader is open; slow (or skip the fetch) when both are hidden
-        var fast = config.pollMs || 1000;
+        var fast = config.pollMs == null ? 1000 : config.pollMs;
         if (config.overlay) return fast;
         if (window.__twkLogView && window.__twkLogView.isOpen()) return fast;
-        return config.pollHiddenMs || 15000;
+        return config.pollHiddenMs == null ? 15000 : config.pollHiddenMs;
     }
 
     function schedulePoll(ms) {
@@ -172,14 +182,15 @@
     function pollService() {
         // Request all levels to retain a complete client-side audit ring; the overlay filters its own view
         var delay = pollDelay();
-        var fast = config.pollMs || 1000;
+        var fast = config.pollMs == null ? 1000 : config.pollMs;
         if (delay !== fast) {
             schedulePoll(delay);
             return;
         }
         fetch('/__tweaks/logs?since=' + serviceSeq + '&detail=everything').then(function (r) { return r.json(); }).then(function (body) {
+            if (!body || !Array.isArray(body.lines)) return;
             body.lines.forEach(serviceLine);
-            serviceSeq = body.last;
+            if (typeof body.last === 'number') serviceSeq = body.last;
         }).catch(function () {}).then(function () { schedulePoll(pollDelay()); });
     }
 

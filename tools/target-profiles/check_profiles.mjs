@@ -8,14 +8,14 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { PROFILE_IDS, PROFILES } from "./profiles.mjs";
-import { CSS_EXT, JS_EXT, loadAcorn, scanFile } from "./rules.mjs";
+import { CSS_EXT, HTML_EXT, JS_EXT, loadAcorn, scanFile } from "./rules.mjs";
 
 const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
 const IGNORE_DIR_NAMES = new Set(["node_modules", "www", "bin", ".git"]);
 const IGNORE_FILE_BASENAMES = new Set(["server.js", "mlkem.cjs"]);
-const CREDENTIAL_EXT_RE = /\.(?:pem|key|p12|pfx|crt|jks|keystore)$/i;
+const CREDENTIAL_EXT_RE = /\.(?:pem|key|p12|pfx|crt|jks|keystore|p8)$/i;
 const CREDENTIAL_NAME_RE =
-  /^(?:\.env(?:\..+)?|id_(?:rsa|dsa|ecdsa|ed25519)(?:\..+)?|secrets?\..+|credentials.*|token|tokens|tokens?\.(?:json|ya?ml|toml|env|txt))$/i;
+  /^(?:\.env(?:\..+)?|\.netrc|\.git-credentials|id_(?:rsa|dsa|ecdsa|ed25519)(?:\..+)?|secrets?\..+|credentials.*|token|tokens|tokens?\.(?:json|ya?ml|toml|env|txt))$/i;
 const TOP_FILES = 15;
 
 function usageText() {
@@ -70,15 +70,29 @@ function emitError(json, message) {
 }
 
 function isCredential(absPath) {
-  const name = path.basename(absPath);
-  return CREDENTIAL_EXT_RE.test(name) || CREDENTIAL_NAME_RE.test(name);
+  const linkName = path.basename(absPath);
+  let real = absPath;
+  try {
+    real = fs.realpathSync(absPath);
+  } catch (_err) {
+    return true;
+  }
+  const realName = path.basename(real);
+  return (
+    CREDENTIAL_EXT_RE.test(realName) ||
+    CREDENTIAL_EXT_RE.test(linkName) ||
+    CREDENTIAL_NAME_RE.test(realName) ||
+    CREDENTIAL_NAME_RE.test(linkName)
+  );
 }
 
 function shouldSkipFile(absPath, name, explicit) {
   if (isCredential(absPath)) return "credential-like path refused";
   if (IGNORE_FILE_BASENAMES.has(name)) return explicit ? `skipped ${name}` : "ignored basename";
   const ext = path.extname(name).toLowerCase();
-  if (!JS_EXT.has(ext) && !CSS_EXT.has(ext)) return explicit ? `skipped non-js/css ${name}` : "wrong extension";
+  if (!JS_EXT.has(ext) && !CSS_EXT.has(ext) && !HTML_EXT.has(ext)) {
+    return explicit ? `skipped non-js/css/html ${name}` : "wrong extension";
+  }
   return null;
 }
 

@@ -82,6 +82,7 @@ check-profiles:
 	@node tools/target-profiles/check_profiles.mjs --profile samsung-m63 app service samsung
 	@node tools/target-profiles/check_profiles.mjs --profile lg-chrome68
 	@node tools/target-profiles/check_profiles.mjs --profile lg-chrome120
+	@if test -d service/www; then node tools/target-profiles/check_profiles.mjs --profile samsung-m63 service/www || echo "service/www: bundled upstream findings listed above" >&2; true; fi
 
 service/www/.build-$(VIDAA_REF).stamp: $(SERVER_STAMP) $(PATCH_DEPS) patches service/www-rule.md $(BRAND_DEPS) service/index.html service/manifest.json tools/apply-palette.py tools/apply-brand.py tools/check-brand-build.cjs Makefile $(addprefix service/,$(TWEAKS))
 	@echo "==> Downloading Vidaa frontend..."
