@@ -211,7 +211,7 @@
       "enabled": true,
       "usageAccess": "allowed",
       "config": {
-        "homePath": "/Users/indicium.tech/.local/share/claude/profiles/indicium-personal/code-config"
+        "homePath": "__LG_TV_HOME__/.local/share/claude/profiles/indicium-personal/code-config"
       }
     },
     "claudePro_gmail": {
@@ -220,7 +220,7 @@
       "enabled": true,
       "usageAccess": "allowed",
       "config": {
-        "homePath": "/Users/indicium.tech/.local/share/claude-isolated/code-config"
+        "homePath": "__LG_TV_HOME__/.local/share/claude-isolated/code-config"
       }
     },
     "opencode": {

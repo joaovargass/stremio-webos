@@ -159,7 +159,7 @@ Provider-agnostic duties are generated from `tmp/stremio-webos25/tools/agent-hoo
 
 ## Periodic full-path organization
 
-- The cleanup covers the whole project path (`/Users/indicium.tech/Desktop/Agents General/10-2026/lg-tv`): every worktree, `tmp/stremio-webos25`, `.opencode/state`, docs, scripts, evidence, media and generated files.
+- The cleanup covers the whole project path (`__LG_TV_HOME__/Desktop/Agents General/10-2026/lg-tv`): every worktree, `tmp/stremio-webos25`, `.opencode/state`, docs, scripts, evidence, media and generated files.
 - Every three merges or two hours, whichever comes first, a T3 worker inventories the path, classifies each item as keep, archive, trash or evidence, and checks the structure rules (at most 10 files per folder, kebab-case names, size caps, the fixed `tmp` layout). The folder cap is a review signal (R-502): each folder is reviewed for one subject, relevance, deduplication and an index; files are never moved into arbitrary subfolders to meet the number.
 - Only authorized cleanup is applied: merged and clean worktrees go to the Trash, merged branches are deleted after their evidence is preserved, stale evidence is archived under `tmp/stremio-webos25/evidence/archive/`. Anything stale or unused goes freely to the macOS Trash (owner order 2026-12-17), never `rm`, with no per-name confirmation; dirty or unmerged work is committed to a branch first and credentials are never read.
 - The report goes under `tmp/stremio-webos25/harness/audits/`; its result is appended to `tracking.md`, with the next three units and the blockers.

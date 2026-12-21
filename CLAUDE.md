@@ -98,7 +98,7 @@ service/              # webOS service
   webos-logview.js    # Full-screen log reader opened from settings, stacked above them
   package.json        # Service manifest (main: launch.js)
   services.json       # Luna service registration
-  server-settings.json # Streaming server settings file on disk
+  server-settings.json # [generated] Settings file the streaming server writes on first run, untracked
   subtitles.js        # Subtitle conversion to clean WebVTT
   securechannel.js    # Hybrid X25519 + ML-KEM-768 encrypted channel (TV and computer)
   securelink.js       # TV side of the secure link to computer streaming services

@@ -1,6 +1,6 @@
 #!/bin/sh
 # SessionStart hook (matchers compact, startup, resume, clear): stdout is added to the context of the orchestrator session that continues the project after a compaction, a new session or a switch of account.
-ROOT="/Users/indicium.tech/Desktop/Agents General/10-2026/lg-tv"
+ROOT="__LG_TV_HOME__/Desktop/Agents General/10-2026/lg-tv"
 DOCS="$ROOT/tmp/stremio-webos25"
 HOOK_LOG="$DOCS/tools/agent-hooks/hook_log.py"
 STARTED_AT_MS=$(python3 -B -I -c 'import time; print(round(time.time() * 1000))')

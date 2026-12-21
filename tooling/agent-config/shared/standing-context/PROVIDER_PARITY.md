@@ -50,5 +50,5 @@ The test definitions are the configuration `provider_subagent_tests.json` in thi
 1. Parity gaps with a mechanism now live: standing context for Claude Code, Codex and Cursor.
 2. The OpenCode plugin is installed at `.opencode/plugins/lg-tv-guard/index.ts` and matches the versioned source. The stale staged copy is absent, so no owner copy command is pending.
 3. Open gaps: guards missing for Cursor and opencode (file guard, git guard, destructive guard), the inbox size and filter, the GLM agent reading rules, skills for Codex and Cursor.
-4. Foreign hook: `/Users/indicium.tech/Desktop/Agents General/10-2026/.codex/hooks.json` carries a Stop hook of another project (`altruista-web-qa`, "stop_dod.py") that applies to every Codex unit of this project through the parent folder. Owner item: scope it to its own project.
+4. Foreign hook: `__LG_TV_HOME__/Desktop/Agents General/10-2026/.codex/hooks.json` carries a Stop hook of another project (`altruista-web-qa`, "stop_dod.py") that applies to every Codex unit of this project through the parent folder. Owner item: scope it to its own project.
 5. Every change of a provider hook, plugin or rule file updates this matrix in the same change.

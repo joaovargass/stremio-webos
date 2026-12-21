@@ -24,7 +24,7 @@ import { Plugin } from "@opencode/plugin"
 import fs from "node:fs"
 import path from "node:path"
 
-const ROOT = "/Users/indicium.tech/Desktop/Agents General/10-2026/lg-tv"
+const ROOT = "__LG_TV_HOME__/Desktop/Agents General/10-2026/lg-tv"
 const TOOLS = path.join(ROOT, "tmp/stremio-webos25")
 const STATE_DIR = path.join(ROOT, ".opencode/state")
 const STATE_FILE = path.join(STATE_DIR, "lg-tv-guard.json")

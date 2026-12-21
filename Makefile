@@ -1,5 +1,5 @@
 DEVICE ?= tv
-TIZEN ?= /Users/indicium.tech/.local/share/target-sdks/tizen-studio/tools/ide/bin/tizen
+TIZEN ?= $(HOME)/.local/share/target-sdks/tizen-studio/tools/ide/bin/tizen
 TIZEN_PROFILE ?=
 SAMSUNG_STAGE := build/samsung
 SAMSUNG_DIST := dist
@@ -35,7 +35,7 @@ PATCH_DEPS := $(wildcard patches/*.patch)
 BRAND_DEPS := $(wildcard brand/*.png)
 SERVER_STAMP = service/.server-$(SERVER_VERSION).stamp
 
-MACAPP_SDK := /Users/indicium.tech/.local/share/target-sdks
+MACAPP_SDK := $(HOME)/.local/share/target-sdks
 MACAPP_CARGO_HOME := $(MACAPP_SDK)/cargo
 MACAPP_RUSTUP_HOME := $(MACAPP_SDK)/rustup
 MACAPP_TARGET := /private/tmp/macapp-target
@@ -162,7 +162,7 @@ package: build ffmpeg
 	rm -f "$$IPK"; \
 	staged=$$(mktemp -d); \
 	trap 'rm -rf "$$staged"' EXIT; \
-	rsync -a --exclude '.*' --exclude '*.orig' --exclude 'playwright.config.js' app service "$$staged"/; \
+	rsync -a --exclude '.*' --exclude '*.orig' --exclude 'playwright.config.js' --exclude 'server-settings.json' app service "$$staged"/; \
 	test "$$(stat -f %OLp "$$staged/service/server.js" 2>/dev/null || stat -c %a "$$staged/service/server.js")" = 644; \
 	ares-package --no-minify "$$staged"/app "$$staged"/service -o .; \
 	test -f "$$IPK"

@@ -6,7 +6,7 @@ The repository copy is the source of truth. Modes:
     --install  copy repository files to their live locations (repository wins)
     --pull     copy live files into the repository (use once after editing a live file)
 
-Secrets never enter this folder: only the files listed in ``FILES`` are handled.
+Secrets never enter this folder: only the files listed in ``FILES`` are handled. Home paths in repository copies use __LG_TV_HOME__; --install/--check expand it and --pull writes it.
 """
 
 from __future__ import annotations
@@ -47,6 +47,9 @@ def _ensure_modern_python() -> None:
 _ensure_modern_python()
 
 HERE = Path(__file__).resolve().parent
+# Isolated python -I omits this folder, so the sibling helper is loaded from HERE
+sys.path.insert(0, str(HERE))
+from home_paths import collapse_home, contains_home, expand_home, synced_for_mode
 
 
 def _project_root(here: Path) -> Path:
@@ -178,14 +181,6 @@ _SAFE_SECRET_NAMES = frozenset({"keybindings", "keychain_service_name"})
 TASKS_UNAPPLIED = False
 BACKUP_DIR: Path | None = None
 
-
-def _same(left: Path, right: Path) -> bool:
-    """Return True when both files exist with identical bytes."""
-    if left.is_symlink() or right.is_symlink() or not left.is_file() or not right.is_file():
-        return False
-    return left.read_bytes() == right.read_bytes()
-
-
 def _backup_name(target: Path) -> str:
     """Short backup filename derived from the absolute target path."""
     resolved = str(target.resolve())
@@ -210,18 +205,20 @@ def _atomic_write_bytes(target: Path, payload: bytes, mode: int) -> None:
         temp.unlink(missing_ok=True)
 
 
-def _copy(source: Path, target: Path) -> None:
+def _copy(source: Path, target: Path, payload: bytes | None = None) -> None:
     """Back up an overwritten target and replace it atomically."""
     global BACKUP_DIR
+    # Install expands the home placeholder; pull collapses it; payload is already translated
+    data = source.read_bytes() if payload is None else payload
     target.parent.mkdir(parents=True, exist_ok=True)
-    if target.exists() and not _same(source, target):
+    if target.exists() and target.read_bytes() != data:
         if BACKUP_DIR is None:
             prefix = f"sync-agent-config-{time.strftime('%Y%m%d-%H%M%S')}-"
             BACKUP_DIR = Path(tempfile.mkdtemp(prefix=prefix))
             print(f"BACKUP {BACKUP_DIR}")
         shutil.copy2(target, BACKUP_DIR / _backup_name(target))
     mode = source.stat().st_mode
-    _atomic_write_bytes(target, source.read_bytes(), mode)
+    _atomic_write_bytes(target, data, mode)
 
 
 def _manifest_errors(mode: str) -> list[str]:
@@ -305,7 +302,11 @@ def run(mode: str) -> tuple[int, bool, bool]:
         if _symlink_drift(rel, repo, live):
             changed += 1
             continue
-        if _same(repo, live):
+        if mode == "check" and repo.is_file() and contains_home(repo.read_bytes()):
+            print(f"LEAK {rel} contains home path")
+            changed += 1
+            continue
+        if synced_for_mode(repo, live, mode):
             continue
         changed += 1
         if mode == "check":
@@ -321,10 +322,10 @@ def run(mode: str) -> tuple[int, bool, bool]:
             pending_pull.append((rel, live, repo))
     try:
         for rel, source, target in pending_install:
-            _copy(source, target)
+            _copy(source, target, expand_home(source.read_bytes()))
             print(f"INSTALLED {rel}")
         for rel, source, target in pending_pull:
-            _copy(source, target)
+            _copy(source, target, collapse_home(source.read_bytes()))
             print(f"PULLED {rel}")
     except OSError as exc:
         print(f"PREFLIGHT copy failed: {exc}")
@@ -361,10 +362,11 @@ def _sync_tasks(mode: str) -> int:
     if live is None:
         print(f"SKIPPED {T3_TASKS} (app state not readable here)")
         return 0
-    if repo.is_file() and repo.read_text(encoding="utf-8") == live:
+    collapsed = collapse_home(live.encode("utf-8")).decode("utf-8")
+    if repo.is_file() and repo.read_text(encoding="utf-8") == collapsed:
         return 0
     if mode == "pull":
-        payload = live.encode("utf-8")
+        payload = collapsed.encode("utf-8")
         mode_bits = repo.stat().st_mode if repo.is_file() else 0o644
         _atomic_write_bytes(repo, payload, mode_bits)
         print(f"PULLED {T3_TASKS}")

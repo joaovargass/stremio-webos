@@ -23,6 +23,7 @@ stremio-webos/tools/target-profiles/scan-html.mjs	tool	Extract inline HTML scrip
 stremio-webos/service/lan-pair-host.js	module	Host-name allow helpers split from lan-pair.js so that module stays under the 400-line cap	regression-fix worker	permanent	
 stremio-webos/service/webos-compat.js	code	Old-engine fills for Promise.allSettled and globalThis, loaded first by index.html	delegated worker	permanent	
 stremio-webos/tools/check-compat-build.cjs	code	Build gate: compat script shipped and first, no @layer rules in service/www	delegated worker	permanent	
+stremio-webos/tooling/agent-config/home_paths.py	script	Collapse and expand the local home directory placeholder in versioned agent-config copies	public-home-paths worker	permanent	Used by sync_agent_config.py --check --install --pull
 stremio-webos/**	product	Product repository tracked by git	product tasks	permanent	history in git
 tmp/stremio-webos25/REQUESTS.md	plan document	Owner requests by topic	orchestrator	permanent	rewritten as one final version
 tmp/stremio-webos25/REQUESTS_INBOX.md	raw input	Raw owner messages	orchestrator	consolidate	folded into REQUESTS.md topics, then deleted
@@ -327,6 +328,7 @@ tmp/stremio-webos25/harness/consolidation/netflix-plan/evidence/x018-flows-fd.ts
 tmp/stremio-webos25/harness/consolidation/netflix-plan/evidence/x018-flows-fd-summary.md	evidence	X018 summary of flows and states extracted from four audit findings documents	orchestrator	consolidate	
 tmp/stremio-webos25/harness/consolidation/netflix-plan/evidence/x018-flows-consolidated.tsv	evidence	Consolidated Netflix flow, state and transition map (246 rows)	unit	permanent	
 tmp/stremio-webos25/harness/consolidation/netflix-plan/evidence/x018-flows-consolidated-summary.md	evidence	Rules and counts of the consolidated flow map	unit	permanent	
+tmp/stremio-webos25/harness/consolidation/netflix-audit/safe-run/seed/*	data	Read-only seed copy of the Netflix audit database, with its copy receipt	orchestrator	transient	Never committed or shared; moved to the Trash after the mapping work closes, on owner confirmation
 tmp/stremio-webos25/harness/consolidation/**	plan work	Plan consolidation inputs and handoffs	orchestrator	consolidate	folded into the plan, then deleted
 tmp/stremio-webos25/harness/complaints/**	register	Complaint register	orchestrator	permanent	reviewed at every audit tick
 tmp/stremio-webos25/harness/creation-register.md	register	Creation register of agent-made items	orchestrator	permanent	reviewed at every audit tick
@@ -1102,6 +1104,16 @@ tmp/stremio-webos25/harness/implementation/status-gate-notes.md	notes	Handoff no
 tmp/stremio-webos25/harness/implementation/status-gate-evidence.md	evidence	Proof outputs and hook registration JSON for the status freshness gate	status freshness unit	transient	
 tmp/stremio-webos25/harness/implementation/subsync-split-notes.md	note	Sync service module split notes	worker unit	transient	
 tmp/stremio-webos25/harness/implementation/subsync-split-evidence.md	note	Sync service module split evidence	worker unit	transient	
+tmp/stremio-webos25/harness/implementation/samsung-full-boot-evidence.md	evidence	Samsung full-boot evidence report	samsung-full-boot worker	permanent	
+tmp/stremio-webos25/harness/implementation/samsung-full-boot-notes.md	notes	Samsung full-boot notes	samsung-full-boot worker	transient	
+tmp/stremio-webos25/harness/implementation/netflix-mapping-prep-notes.md	note	Continuation notes for Netflix mapping prep before logged-in mapping	mapping-prep research	transient	
+tmp/stremio-webos25/harness/implementation/netflix-mapping-prep-evidence.md	evidence	Acceptance matrix, mapping-plan fill, missing scripts, owner approval guides	mapping-prep research	transient	
+tmp/stremio-webos25/harness/implementation/iphone-device-path-fix-notes.md	note	Worker notes for removing unsafe R77 device-path behavior (IPT-032)	IPT-032 worker	transient	
+tmp/stremio-webos25/harness/implementation/iphone-device-path-fix-evidence.md	evidence	Host-only evidence for removing unsafe R77 device-path behavior (IPT-032)	IPT-032 worker	permanent	
+tmp/stremio-webos25/harness/implementation/service-review-fix-notes.md	notes	Handoff notes for the home-network service review verification and fixes	service review fix unit	transient	
+tmp/stremio-webos25/harness/implementation/service-review-fix-evidence.md	evidence	Verdicts and proofs for the home-network service review findings	service review fix unit	transient	
+tmp/stremio-webos25/harness/implementation/public-home-paths-notes.md	notes	Worker notes for stripping local home paths from the public product repository	public-home-paths worker	transient	FIND list, Makefile expansions, placeholder, remaining orchestrator untrack
+tmp/stremio-webos25/harness/implementation/public-home-paths-evidence.md	evidence	Evidence that local home paths were removed from tracked files and cannot return through the sync tool	public-home-paths worker	transient	grep list, make -n, TEST_MODE proof, --check 0/63
 tmp/stremio-webos25/harness/**	harness data	Gate, TV batch, tests and run data (first match wins: earlier specific rows keep their own lifecycle)	orchestrator	transient	classified at the reorganization: used by the final plan or deleted
 tmp/stremio-webos25/shots/**	evidence	Screenshots of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
 tmp/stremio-webos25/videos/**	evidence	Videos of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted

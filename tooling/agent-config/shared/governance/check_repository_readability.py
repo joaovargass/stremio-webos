@@ -33,7 +33,7 @@ from pathlib import Path
 PROJECT = Path(__file__).resolve().parents[4]
 TMP = PROJECT / "tmp"
 PRIVATE_TMP = Path("/private/tmp")
-SCRATCHPAD_GLOB = "claude-*/-Users-indicium-tech-Desktop-Agents-General-10-2026-lg-tv/*/scratchpad"
+SCRATCHPAD_GLOB = "claude-*/__LG_TV_HOME_SLUG__-Desktop-Agents-General-10-2026-lg-tv/*/scratchpad"
 UNIT_FOLDER = re.compile(r"^[a-z][a-z0-9]*(-[a-z0-9]+)+$")
 MAX_SCAN_BYTES = 512 * 1024
 NAMING_SCAN = PROJECT / "tmp" / "stremio-webos25" / "tools" / "naming" / "naming_scan.py"

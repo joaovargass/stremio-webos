@@ -5,7 +5,7 @@
   "opencodeStatsCommand": ["opencode", "stats", "--models", "--json"],
   "opencodeGoUsageCommand": ["opencode", "api", "experimental.usage.limits"],
   "opencodeStatsDays": 0,
-  "probesPath": "/Users/indicium.tech/Desktop/Agents General/10-2026/lg-tv/tmp/stremio-webos25/harness/limits/probes.json",
+  "probesPath": "__LG_TV_HOME__/Desktop/Agents General/10-2026/lg-tv/tmp/stremio-webos25/harness/limits/probes.json",
   "probeFreshnessHours": 6,
   "commandTimeoutSeconds": 12,
   "claudeAccounts": {
@@ -27,5 +27,5 @@
       "ownerAction": "Open https://cursor.com/dashboard/usage while signed in and provide the remaining usage and reset shown"
     }
   },
-  "snapshotPath": "/Users/indicium.tech/Desktop/Agents General/10-2026/lg-tv/tmp/stremio-webos25/harness/limits/SNAPSHOT.md"
+  "snapshotPath": "__LG_TV_HOME__/Desktop/Agents General/10-2026/lg-tv/tmp/stremio-webos25/harness/limits/SNAPSHOT.md"
 }
