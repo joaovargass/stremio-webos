@@ -121,6 +121,22 @@ function scanBuiltTree(root) {
   }
 }
 
+// Luna exists only where the PalmServiceBridge does: the start-up toast, the service start and the
+// subtitle switch must test for it, or webOSTV.js logs "PalmServiceBridge is not found." on Samsung.
+const LUNA_GUARDS = [
+  ["service/www/main.js", /window\.PalmServiceBridge\s*&&\s*globalThis\.webOS\.service\.request\("luna:\/\/com\.webos\.notification"/],
+  ["service/www/service.js", /globalThis\.webOS\s*&&\s*window\.PalmServiceBridge\)/],
+  ["service/webos-embedsubs.js", /window\.PalmServiceBridge\)\s*return/],
+];
+
+function checkLunaGuards(root) {
+  for (const [relativePath, pattern] of LUNA_GUARDS) {
+    const text = read(path.join(root, relativePath));
+    if (!text) failures.push(`Missing ${relativePath}`);
+    else if (!pattern.test(String(text))) failures.push(`${relativePath}: the Luna call must test window.PalmServiceBridge`);
+  }
+}
+
 function main() {
   const root = path.resolve(process.argv[2] || path.join(__dirname, ".."));
   checkCompatShipped(root);
@@ -128,6 +144,7 @@ function main() {
   checkCompatFirst(root, "service/www/index.html");
   checkWorkerFill(root);
   checkNoLayerRules(root);
+  checkLunaGuards(root);
   scanBuiltTree(root);
 
   if (failures.length > 0) {

@@ -57,7 +57,8 @@
     }
 
     function setNativeSubs(video, enable) {
-        if (!video.mediaId || !window.webOS || !window.webOS.service) return;
+        // Luna exists only where the PalmServiceBridge does; webOSTV.js defines the webOS object on every engine
+        if (!video.mediaId || !window.webOS || !window.webOS.service || !window.PalmServiceBridge) return;
         window.webOS.service.request('luna://com.webos.media', { method: 'setSubtitleEnable', parameters: { mediaId: video.mediaId, enable: enable }, onSuccess: function () {}, onFailure: function () {} });
     }
 
