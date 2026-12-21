@@ -143,11 +143,13 @@ def main() -> None:
     shutil.copy(ROOT / "brand" / "icon256.png", www / "icon.png")
     locale_count = verify_translations(www)
     total = 0
+    missing = [name for name in CHUNK_NAMES if not (www / name).is_file()]
+    if missing:
+        # A renamed upstream chunk must fail the build, never ship a half-rebranded app
+        print(f"missing chunks, brand not applied: {', '.join(missing)}", file=sys.stderr)
+        sys.exit(1)
     for name in CHUNK_NAMES:
         path = www / name
-        if not path.is_file():
-            print(f"skip missing {path.name}", file=sys.stderr)
-            continue
         text = path.read_text(encoding="utf-8")
         new, n = replace_in_strings(text)
         if n:

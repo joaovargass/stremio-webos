@@ -1,15 +1,12 @@
 --- video.chunk.js
 +++ video.chunk.js
-@@ -18772,6 +18770,35 @@
+@@ -18772,6 +18772,32 @@
                  }, d.canplaythrough = function() {
                      S("buffering"), S("buffered")
                  }, d.onloadedmetadata = function() {
 +                    if (!d.__twkAudioManual && d.audioTracks && d.audioTracks.length > 0) {
 +                        var __prefLang = null;
 +                        try { __prefLang = JSON.parse(localStorage.getItem("profile")).settings.audioLanguage; } catch(__e) {}
-+                        if (!__prefLang) {
-+                            try { __prefLang = (navigator.language || "").substring(0, 2); } catch(__e) {}
-+                        }
 +                        var __prefIdx = -1;
 +                        if (__prefLang) {
 +                            for (var __ai = 0; __ai < d.audioTracks.length; __ai++) {
@@ -36,7 +33,7 @@
                      S("loaded")
                  }, d.onloadeddata = function() {
                      S("buffering"), S("buffered")
-@@ -18858,7 +18885,7 @@
+@@ -18858,7 +18884,7 @@
                          case "subtitlesOpacity":
                              return g ? null : Math.round(100 * v);
                          case "audioTracks":
@@ -45,7 +42,7 @@
                                  return Object.freeze({
                                      id: "EMBEDDED_" + String(e.id),
                                      lang: "string" == typeof e.lang && e.lang.length > 0 ? e.lang : "string" == typeof e.name && e.name.length > 0 ? e.name : String(e.id),
-@@ -18866,9 +18893,32 @@
+@@ -18866,9 +18892,32 @@
                                      origin: "EMBEDDED",
                                      embedded: !0
                                  })
@@ -80,7 +77,16 @@
                          case "volume":
                              return g || null === d.volume || !isFinite(d.volume) ? null : Math.floor(100 * d.volume);
                          case "muted":
-@@ -19003,6 +19053,67 @@
+@@ -18899,7 +18948,7 @@
+                 function A(e, n) {
+                     switch (e) {
+                         case "load":
+-                            A("unload"), n && n.stream && "string" == typeof n.stream.url ? (m = n.stream, S("stream"), S("loaded"), d.autoplay = "boolean" != typeof n.autoplay || n.autoplay, d.currentTime = null !== n.time && isFinite(n.time) ? parseInt(n.time, 10) / 1e3 : 0, S("paused"), S("time"), S("duration"), S("buffering"), S("buffered"), S("subtitlesTracks"), S("selectedSubtitlesTrackId"), S("audioTracks"), S("selectedAudioTrackId"), u(m).then((function(e) {
++                            A("unload"), d.__twkAudioManual = !1, n && n.stream && "string" == typeof n.stream.url ? (m = n.stream, S("stream"), S("loaded"), d.autoplay = "boolean" != typeof n.autoplay || n.autoplay, d.currentTime = null !== n.time && isFinite(n.time) ? parseInt(n.time, 10) / 1e3 : 0, S("paused"), S("time"), S("duration"), S("buffering"), S("buffered"), S("subtitlesTracks"), S("selectedSubtitlesTrackId"), S("audioTracks"), S("selectedAudioTrackId"), u(m).then((function(e) {
+                                 m === n.stream && ("application/vnd.apple.mpegurl" === e && i.isSupported() ? ((h = new i(c)).on(i.Events.AUDIO_TRACKS_UPDATED, (function() {
+                                     S("audioTracks"), S("selectedAudioTrackId")
+                                 })), h.on(i.Events.AUDIO_TRACK_SWITCHED, (function() {
+@@ -19003,6 +19052,76 @@
                                                  return e.id === t
                                              }));
                                              h.audioTrack = a ? parseInt(a.id.split("_").pop(), 10) : -1, a && (S("selectedAudioTrackId"), f.emit("audioTrackLoaded", a))
@@ -103,20 +109,29 @@
 +                                                        });
 +                                                    }
 +                                                } catch(__e) {}
-+                                                try {
++                                                var __canReload = !!(d.currentSrc || d.src) && !d.srcObject;
++                                                if (__canReload) try {
 +                                                    var __saveTime = d.currentTime;
 +                                                    var __wasPaused = d.paused;
 +                                                    d.pause();
-+                                                    var __src = d.src;
++                                                    var __src = d.currentSrc || d.src;
 +                                                    d.removeAttribute("src");
 +                                                    d.load();
 +                                                    d.src = __src;
++                                                    function __restoreTime() {
++                                                        if (d.seekable && d.seekable.length) d.currentTime = __saveTime;
++                                                        else d.addEventListener("canplay", __onceCanSeek);
++                                                    }
++                                                    function __onceCanSeek() {
++                                                        d.removeEventListener("canplay", __onceCanSeek);
++                                                        try { __restoreTime(); } catch(__e4) {}
++                                                    }
 +                                                    var __mdTimer = setTimeout(function() {
 +                                                        try {
 +                                                            for (var __kk = 0; __kk < d.audioTracks.length; __kk++) d.audioTracks[__kk].enabled = (__kk === __idx);
-+                                                            if (d.readyState >= 1) d.currentTime = __saveTime;
++                                                            __restoreTime();
 +                                                        } catch(__e2) {}
-+                                                        if (d.readyState >= 1) {
++                                                        {
 +                                                            d.removeEventListener("loadedmetadata", __onceMd);
 +                                                            if (!__wasPaused) {
 +                                                                try {
@@ -131,7 +146,7 @@
 +                                                        d.removeEventListener("loadedmetadata", __onceMd);
 +                                                        try {
 +                                                            for (var __kk = 0; __kk < d.audioTracks.length; __kk++) d.audioTracks[__kk].enabled = (__kk === __idx);
-+                                                            if (d.readyState >= 1) d.currentTime = __saveTime;
++                                                            __restoreTime();
 +                                                        } catch(__e2) {}
 +                                                        if (!__wasPaused) {
 +                                                            try {
@@ -148,7 +163,7 @@
                                          }
                                          break;
                                      case "volume":
-@@ -21049,7 +21049,69 @@
+@@ -21050,7 +21169,69 @@
                      G("buffering"), G("buffered")
                  }, A.onloadeddata = function() {
                      G("buffering"), G("buffered")
@@ -219,3 +234,20 @@
                      G("buffering"), G("buffered"), V("time", C)
                  }, A.onvolumechange = function() {
                      G("volume"), G("muted")
+@@ -21330,6 +21511,7 @@
+                                             return e.mode = e.id === v ? "showing" : "disabled", e
+                                         })), e && (I.emit("audioTrackLoaded", e), G("selectedAudioTrackId"))
+                                     })), A && A.audioTracks) {
++                                    A.__twkAudioManual = !0;
+                                     for (var o = 0; o < A.audioTracks.length; o++) A.audioTracks[o].enabled = !1;
+                                     A.audioTracks[r] && (A.audioTracks[r].enabled = !0)
+                                 }
+@@ -21358,7 +21540,7 @@
+                     switch (e) {
+                         case "load":
+                             if (r && r.stream && "string" == typeof r.stream.url) {
+-                                D = r.stream, C = r.time, G("stream"), A.autoplay = "boolean" != typeof r.autoplay || r.autoplay, G("loaded"), G("paused"), G("time"), G("duration"), G("buffering"), G("buffered"), G("subtitlesTracks"), G("selectedSubtitlesTrackId"), G("audioTracks"), G("selectedAudioTrackId");
++                                A.__twkAudioManual = !1, D = r.stream, C = r.time, G("stream"), A.autoplay = "boolean" != typeof r.autoplay || r.autoplay, G("loaded"), G("paused"), G("time"), G("duration"), G("buffering"), G("buffered"), G("subtitlesTracks"), G("selectedSubtitlesTrackId"), G("audioTracks"), G("selectedAudioTrackId");
+                                 var n = 0;
+                                 A.src = D.url, i = function() {
+                                     try {

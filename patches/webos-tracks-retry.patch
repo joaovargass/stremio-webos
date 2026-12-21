@@ -1,6 +1,6 @@
 --- video.chunk.js
 +++ video.chunk.js
-@@ -17035,9 +17035,14 @@
+@@ -17035,12 +17035,26 @@
              }
          },
          4775: e => {
@@ -12,12 +12,26 @@
 +                if (window.__twkTracksRetryTimer) { clearTimeout(window.__twkTracksRetryTimer); window.__twkTracksRetryTimer = null; }
                  var _ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
 -                var _timer = setTimeout(function() { _ctrl && _ctrl.abort(); }, 10000);
-+                var _timer = setTimeout(function() { _ctrl && _ctrl.abort(); }, _cfg.tracksTimeoutMs || 10000);
+-                fetch((window.__STREMIO_SERVER_URL__||"http://127.0.0.1:11470")+"/tracks/" + encodeURIComponent(e), _ctrl ? {signal: _ctrl.signal} : {}).then((function(e) {
++                var _timer;
++                // Chromium 63 has no AbortController, so the timeout rejects the race below and aborts the request only where it exists
++                var _timeout = new Promise(function(_, reject) {
++                    _timer = setTimeout(function() {
++                        _ctrl && _ctrl.abort();
++                        var _err = new Error("tracks request timed out");
++                        _err.name = "AbortError";
++                        reject(_err);
++                    }, _cfg.tracksTimeoutMs || 10000);
++                });
 +                var _url = e;
-                 fetch((window.__STREMIO_SERVER_URL__||"http://127.0.0.1:11470")+"/tracks/" + encodeURIComponent(e), _ctrl ? {signal: _ctrl.signal} : {}).then((function(e) {
++                Promise.race([fetch((window.__STREMIO_SERVER_URL__||"http://127.0.0.1:11470")+"/tracks/" + encodeURIComponent(e), _ctrl ? {signal: _ctrl.signal} : {}).then((function(e) {
                      return e.json()
-                 })).then((function(e) {
-@@ -17054,7 +17057,12 @@
+-                })).then((function(e) {
++                })), _timeout]).then((function(e) {
+                     clearTimeout(_timer);
+                     var r = e.filter((function(e) {
+                             return "audio" === (e || {}).type
+@@ -17054,7 +17068,12 @@
                      })
                  })).catch((function(e) {
                      clearTimeout(_timer);
