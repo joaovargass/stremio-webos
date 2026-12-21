@@ -268,7 +268,7 @@ PairingService.prototype.getStatus = function () {
   var now = this.now();
   var locked = lockout.isLocked(this.store.state, now);
   return {
-    windowOpen: !!this.window && now < this.window.expiresAt,
+    windowOpen: !!this.window && now < this.window.expiresAt && !this.window.used,
     locked: locked.locked,
     lockoutRemainingMs: locked.remainingMs,
     lockoutLevel: locked.level,
