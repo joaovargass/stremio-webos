@@ -36,5 +36,5 @@ left=$(printf '%s' "$remaining" | sed -n 's/.*"errorMsg":"\([^"]*\)".*/\1/p')
 
 case "$reset" in
     *'"result":"success"'*) echo "$(date '+%F %T') dev mode session reset, ${left:-unknown} left" ;;
-    *) echo "$(date '+%F %T') reset FAILED: $reset" >&2; exit 1 ;;
+    *) echo "$(date '+%F %T') reset FAILED: ${reset:0:200}" >&2; exit 1 ;;
 esac

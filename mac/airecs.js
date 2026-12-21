@@ -11,14 +11,19 @@
 const http = require('http');
 const crypto = require('crypto');
 
-const PORT = parseInt(process.env.AI_PORT || '11482', 10);
+function envInt(name, fallback, min) {
+    const v = parseInt(process.env[name] || String(fallback), 10);
+    const floor = min == null ? 0 : min;
+    return Number.isFinite(v) && v >= floor ? v : fallback;
+}
+const PORT = envInt('AI_PORT', 11482, 1);
 const BIND = process.env.BIND_HOST || '127.0.0.1';
 const OLLAMA_URL = (process.env.OLLAMA_URL || 'http://127.0.0.1:11434').replace(/\/$/, '');
 const MODEL = process.env.OLLAMA_MODEL || 'gemma4:12b';
-const TIMEOUT_MS = parseInt(process.env.AI_TIMEOUT_MS || '240000', 10);
-const QUEUE_MAX = parseInt(process.env.AI_QUEUE_MAX || '4', 10);
+const TIMEOUT_MS = envInt('AI_TIMEOUT_MS', 240000, 1);
+const QUEUE_MAX = envInt('AI_QUEUE_MAX', 4, 1);
 const MAX_BODY = 400000;
-const BODY_TIMEOUT_MS = parseInt(process.env.AI_BODY_TIMEOUT_MS || '30000', 10);
+const BODY_TIMEOUT_MS = envInt('AI_BODY_TIMEOUT_MS', 30000, 1);
 const MODEL_PATTERN = /^[\w.:-]+$/;
 const MIN_ROW = 6;
 const MAX_ROW = 15;
@@ -105,6 +110,9 @@ function field(value, max) {
 function asList(value, name) {
     if (value == null) return [];
     if (!Array.isArray(value)) throw Object.assign(new Error(name + ' must be an array'), { status: 400 });
+    if (value.some((v) => v == null || typeof v !== 'object' || Array.isArray(v))) {
+        throw Object.assign(new Error(name + ' contains invalid entries'), { status: 400 });
+    }
     return value;
 }
 
@@ -168,10 +176,13 @@ function recommend(body) {
         return askModel(body).then((reply) => {
             const rows = checked(reply, body.candidates);
             log(`${body.period} rows from ${model} in ${Date.now() - started} ms:`, rows.map((r) => `${r.title} (${r.ids.length})`).join(' | ') || 'none usable');
-            answers[key] = { rows: rows, model: model, at: Date.now() };
-            const keys = Object.keys(answers);
-            if (keys.length > ANSWERS_MAX) delete answers[keys[0]];
-            return answers[key];
+            const out = { rows: rows, model: model, at: Date.now() };
+            if (rows.length > 0) {
+                answers[key] = out;
+                const keys = Object.keys(answers);
+                if (keys.length > ANSWERS_MAX) delete answers[keys[0]];
+            }
+            return out;
         });
     }).finally(() => { pending--; });
     queue = job.catch(() => {});

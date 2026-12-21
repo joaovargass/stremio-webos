@@ -15,14 +15,19 @@ const dgram = require('dgram');
 const { isIP } = require('net');
 const os = require('os');
 
-const PORT = parseInt(process.env.DISCOVERY_PORT || '11479', 10);
+function envInt(name, fallback, min) {
+    const v = parseInt(process.env[name] || String(fallback), 10);
+    const floor = min == null ? 0 : min;
+    return Number.isFinite(v) && v >= floor ? v : fallback;
+}
+const PORT = envInt('DISCOVERY_PORT', 11479, 1);
 const GROUP6 = process.env.DISCOVERY_GROUP6 || 'ff02::114';
-const SERVER_PORT = parseInt(process.env.STREMIO_PORT || '11480', 10);
-const SUBSYNC_PORT = parseInt(process.env.SUBSYNC_PORT || '11481', 10);
-const AI_PORT = parseInt(process.env.AI_PORT || '11482', 10);
-const GATEWAY_PORT = parseInt(process.env.GATEWAY_PORT || '11483', 10);
-const RATE_MS = parseInt(process.env.DISCOVERY_RATE_MS || '1000', 10);
-const MAX_REPLY_FACTOR = parseInt(process.env.DISCOVERY_MAX_REPLY_FACTOR || '24', 10);
+const SERVER_PORT = envInt('STREMIO_PORT', 11480, 1);
+const SUBSYNC_PORT = envInt('SUBSYNC_PORT', 11481, 1);
+const AI_PORT = envInt('AI_PORT', 11482, 1);
+const GATEWAY_PORT = envInt('GATEWAY_PORT', 11483, 1);
+const RATE_MS = envInt('DISCOVERY_RATE_MS', 1000, 0);
+const MAX_REPLY_FACTOR = envInt('DISCOVERY_MAX_REPLY_FACTOR', 24, 1);
 const QUERY = 'stremio-lan?';
 const NAME = computerName().slice(0, 64);
 const lastReply = new Map();
@@ -101,11 +106,13 @@ function replyBody(peer) {
     // Same keys the TV parses; extra addresses drop when the datagram would amplify the query
     const payload = { service: 'stremio-lan', version: 1, name: NAME, port: SERVER_PORT, subsyncPort: SUBSYNC_PORT, aiPort: AI_PORT, gatewayPort: GATEWAY_PORT, addresses: [] };
     const budget = Buffer.byteLength(QUERY) * MAX_REPLY_FACTOR;
+    const baseLen = Buffer.byteLength(JSON.stringify(payload));
     let list = reachableAddresses(peer);
     if (!list.length) list = reachableAddresses('');
     for (const addr of list) {
         payload.addresses.push(addr);
-        if (Buffer.byteLength(JSON.stringify(payload)) > budget) {
+        const extra = Buffer.byteLength(JSON.stringify(payload)) - baseLen;
+        if (extra > budget) {
             payload.addresses.pop();
             break;
         }

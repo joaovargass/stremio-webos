@@ -22,16 +22,25 @@ const os = require('os');
 const path = require('path');
 const secure = require('./securechannel');
 
-const PORT = parseInt(process.env.GATEWAY_PORT || '11483', 10);
-const ALLOWED = (process.env.GATEWAY_PORTS || '11480,11481,11482').split(',').map((p) => parseInt(p, 10));
+function envInt(name, fallback, min) {
+    const v = parseInt(process.env[name] || String(fallback), 10);
+    const floor = min == null ? 0 : min;
+    return Number.isFinite(v) && v >= floor ? v : fallback;
+}
+const PORT = envInt('GATEWAY_PORT', 11483, 1);
+const ALLOWED = (process.env.GATEWAY_PORTS || '11480,11481,11482').split(',').map((p) => {
+    const v = parseInt(p, 10);
+    return Number.isFinite(v) && v >= 1 ? v : 0;
+}).filter((p) => p > 0);
 const DIR = process.env.GATEWAY_DIR || __dirname;
-const MAX_PAIR_ATTEMPTS = parseInt(process.env.GATEWAY_PAIR_ATTEMPTS || '3', 10);
-const PAIR_LOCK_MS = parseInt(process.env.GATEWAY_PAIR_LOCK_MS || '300000', 10);
-const MAX_CONNECTIONS = parseInt(process.env.GATEWAY_MAX_CONNECTIONS || '32', 10);
-const MAX_PER_SOURCE = parseInt(process.env.GATEWAY_MAX_PER_SOURCE || '4', 10);
-const PAIRED_MAX = parseInt(process.env.GATEWAY_PAIRED_MAX || '32', 10);
-const IDLE_MS = parseInt(process.env.GATEWAY_IDLE_MS || '120000', 10);
-const HANDSHAKE_MS = parseInt(process.env.GATEWAY_HANDSHAKE_MS || '8000', 10);
+const MAX_PAIR_ATTEMPTS = envInt('GATEWAY_PAIR_ATTEMPTS', 3, 1);
+const PAIR_LOCK_MS = envInt('GATEWAY_PAIR_LOCK_MS', 300000, 1);
+const MAX_CONNECTIONS = envInt('GATEWAY_MAX_CONNECTIONS', 32, 1);
+const MAX_PER_SOURCE = envInt('GATEWAY_MAX_PER_SOURCE', 4, 1);
+const PAIRED_MAX = envInt('GATEWAY_PAIRED_MAX', 32, 1);
+const IDLE_MS = envInt('GATEWAY_IDLE_MS', 120000, 0);
+const HANDSHAKE_MS = envInt('GATEWAY_HANDSHAKE_MS', 8000, 1);
+const PAIRED_FLUSH_MS = envInt('GATEWAY_PAIRED_FLUSH_MS', 60000, 1);
 const PSK_HEX = /^[0-9a-f]{64}$/i;
 let liveConnections = 0;
 const liveBySource = new Map();
@@ -93,8 +102,13 @@ function lookupPsk(keyId) {
     const paired = readJson(PAIRED_FILE, {});
     const entry = paired[hex];
     if (!entry || typeof entry.psk !== 'string' || !PSK_HEX.test(entry.psk)) return null;
-    entry.lastUsed = new Date().toISOString();
-    try { writePrivate(PAIRED_FILE, paired); } catch (_) {}
+    const prev = entry.lastUsed;
+    const now = Date.now();
+    const prevMs = prev ? Date.parse(prev) : 0;
+    entry.lastUsed = new Date(now).toISOString();
+    if (!prevMs || now - prevMs >= PAIRED_FLUSH_MS) {
+        try { writePrivate(PAIRED_FILE, paired); } catch (_) {}
+    }
     return Buffer.from(entry.psk, 'hex');
 }
 
@@ -105,8 +119,22 @@ function pairingCode() {
     return window.code;
 }
 
+function sweepPairFails() {
+    const now = Date.now();
+    for (const [key, rec] of pairFails) {
+        if (now > rec.until) pairFails.delete(key);
+    }
+}
+
 function evictFailSlot() {
+    sweepPairFails();
     if (pairFails.size < 512) return;
+    const now = Date.now();
+    for (const [key, rec] of pairFails) {
+        if (now <= rec.until && rec.n >= MAX_PAIR_ATTEMPTS) continue;
+        pairFails.delete(key);
+        return;
+    }
     pairFails.delete(pairFails.keys().next().value);
 }
 
@@ -193,6 +221,7 @@ function forward(channel, port) {
 }
 
 function onReady(raw, channel, port) {
+    raw.setTimeout(0);
     const hex = raw._keyHex;
     if (hex) {
         liveKeys.add(hex);

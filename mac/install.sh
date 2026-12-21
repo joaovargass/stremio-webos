@@ -142,6 +142,9 @@ if [ "$SECURECHANNEL_CHANGED" = 1 ] || [ "$MLKEM_CHANGED" = 1 ]; then
     GATEWAY_CHANGED=1
 fi
 install_file "$HERE/devmode-keepalive.sh" "$DEST/devmode-keepalive.sh" >/dev/null
+chmod +x "$DEST/devmode-keepalive.sh"
+install_file "$HERE/lan-pair.sh" "$DEST/lan-pair.sh" >/dev/null
+chmod +x "$DEST/lan-pair.sh"
 
 echo "==> Installing ffsubsync into $VENV"
 REQ_FILE="$HERE/ffsubsync-requirements.txt"
