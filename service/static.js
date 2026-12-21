@@ -28,7 +28,7 @@ function serveStatic(urlPath, res, next) {
                 var ext = path.extname(fileReal).toLowerCase();
                 res.writeHead(200, { 'Content-Type': mimeTypes[ext] || 'application/octet-stream' });
                 var stream = fs.createReadStream(fileReal);
-                stream.on('error', function() { try { res.end(); } catch (_) {} });
+                stream.on('error', function() { res.destroy(); });
                 stream.pipe(res);
             });
         });

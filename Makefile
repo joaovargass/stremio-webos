@@ -132,6 +132,7 @@ service/www/.build-$(VIDAA_REF).stamp: $(SERVER_STAMP) $(PATCH_DEPS) patches ser
 			sed -i '' "s/__WEBOS_APP_ID__/$$APP_ID/g" "$$f" 2>/dev/null || sed -i "s/__WEBOS_APP_ID__/$$APP_ID/g" "$$f"; \
 		fi; \
 	done; \
+	if grep -rq '__WEBOS_APP_ID__' "$$www"; then echo "ERROR: app id placeholder left in www" >&2; exit 1; fi; \
 	python3 tools/apply-palette.py "$$www"; \
 	python3 tools/apply-brand.py "$$www"; \
 	rm -rf service/.www.new; \
