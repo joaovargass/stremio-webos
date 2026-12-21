@@ -1,0 +1,11 @@
+#!/bin/sh
+
+# Refuse a commit whose subject line is longer than 50 characters.
+subject=$(sed -n '1p' "$1" | tr -d '\r')
+length=$(printf '%s' "$subject" | wc -m | tr -d ' ')
+if [ "$length" -gt 50 ]; then
+  printf '%s\n' "Commit subject is ${length} characters; the limit is 50." >&2
+  exit 1
+fi
+
+exit 0

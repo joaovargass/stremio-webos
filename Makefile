@@ -40,7 +40,7 @@ MACAPP_CARGO_HOME := $(MACAPP_SDK)/cargo
 MACAPP_RUSTUP_HOME := $(MACAPP_SDK)/rustup
 MACAPP_TARGET := /private/tmp/macapp-target
 
-.PHONY: build package deploy launch restart clean ffmpeg lint-css check-profiles samsung-package macapp-build
+.PHONY: build package deploy launch restart clean ffmpeg lint-css check-profiles samsung-package macapp-build ci ci-fast hooks lint syntax
 
 $(SERVER_STAMP): Makefile tools/patch-webos-server.py
 	@echo "==> Downloading Stremio server v$(SERVER_VERSION)..."
@@ -77,6 +77,34 @@ ffmpeg: service/bin/ffmpeg service/bin/ffprobe
 lint-css:
 	@command -v stylelint >/dev/null 2>&1 || { echo "ERROR: install stylelint and stylelint-declaration-strict-value, then re-run make lint-css" >&2; exit 127; }
 	@stylelint "service/*.css" --config stylelint.config.mjs
+
+lint:
+	@test -x node_modules/.bin/eslint || { echo "ERROR: run npm install so eslint is in node_modules/.bin" >&2; exit 127; }
+	@test -x node_modules/.bin/stylelint || { echo "ERROR: run npm install so stylelint is in node_modules/.bin" >&2; exit 127; }
+	@node_modules/.bin/eslint --no-config-lookup --config eslint.config.mjs .
+	@node_modules/.bin/stylelint "service/*.css" --config stylelint.config.mjs
+
+syntax:
+	@tools/run-local-ci.sh syntax
+
+ci-fast:
+	@tools/run-local-ci.sh fast
+
+ci:
+	@tools/run-local-ci.sh full
+
+hooks:
+	@chmod +x .githooks/commit-msg .githooks/prepare-commit-msg .githooks/pre-commit .githooks/pre-push .githooks/pre-merge-commit tools/run-local-ci.sh
+	@current=$$(git config --get core.hooksPath || true); \
+	if [ -z "$$current" ]; then \
+		git config core.hooksPath .githooks; \
+		echo "core.hooksPath=.githooks"; \
+	elif [ "$$current" != .githooks ]; then \
+		echo "ERROR: core.hooksPath is $$current; leave it or set .githooks" >&2; \
+		exit 1; \
+	else \
+		echo "core.hooksPath already .githooks"; \
+	fi
 
 check-profiles:
 	@node tools/target-profiles/check_profiles.mjs --profile samsung-m63 app service samsung

@@ -1,0 +1,20 @@
+#!/bin/sh
+# Fast local CI on commit. Chains a leftover .git/hooks/pre-commit when present.
+
+set -e
+
+ROOT=$(git rev-parse --show-toplevel)
+cd "$ROOT"
+
+branch=$(git rev-parse --abbrev-ref HEAD)
+if [ "$branch" = main ]; then
+  printf '%s\n' "Commit blocked: main receives work from dev after make ci. Commit on a short-lived branch." >&2
+  exit 1
+fi
+
+"$ROOT/tools/run-local-ci.sh" fast
+
+legacy="$(git rev-parse --git-common-dir)/hooks/pre-commit"
+if [ -x "$legacy" ]; then
+  "$legacy" "$@"
+fi

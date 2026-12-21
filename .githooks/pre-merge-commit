@@ -1,0 +1,8 @@
+#!/bin/sh
+# Keep a leftover .git/hooks/pre-merge-commit running under core.hooksPath=.githooks.
+
+legacy="$(git rev-parse --git-common-dir)/hooks/pre-merge-commit"
+if [ -x "$legacy" ]; then
+  exec "$legacy" "$@"
+fi
+exit 0
