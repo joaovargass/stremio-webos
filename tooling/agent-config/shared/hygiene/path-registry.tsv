@@ -13,6 +13,12 @@ stremio-webos/.githooks/prepare-commit-msg	hook	Run redacted staged gitleaks sca
 stremio-webos/stylelint.config.mjs	configuration	Stylelint CSS token profile	unit	permanent	
 stremio-webos/mac/ffsubsync-requirements.txt	config	Pinned ffsubsync install with pip hashes	unit	permanent	
 stremio-webos/service/webos-home-trailer.js	product-script	Billboard YouTube trailer mute and ready listener	unit	permanent	
+stremio-webos/mac/Caddyfile.example	config	Loopback HTTPS Caddyfile example for the web/PWA target	https-proxy unit	permanent	Example for local development only
+stremio-webos/brand/icon512.png	product artwork	App and web brand assets	BombaFlix identity	permanent	Restored from the product integration branch
+stremio-webos/brand/wordmark.svg	product artwork	App and web brand assets	BombaFlix identity	permanent	Restored from the product integration branch
+stremio-webos/brand/splash.svg	product artwork	App and web brand assets	BombaFlix identity	permanent	Restored from the product integration branch
+stremio-webos/tools/check-brand-build.cjs	tool	Check viewer-facing BombaFlix labels and assets in every local target	Product packaging	permanent	Required by make build before packaging
+stremio-webos/service/manifest.json	config	BombaFlix standalone web app metadata	Web package	permanent	Built by the Theater make target
 stremio-webos/**	product	Product repository tracked by git	product tasks	permanent	history in git
 tmp/stremio-webos25/REQUESTS.md	plan document	Owner requests by topic	orchestrator	permanent	rewritten as one final version
 tmp/stremio-webos25/REQUESTS_INBOX.md	raw input	Raw owner messages	orchestrator	consolidate	folded into REQUESTS.md topics, then deleted
@@ -1039,6 +1045,19 @@ tmp/stremio-webos25/harness/implementation/lan-pair-hardening-notes.md	notes	lan
 tmp/stremio-webos25/harness/implementation/host-hardening-notes.md	notes	host core hardening notes	unit	consolidate	
 tmp/stremio-webos25/harness/implementation/host-hardening-evidence.md	evidence	host core hardening evidence	unit	consolidate	
 tmp/stremio-webos25/harness/implementation/lan-pair-hardening-evidence.md	notes	lan pairing hardening evidence	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/lan-pair-9d-notes.md	notes	lan pairing 9d notes	unit	consolidate	Consolidate at target integration
+tmp/stremio-webos25/harness/implementation/lan-pair-9d-evidence.md	notes	lan pairing 9d evidence	unit	consolidate	Local checks for unit, retained with the target verification record
+tmp/stremio-webos25/harness/implementation/https-proxy-notes.md	notes	Notes of the loopback HTTPS same-origin proxy unit	https-proxy unit	transient	Keep through validation and integration of this unit
+tmp/stremio-webos25/harness/implementation/samsung-shell-fix2-evidence.md	evidence	Evidence table for the Samsung shell second-review fixes	unit	consolidate	Local checks for unit, retained with the target verification record
+tmp/stremio-webos25/harness/implementation/samsung-shell-fix2-notes.md	notes	Notes of the Samsung shell second-review fixes unit	unit	transient	Keep through validation and integration of this unit
+tmp/stremio-webos25/harness/implementation/lan-pair-page-scope-notes.md	notes	LAN pairing page-scope notes	unit	consolidate	Consolidate at target integration
+tmp/stremio-webos25/harness/implementation/lan-pair-page-scope-evidence.md	notes	LAN pairing page-scope evidence	unit	consolidate	Local checks for unit, retained with the target verification record
+tmp/stremio-webos25/harness/implementation/mac-shell-retry-notes.md	notes	Mac Tauri shell retry implementation notes	unit	transient	Keep through validation and integration of this unit
+tmp/stremio-webos25/harness/implementation/mac-shell-retry-evidence.md	evidence	Mac Tauri shell retry checks and integration limits	unit	consolidate	Local checks for unit, retained with the target verification record
+tmp/stremio-webos25/harness/implementation/account-reservation-notes.md	notes	Handoff notes for the account reservation guard and Codex check-only CLI	account reservation unit	transient	Live parent instance lookup, CLI command, research basis
+tmp/stremio-webos25/harness/implementation/account-reservation-evidence.md	evidence	Evidence for the account reservation guard, CLI coverage and ledger check	account reservation unit	transient	Changed files, live parent lookup, fixture cases, gaps
+tmp/stremio-webos25/harness/implementation/target-gate-notes.md	notes	Worker notes for macapp and samsung gate fix	target-gate unit	transient	Keep through validation and integration of this unit
+tmp/stremio-webos25/harness/implementation/target-gate-evidence.md	evidence	Evidence for macapp and samsung gate classification fix	target-gate unit	permanent	Local checks for target-gate unit, retained with the target verification record
 tmp/stremio-webos25/harness/**	harness data	Gate, TV batch, tests and run data (first match wins: earlier specific rows keep their own lifecycle)	orchestrator	transient	classified at the reorganization: used by the final plan or deleted
 tmp/stremio-webos25/shots/**	evidence	Screenshots of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
 tmp/stremio-webos25/videos/**	evidence	Videos of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
