@@ -95,6 +95,7 @@ FILES: tuple[tuple[str, Path], ...] = (
     ("cursor/rules/samsung-folder.mdc", PROJECT / ".cursor" / "rules" / "samsung-folder.mdc"),
     ("cursor/rules/macapp-folder.mdc", PROJECT / ".cursor" / "rules" / "macapp-folder.mdc"),
     ("cursor/rules/repository-standards.mdc", PROJECT / ".cursor" / "rules" / "repository-standards.mdc"),
+    ("cursor/rules/orchestrator-turn-end.mdc", PROJECT / ".cursor" / "rules" / "orchestrator-turn-end.mdc"),
     ("cursor/hooks.json", PROJECT / ".cursor" / "hooks.json"),
     ("opencode/opencode.json", PROJECT / ".opencode" / "opencode.json"),
     ("opencode/instructions/service-folder.md", PROJECT / ".opencode" / "instructions" / "service-folder.md"),

@@ -23,7 +23,7 @@ MAX_SHEET_AGE, CLOCK_MARGIN = 24 * 60 * 60, 120
 HOOK_NAME, LOCK_NAME = "intake-gate", ".intake-gate.lock"
 NONE_PLACEHOLDERS = frozenset({"", "todo", "n/a", "na", "<reason>", "tbd", "-"})
 SKIP_PREFIXES = ("[T3 Code:", "Delegated task node:", "<task-notification>",
-    "[SYSTEM NOTIFICATION", "<t3_code_orchestration_instructions>")
+    "[SYSTEM NOTIFICATION", "<t3_code_orchestration_instructions>", "Intake worksheet ")
 STOP_WORDS = set(
     "about above after again also because before being between could does doing during each "
     "from have here into just like make more most must need never only other over same should "

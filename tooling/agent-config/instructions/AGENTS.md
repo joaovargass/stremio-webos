@@ -22,6 +22,7 @@ Provider-agnostic duties are generated from `tmp/stremio-webos25/tools/agent-hoo
 - Before creating any agent, read the running list. Skip every unit already owned; never duplicate or overlap a running unit.
 - Slots: at most 3 paid units run at once (Luna or Haiku), each disjoint and in its own worktree (`feat/*` or `fix/*`) for implementation, or a small tooling task on `chore/*`. Free units run in a separate pool of up to 3, so 3 paid plus 3 free run at most, the second pool only with free-suitable work. Read-only audit units may run beyond the paid cap, up to 6. Keep every free implementation slot filled with a disjoint unit. Start a new child only for a unit that already finished.
 - Workers write and visually prove the code. The orchestrator checks evidence and manages git.
+- Cursor main chat only: once every slot (3 paid, 3 free) holds disjoint work, or no more work can be parallelized, the orchestrator ends its turn and waits for the completion wake-up; it never polls or sleeps on running units. Workers never end a turn early: they stop only with DONE, PASS, FAIL or BLOCKED. Rule file: `.cursor/rules/orchestrator-turn-end.mdc`.
 - If the T3 tools disappear from the catalog (server restart, MCP reconnect), stop the delegation path and report the missing capability. Never substitute another provider, another model, a native agent or a shell workaround.
 - `POST /api/experimental/mcp/<server>/connect` reconnects a registered T3 MCP server under a new server name; an unregistered server (`/api/mcp` empty) is restored only by the T3 app.
 

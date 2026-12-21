@@ -1,0 +1,12 @@
+---
+description: Cursor main chat ends its turn when every slot is busy; workers never do
+alwaysApply: true
+---
+
+TURN END OF THE CURSOR MAIN CHAT (orchestrator only):
+
+- If your task text contains `ROLE: delegated worker`, this rule does not apply to you. A worker stops only with a finished deliverable ending DONE, PASS, FAIL or BLOCKED (the stop hook `unit_finish_gate.py` enforces it). Never end a worker turn to wait for anything.
+- The Cursor main chat (the orchestrator) first fills every slot: 3 paid units and 3 free units, each with disjoint work, and queues the rest. Only when every slot is busy, or no more work can be parallelized, does it end its turn.
+- After that it stops. It does not poll, sleep, loop on `task_status` or `t3_thread_read`, or wait on a running unit. A finished unit wakes the thread with its result; the next turn verifies that result, then refills the freed slot before ending the turn again.
+- Ending the turn is not idleness: the closing message states what runs, what finished, what is queued, the TV state and the pending owner actions.
+- Scheduled status pings and owner messages still run their full steps in their own turn.

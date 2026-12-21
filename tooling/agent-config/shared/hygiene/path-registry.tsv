@@ -8,6 +8,7 @@ AGENTS.md	instruction file	Project rules and generated standing-context block	or
 .cursor/rules/samsung-folder.mdc	agent configuration	Cursor path-scoped pointer to samsung folder AGENTS.md	path-scoped-rules unit	permanent	versioned copy in stremio-webos/tooling/agent-config
 .cursor/rules/macapp-folder.mdc	agent configuration	Cursor path-scoped pointer to macapp folder AGENTS.md	path-scoped-rules unit	permanent	versioned copy in stremio-webos/tooling/agent-config
 .cursor/rules/repository-standards.mdc	agent configuration	Cursor path-scoped pointer to repository standards	path-scoped-rules unit	permanent	versioned copy in stremio-webos/tooling/agent-config
+.cursor/rules/orchestrator-turn-end.mdc	agent configuration	Cursor main chat ends its turn when every slot is busy; workers never do	orchestrator	permanent	versioned copy in stremio-webos/tooling/agent-config
 .cursor/**	agent configuration	Cursor project rule	orchestrator	permanent	versioned copy in stremio-webos/tooling/agent-config
 .opencode/plugins/lg-tv-guard/runtime.ts	agent configuration	Shared state and on-change hook logging for the OpenCode guard plugin	unit	permanent	
 .opencode/plugins/lg-tv-guard/protect.ts	agent configuration	OpenCode shell deny for push to main and deletes outside scratch roots	unit	permanent	
@@ -51,6 +52,7 @@ stremio-webos/service/pairing/admission.js	module	Pairing /pair Host Origin meth
 stremio-webos/service/pairing/mlkem768.js	module	ML-KEM-768 pairing adapter wrapping product mlkem.cjs with seeded keygen	Pairing ML-KEM product adapter (PW-07)	permanent	Relative require of ../mlkem.cjs only; Node 16 seeded keygen; no fake KEM.
 stremio-webos/service/pairing/hosts.js	module	Build pairing allowedHosts from loopback Host:port and lan-pair-host names	Pairing host allowlist (PW-21)	permanent	bindLan false is loopback names only. Empty list denies. No listener.
 stremio-webos/service/pairing/bootstrap.js	module	Pairing runtime floor, lazy ML-KEM load, and singleton StateStore plus handler	Pairing runtime floor and singleton (PW-08b)	permanent	Node below 16 refuses real ML-KEM. No /pair dispatch. File under APP_PATH mode 0600.
+stremio-webos/service/pairing/phone-crypto.js	source	Page glue: wraps tweetnacl X25519 and PairPhoneMlKem768 for PairPhoneFlow.configure; fails closed without them	pairing page crypto bundle unit	permanent	
 stremio-webos/service/pairing/*.js	module	Pairing protocol primitive errors and wire encoding	Pairing protocol primitives (PW-01)	permanent	Two pure CommonJS modules; no I/O or listener.
 stremio-webos/service/pairing/test/test-lockout.js	test	Fourteen lockout and state-store checks including persistence and owner clear	Pairing lockout and state store (PW-03)	permanent	Scratch pairing-state.json under test/.tmp; never lan-devices.json.
 stremio-webos/service/pairing/test/test-admission.js	test	Admission checks for Host Origin method content-type body cap timingSafeEqual and empty allowlist	Pairing admission (PW-05)	permanent	Draft 9 checks plus empty allowedHosts 421. Node 16.20.2.
@@ -58,10 +60,21 @@ stremio-webos/service/pairing/test/test-real-kem.js	test	Two real-KEM checks: ML
 stremio-webos/service/pairing/test/test-mlkem768.js	test	Adapter checks: lengths, caller m, implicit rejection, Node 12 parse fail	Pairing ML-KEM product adapter (PW-07)	permanent	Spawns official Node 12.22.12; require ../mlkem.cjs must SyntaxError.
 stremio-webos/service/pairing/test/test-hosts.js	test	Host allowlist checks: loopback admitted, unknown Host 421, empty list denies	Pairing host allowlist (PW-21)	permanent	Node 16.20.2. No HTTP listener. Node 12 syntax scan on hosts.js.
 stremio-webos/service/pairing/test/test-bootstrap.js	test	Runtime floor, Node 12 refuse, Node 16 singleton 0600 and no listen	Pairing runtime floor and singleton (PW-08b)	permanent	Mocks 12.16; spawns official 12.22.12; temp APP_PATH only; never lan-devices.json.
+stremio-webos/service/pairing/test/test-phone-crypto.js	test	13 checks: ES2017 syntax, hash pins, RFC 7748 vectors, KEM interop with the service adapter, honest hybrid flow in an old-browser vm	pairing page crypto bundle unit	permanent	
+stremio-webos/service/pairing/test/support/phone-browser.js	test	vm loader that serves the page scripts to tests like an old browser	pairing page crypto bundle unit	permanent	
 stremio-webos/service/pairing/test/**/*.js	test	Pairing encoding and transcript tests plus Node 12 harness	Pairing transcript and hybrid (PW-02)	permanent	test-encoding.js covers M1-M9 sizes and the encoding review defects; test-transcript.js is 11 SAS/HKDF checks.
 stremio-webos/service/webos-addons-sync.js	product-script	Add-ons Sync waits for the core pull then toasts success or failure	addons-sync-result unit	permanent	
 stremio-webos/patches/webos-addons-sync-result.patch	patch	Vidaa add-ons Sync button waits for the core pull before the result toast	addons-sync-result unit	permanent	
 stremio-webos/service/pairing/phone-page.html	html	SAS-HYBRID-8 phone pairing page served at GET /pair	Pairing phone page unit	permanent	T3 HTTP page; scripts load from /pair?asset=js; no inline script.
+stremio-webos/service/webos-guest-login-ui.js	source	Guest login button and D-pad focus on the account screen, split from the session module	guest-login-fix2 worker	permanent	
+stremio-webos/service/bind-host.js	module	Main listener host: strict IPv4 or ::1 validation and bindLan-gated listen host	bind host listener worker	permanent	Default keeps coreUrl host. Invalid value never widens. No listener.
+stremio-webos/service/test/test-bind-host.js	test	Checks for servers.bindHost and bindLan on the main listener (validator, state, override route, launch listen call)	bind host listener worker	permanent	Node 16 or newer; spawns children, binds no socket
+stremio-webos/service/test/support/listen-stub.js	test	Preload that records the first listen call arguments and exits without binding	bind host listener worker	permanent	
+stremio-webos/tooling/agent-config/cursor/rules/orchestrator-turn-end.mdc	agent configuration	versioned copy of the orchestrator turn-end rule	orchestrator	permanent	
+stremio-webos/service/pairing/vendor/**	vendor	Vendored tweetnacl 1.0.3 (Unlicense), generated mlkem 3.2.0 ES2017 bundle (MIT), licences, SHA256SUMS, README with origin and hashes	pairing page crypto bundle unit	permanent	Rebuild with stremio-webos/tools/build-phone-mlkem.sh; excluded from ESLint
+stremio-webos/service/pairing/test/support/mlkem-kat.json	test data	Four ML-KEM-768 seed/m vectors with ek and ct SHA-256 and shared secret	pairing page crypto bundle unit	permanent	
+stremio-webos/tools/build-phone-mlkem.sh	tool	Reproducible esbuild build of the phone page ML-KEM-768 bundle with pinned versions and hashes	pairing page crypto bundle unit	permanent	
+stremio-webos/tools/phone-mlkem-*	tool	Build entry (sync Encaps_internal export) and esbuild driver (stubs Web Crypto delegation) for build-phone-mlkem.sh	pairing page crypto bundle unit	permanent	
 stremio-webos/**	product	Product repository tracked by git	product tasks	permanent	history in git
 tmp/stremio-webos25/REQUESTS.md	plan document	Owner requests by topic	orchestrator	permanent	rewritten as one final version
 tmp/stremio-webos25/REQUESTS_INBOX.md	raw input	Raw owner messages	orchestrator	consolidate	folded into REQUESTS.md topics, then deleted
@@ -395,6 +408,8 @@ tmp/stremio-webos25/harness/consolidation/netflix-audit/p2-output/anonymous-p2-2
 tmp/stremio-webos25/harness/consolidation/iphone-home-server/GUIA-LINUX.md	guide	Owner guide in Portuguese for the whole-disk Linux install on the iPhone 8	iPhone Linux preparation unit	permanent	
 tmp/stremio-webos25/harness/consolidation/iphone-home-server/proposals/host-fixture-artifacts/**	artifact	Host-only R77 fixture build and selftest outputs; no device I/O	IPT-032 worker	transient	
 tmp/stremio-webos25/harness/consolidation/netflix-audit/private/**	evidence	Private Netflix logged-in captures, path and hash only	unit	permanent	
+tmp/stremio-webos25/harness/consolidation/netflix-audit/safe-run/capture-owned-window.swift	script	Window-only ScreenCaptureKit capture of one pinned owned window into the private audit destination	capture helper worker	transient	Pinned window id and owner pid, layer zero on screen, no overwrite, 0600, fail closed, never requests permission
+tmp/stremio-webos25/harness/consolidation/design-r41/input/mark-mono.svg	data	One-ink mark study candidate source (SHA-256 4a9ff396...117a), byte copy of BombaFlix-Design R03 raster/mark-mono.svg; not accepted art	design reference worker	permanent	Candidate source outside product Git; original path in DESIGN_PLAN.md mark study note
 tmp/stremio-webos25/harness/consolidation/**	plan work	Plan consolidation inputs and handoffs	orchestrator	consolidate	folded into the plan, then deleted
 tmp/stremio-webos25/harness/complaints/complaint-register.md	register	Register owner complaints and enforcing mechanisms	orchestrator	permanent	Reviewed at every audit tick
 tmp/stremio-webos25/harness/creation-register.md	register	Creation register of agent-made items	orchestrator	permanent	reviewed at every audit tick
@@ -407,6 +422,8 @@ tmp/stremio-webos25/harness/audits/naming/bare-code-audit-manifest.sha256	audit	
 tmp/stremio-webos25/harness/audits/periodic/hook-behaviour-audit-notes.md	audit	hook behaviour audit	audit unit	transient	
 tmp/stremio-webos25/harness/audits/periodic/hook-behaviour-audit.md	audit	hook behaviour audit	audit unit	transient	
 tmp/stremio-webos25/harness/audits/hook-audit-20261221-1430/**	audit	Read-only provider hook denial audit report and working notes	hook-audit worker	transient	2026-12-21 audit requested by orchestrator
+tmp/stremio-webos25/harness/audits/progress-audit-2026-12-21-evening.md	audit	Evening read-only progress audit of the 2026-12-21 afternoon units: one headline claim per unit, stale claims, evidence gaps, uncommitted work, next three units	audit unit	consolidate	
+tmp/stremio-webos25/harness/audits/progress-audit-2026-12-21-evening-notes.md	notes	Working notes of the evening progress audit: checks run and results, handoff	audit unit	transient	
 tmp/stremio-webos25/harness/audits/**	audit	Audit reports	orchestrator	consolidate	findings folded into the plan, reports deleted
 tmp/stremio-webos25/evidence/archive/**	evidence	Archived evidence	orchestrator	consolidate	kept only when a task of the final plan cites it, the rest deleted
 tmp/stremio-webos25/evidence/limit-check-readings_RQ-F17-110/limit-check-readings.log	evidence	Record limit-reader acceptance check output (X-035)	X-035 worker	permanent	
@@ -1333,6 +1350,45 @@ tmp/stremio-webos25/harness/implementation/netflix-loggedin-map.md	document	Logg
 tmp/stremio-webos25/harness/implementation/plan-states-evidence.md	evidence	MASTER task status changes with 2026-12-21 evidence	plan-states unit	consolidate	
 tmp/stremio-webos25/harness/implementation/plan-states-notes.md	note	Handoff notes for MASTER task status alignment	plan-states unit	transient	
 tmp/stremio-webos25/harness/implementation/pairing-hardening-inventory.md	report	Read-only inventory of remaining phone-pairing hardening items (state file containment, /pair/ trailing slash, GET /pair content, TweetNaCl and no-BigInt ML-KEM)	research sub-agent (pairing hardening inventory)	transient	Retain until inventory findings are resolved or classified in the plan
+tmp/stremio-webos25/harness/implementation/samsung-signing/notes.md	notes	Samsung signing profile unit notes	samsung signing worker	transient	
+tmp/stremio-webos25/harness/implementation/pairing-hardening-leftovers-evidence.md	report	Evidence for pairing state file containment and /pair/ 404 hardening	pairing hardening leftovers worker	transient	
+tmp/stremio-webos25/harness/implementation/pairing-hardening-leftovers-notes.md	notes	Worker notes and handoff for pairing hardening leftovers	pairing hardening leftovers worker	transient	
+tmp/stremio-webos25/harness/implementation/samsung-signing/shots/*.png	evidence	Certificate Manager wizard screenshots (window only, no secrets)	samsung signing worker	transient	
+tmp/stremio-webos25/harness/implementation/free-out-leftover-inventory-evidence.md	evidence	Read-only inventory of every free-out leftover pointer in MASTER, briefs and harness, with exact text and replacement wording	research sub-agent	transient	
+tmp/stremio-webos25/harness/implementation/free-out-leftover-inventory-notes.md	note	Notes for the free-out leftover inventory unit	research sub-agent	transient	
+tmp/stremio-webos25/harness/implementation/guest-login-fix2-notes.md	notes	Worker notes for guest sign-in second review fixes	guest-login-fix2 worker	transient	
+tmp/stremio-webos25/harness/implementation/guest-login-fix2-evidence.md	evidence	Chromium 68 before/after proof for the five guest sign-in second review findings	guest-login-fix2 worker	permanent	
+tmp/stremio-webos25/harness/implementation/r77-classification-spotcheck-notes.md	note	Review notes for the R77 runner hit classification spot-check	r77-classification-spotcheck unit	transient	
+tmp/stremio-webos25/harness/implementation/r77-classification-spotcheck-evidence.md	evidence	Independent recount and per-hit classification of ListenAddress and publisher fields in R77_runner.py	r77-classification-spotcheck unit	permanent	
+tmp/stremio-webos25/harness/implementation/pairing-page-libraries-research-notes.md	unit notes	Pairing page libraries research worker notes (X25519 and ML-KEM-768 candidates for Chromium 63)	pairing-page-libraries-research unit	transient	
+tmp/stremio-webos25/harness/implementation/pairing-page-libraries-research-evidence.md	research evidence	Library choice evidence for the pairing phone page: tweetnacl for X25519, webpqc ML-KEM-768 rebuild for no-BigInt ES2017	pairing-page-libraries-research unit	permanent	
+tmp/stremio-webos25/harness/implementation/bind-host-listener-evidence.md	report	Evidence for the main listener honoring servers.bindHost	bind host listener worker	transient	
+tmp/stremio-webos25/harness/implementation/bind-host-listener-notes.md	notes	Worker notes and handoff for the main listener bind host unit	bind host listener worker	transient	
+tmp/stremio-webos25/harness/implementation/samsung-bombaflix-signed-install-notes.md	notes	Notes for the Samsung BombaFlix signed install run	unit	transient	
+tmp/stremio-webos25/harness/implementation/samsung-bombaflix-signed-install-evidence.md	evidence	Evidence of the real-profile signed Samsung install on the TV	unit	transient	
+tmp/stremio-webos25/harness/implementation/pairing-page-libraries-spotcheck-evidence.md	evidence	Spot-check evidence for the pairing page libraries research	pairing libraries spotcheck unit	transient	
+tmp/stremio-webos25/harness/implementation/pairing-page-libraries-spotcheck-notes.md	notes	Worker notes and handoff for the pairing page libraries spot-check	pairing libraries spotcheck unit	transient	
+tmp/stremio-webos25/harness/implementation/pairing-page-crypto-bundle-*.md	evidence	Notes and evidence of the phone page crypto bundle unit	pairing page crypto bundle unit	transient	
+tmp/stremio-webos25/harness/implementation/blocked-audit-apply-notes.md	note	Notes for the blocked-audit apply unit	blocked-audit apply unit	transient	
+tmp/stremio-webos25/harness/implementation/blocked-audit-apply-evidence.md	document	Row-by-row evidence and counts for the blocked-audit apply	blocked-audit apply unit	transient	
+tmp/stremio-webos25/harness/implementation/blocked-audit-apply-edit.py	script	Scripted exact-count edit for the blocked-audit apply	blocked-audit apply unit	transient	
+tmp/stremio-webos25/harness/implementation/blocked-audit-apply-backup/**	backup	Pre-edit copies of plan files for the blocked-audit apply	blocked-audit apply unit	transient	
+tmp/stremio-webos25/harness/implementation/samsung-tv-batch-notes.md	notes	Notes of the Samsung TV batch unit (page rebuild, F2 F3 F4)	samsung tv batch unit	transient	
+tmp/stremio-webos25/harness/implementation/samsung-tv-batch-evidence.md	evidence	Evidence of the Samsung TV batch (F2 F3 F4)	samsung tv batch unit	transient	
+tmp/stremio-webos25/harness/implementation/guest-and-bind-host-review-evidence.md	report	Independent review of the guest sign-in second fixes and the main listener bind host: findings by severity and PASS per change	guest-and-bind-host review (free lane)	transient	
+tmp/stremio-webos25/harness/implementation/guest-and-bind-host-review-notes.md	notes	Notes for the independent review of the guest sign-in second fixes and the main listener bind host	guest-and-bind-host review (free lane)	transient	
+tmp/stremio-webos25/harness/implementation/r77-stale-gates-notes.md	note	Notes for the R77 stale hash gates and IPT-032 wording unit	r77-stale-gates unit	transient	
+tmp/stremio-webos25/harness/implementation/r77-stale-gates-evidence.md	evidence	File, line, old and new text and check results for the R77 stale hash gates edit	r77-stale-gates unit	transient	
+tmp/stremio-webos25/harness/implementation/r77-stale-gates-edit.py	script	Exact-count text edit of the R77 hash gates and IPT-032 wording	r77-stale-gates unit	transient	
+tmp/stremio-webos25/harness/implementation/r77-stale-gates-backup/**	backup	Pre-edit copies of plan files for the R77 stale gates unit	r77-stale-gates unit	transient	
+tmp/stremio-webos25/harness/implementation/tmp-folder-classification-evidence.md	evidence	Read-only classification of today's /private/tmp entries without a creation-register row: creator, class, reason, proposed action and ready Trash commands	orchestrator	transient	
+tmp/stremio-webos25/harness/implementation/tmp-folder-classification-notes.md	notes	Notes and handoff for the /private/tmp classification pass	orchestrator	transient	
+tmp/stremio-webos25/harness/implementation/samsung-defects-review-notes.md	notes	Working notes for the read-only review of the Samsung defects fix evidence	samsung-defects-review worker	transient	
+tmp/stremio-webos25/harness/implementation/samsung-defects-review-evidence.md	evidence	Independent review of the Samsung defects fix evidence: claim verdicts, Luna site inventory, size caps	samsung-defects-review worker	transient	
+tmp/stremio-webos25/harness/implementation/bind-settings-rows-notes.md	notes	Worker notes of the bind Settings rows unit	bind settings rows worker	transient	
+tmp/stremio-webos25/harness/implementation/bind-settings-rows-evidence.md	evidence	Evidence of the bind Settings rows unit (rows, bound address, restart-needed state, BH-02 handling, tests)	bind settings rows worker	transient	
+tmp/stremio-webos25/harness/implementation/guest-backup-protect-evidence.md	evidence	Chromium 68 proof of guest backup orphan slot and guest focus flag fix	guest-backup-protect worker	transient	
+tmp/stremio-webos25/harness/implementation/guest-backup-protect-notes.md	notes	Worker notes for guest backup orphan slot and focus fix	guest-backup-protect worker	transient	
 tmp/stremio-webos25/harness/**	harness data	Gate, TV batch, tests and run data (first match wins: earlier specific rows keep their own lifecycle)	orchestrator	transient	classified at the reorganization: used by the final plan or deleted
 tmp/stremio-webos25/shots/**	evidence	Screenshots of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
 tmp/stremio-webos25/videos/**	evidence	Videos of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
@@ -1387,3 +1443,4 @@ tmp/stremio-webos25/runs/periodic-audit-*/process-list.tsv	audit-run	Read-only p
 .opencode/instructions/**	agent configuration	OpenCode thin pointers to folder AGENTS.md and repository standards	path-scoped-rules unit	permanent	versioned copy in stremio-webos/tooling/agent-config
 tmp/stremio-webos25/guides/guia-addons.md	guide	Owner pt-BR steps to add, check and remove Stremio-protocol add-ons on the BombaFlix account	addon-guide worker	permanent	Includes ad-page copy-link steps; no unofficial catalog named
 tmp/stremio-webos25/<ROOT>/tmp/stremio-webos25/harness/implementation/netflix-loggedin-map.md	document	Logged-in Netflix screen map at literal hook path	orchestrator	transient	Duplicate location requested by stop-hook path interpolation.
+tmp/stremio-webos25/General/**	document	Literal stop-hook path duplicate of the one-ink mark study report	design reference worker	transient	Duplicate location requested by stop-hook path interpolation; Trash with the report once accepted
