@@ -7,6 +7,9 @@ var util = require('./launch-util');
 var routing = require('./routing');
 var control = require('./control');
 
+var WARM_CAP = 8;
+var warming = {};
+
 function readRange(server, filePath, range, done) {
     var finish = util.once(done);
     var req = http.get({ hostname: server.hostname, port: server.port, path: filePath, headers: { Range: 'bytes=' + range[0] + '-' + range[1] } }, function(res) {
@@ -81,7 +84,11 @@ function warmTorrent(hash, server, query) {
     var filePath = '/' + hash + '/' + (parseInt(query.idx, 10) || 0);
     touchTorrent(hash, server, null);
     var fraction = Math.min(Math.max(parseFloat(query.at) || 0, 0), 0.99);
+    var key = filePath + '@' + server.host + '@' + fraction;
+    if (warming[key] || Object.keys(warming).length >= WARM_CAP) return;
+    warming[key] = true;
     var log = function(total) {
+        delete warming[key];
         var where = state.serviceLog.torrentName(hash, parseInt(query.idx, 10) || 0) + ' at ' + Math.round(fraction * 100) + '% on ' + server.host;
         console.log('[torrents] ' + (total ? 'Prepared ' + where : 'Could not prepare ' + where + ': the server sent no data in time'));
     };
@@ -89,7 +96,8 @@ function warmTorrent(hash, server, query) {
         if (!fraction) return readRange(server, filePath, [0, bytes - 1], log);
         readRange(server, filePath, [0, 0], function(total) {
             var from = Math.floor((total || 0) * fraction);
-            if (total) readRange(server, filePath, [from, Math.min(from + bytes, total) - 1], log);
+            if (!total) return log(null);
+            readRange(server, filePath, [from, Math.min(from + bytes, total) - 1], log);
         });
     });
 }
@@ -122,6 +130,7 @@ function pushHeadBytes(parts, collected, part, bytes, fileSize, finish, req) {
 }
 
 function readHead(server, filePath, bytes, done) {
+    // Calls done(null, null) when the server fails, so a failure is never taken for a different file
     var finish = util.once(done);
     var parts = [];
     var collected = { size: 0 };
@@ -192,6 +201,12 @@ function readBothHeads(primaryServer, primaryPath, mirrorServer, mirrorPath, byt
     readHead(mirrorServer, mirrorPath, bytes, function(size, data) { onHead(1, size, data); });
 }
 
+// A failed read says nothing about the files: the pair is not marked as checked, so the next /mirror request compares it again
+function forgetFailedCheck(checkKey, mirrorHash, mirrorIdx) {
+    delete state.mirrorChecks[checkKey];
+    console.log('[torrents] Could not compare ' + state.serviceLog.torrentName(mirrorHash, mirrorIdx) + ': a server sent no data, it will be checked again');
+}
+
 function verifyMirror(primaryPath, mirrorHash, mirrorIdx) {
     var mirrorPath = '/' + mirrorHash + '/' + mirrorIdx;
     var checkKey = primaryPath + '|' + mirrorPath;
@@ -203,6 +218,7 @@ function verifyMirror(primaryPath, mirrorHash, mirrorIdx) {
     seedPeers(mirrorHash, mirrorServer, function() {
         touchTorrent(mirrorHash, mirrorServer, null);
         readBothHeads(primaryServer, primaryPath, mirrorServer, mirrorPath, bytes, function(heads) {
+            if (!heads[0].size || !heads[1].size) return forgetFailedCheck(checkKey, mirrorHash, mirrorIdx);
             compareHeads(heads, primaryPath, mirrorHash, mirrorIdx, mirrorPath, mirrorServer);
         });
     });
@@ -224,6 +240,10 @@ function serveMirror(req, res) {
 function serveForget(req, res) {
     if (!control.requirePost(req, res)) return;
     var hash = String(url.parse(req.url, true).query.hash || '').toLowerCase();
+    if (!/^[0-9a-f]{40}$/.test(hash)) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ hash: hash, removed: [] }));
+    }
     var removed = Object.keys(state.touched).filter(function(key) {
         return state.touched[key].hash === hash && state.touched[key].open === 0;
     }).map(function(key) {

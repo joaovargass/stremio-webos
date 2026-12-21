@@ -9,6 +9,7 @@ var fs = require('fs');
 var Window = require('./readahead-window');
 
 var MB = 1024 * 1024;
+var PROBE_MAX_BYTES = MB;
 var MEMORY_READ_MS = 1000;
 var memory = { at: 0, bytes: Infinity };
 
@@ -132,14 +133,17 @@ ReadAhead.prototype.handle = function(req, res, upstream, passthrough) {
     // Serve a stream request from the window, or decide to pass it through
     var range = parseRange(req.headers.range);
     if (!this.config.enabled || req.method !== 'GET' || !range) return passthrough();
+    var b = this.buffer;
+    var sameFile = !!b && urlPath(b.path) === urlPath(req.url);
     if (range.end !== null && range.end < range.start) {
-        Window.sendUnsatisfiableRange(res, this.buffer && this.buffer.total);
+        Window.sendUnsatisfiableRange(res, sameFile ? b.total : null);
         return;
     }
-    var b = this.buffer;
-    var near = b && urlPath(b.path) === urlPath(req.url) && range.start >= b.start && range.start <= b.end + this.config.joinGapMb * MB;
+    var near = sameFile && range.start >= b.start && range.start <= b.end + this.config.joinGapMb * MB;
     // A window someone is reading stays put: far reads of the same file and reads of other files go straight through
     if (b && !near && b.readers.length > 0) return passthrough();
+    // Small header or index reads never replace a window that is open between two segment requests
+    if (b && !near && range.end !== null && range.end - range.start < PROBE_MAX_BYTES) return passthrough();
     if (!near) {
         if (b) b.destroy();
         b = this.buffer = new Window(this, req, upstream, range.start);

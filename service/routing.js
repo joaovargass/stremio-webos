@@ -4,6 +4,8 @@ var state = require('./state');
 var net = require('./network-addresses');
 var control = require('./control');
 
+var HLS_SESSION_CAP = 50;
+
 function sourceFor(reqUrl) {
     var hash = state.INFO_HASH.exec(reqUrl);
     var routed = hash && state.routes[hash[1].toLowerCase()];
@@ -18,6 +20,7 @@ function mediaHost(target, source) {
 
 function rewriteLoopback(path, target, source) {
     var host = mediaHost(target, source);
+    if (!host) return path;
     return path.replace(state.PROXY_LOOPBACK, function(match, colon, slash1, slash2, portColon) {
         return 'http' + colon + slash1 + slash2 + host + portColon + (source.port || 80);
     });
@@ -43,17 +46,25 @@ function validHlsSessionId(id) {
     return typeof id === 'string' && id.length >= 8 && id.length <= 64 && /^[0-9a-f]+$/i.test(id);
 }
 
+// Pins a conversion session to a transcoder; the map keeps the 50 most recently used sessions
+function rememberSession(id, target) {
+    if (!validHlsSessionId(id) || id === 'probe') return;
+    delete state.hlsSessions[id];
+    state.hlsSessions[id] = target;
+    var ids = Object.keys(state.hlsSessions);
+    while (ids.length > HLS_SESSION_CAP) delete state.hlsSessions[ids.shift()];
+}
+
 function transcoderFor(req, source) {
     var id = (/^\/hlsv2\/([^/?]+)/.exec(req.url) || [])[1];
     if (id && !validHlsSessionId(id)) id = null;
     var pinned = id && id !== 'probe' ? state.hlsSessions[id] : null;
-    if (pinned && (net.isLocal(pinned) || (state.serverStatus[url.format(pinned)] && net.allowed(url.format(pinned))))) return pinned;
-    var target = pickTranscoder(source);
-    if (id && id !== 'probe' && target) {
-        state.hlsSessions[id] = target;
-        var ids = Object.keys(state.hlsSessions);
-        if (ids.length > 50) delete state.hlsSessions[ids[0]];
+    if (pinned && (net.isLocal(pinned) || (state.serverStatus[url.format(pinned)] && net.allowed(url.format(pinned))))) {
+        rememberSession(id, pinned);
+        return pinned;
     }
+    var target = pickTranscoder(source);
+    if (target) rememberSession(id, target);
     return target;
 }
 
@@ -78,10 +89,11 @@ function serveRoute(req, res) {
     var target = query.to === 'remote' ? remoteFallback() : null;
     var seamless = /^[0-9a-f]{40}$/.test(hash) ? setRoute(hash, target) : false;
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ hash: hash, server: target, seamless: seamless, routes: state.routes }));
+    res.end(JSON.stringify({ hash: hash, server: target, seamless: seamless }));
 }
 
 module.exports = {
+    rememberSession: rememberSession,
     sourceFor: sourceFor,
     mediaHost: mediaHost,
     rewriteLoopback: rewriteLoopback,

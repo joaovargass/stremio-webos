@@ -21,12 +21,24 @@ function sendBody(req, proxy) {
 
 var HOP_BY_HOP = { connection: 1, 'keep-alive': 1, 'proxy-authenticate': 1, 'proxy-authorization': 1, te: 1, trailer: 1, trailers: 1, 'transfer-encoding': 1, upgrade: 1, host: 1, 'proxy-connection': 1 };
 
-function upstreamHeaders(reqHeaders, target) {
+function connectionTokens(value) {
+    return String(value || '').toLowerCase().split(',').map(function(token) { return token.trim(); }).filter(Boolean);
+}
+
+// Drops the fixed hop-by-hop headers and every header the Connection header names (RFC 7230 6.1)
+function forwardable(headers) {
+    var named = connectionTokens(headers && headers.connection);
     var out = {};
-    Object.keys(reqHeaders || {}).forEach(function(name) {
-        if (!HOP_BY_HOP[String(name).toLowerCase()]) out[name] = reqHeaders[name];
+    Object.keys(headers || {}).forEach(function(name) {
+        var key = String(name).toLowerCase();
+        if (!HOP_BY_HOP[key] && named.indexOf(key) === -1) out[name] = headers[name];
     });
-    out.host = target.port ? target.hostname + ':' + target.port : target.hostname;
+    return out;
+}
+
+function upstreamHeaders(reqHeaders, target) {
+    var out = forwardable(reqHeaders);
+    out.host = target.host || target.hostname;
     return out;
 }
 
@@ -55,7 +67,7 @@ function proxyRequest(req, res, target, source, path, onResponse) {
     var opts = { hostname: target.hostname, port: target.port, path: routing.rewriteLoopback(path || req.url, target, source), method: req.method, headers: upstreamHeaders(req.headers, target) };
     var proxy = http.request(opts, function(proxyRes) {
         if (onResponse) return onResponse(proxyRes);
-        res.writeHead(proxyRes.statusCode, proxyRes.headers);
+        res.writeHead(proxyRes.statusCode, forwardable(proxyRes.headers));
         pipeUpstream(proxyRes, res);
     });
     control.attachUpstreamTimeout(proxy, res);
@@ -102,7 +114,7 @@ function proxyHls(req, res, transcoder, source, onResponse) {
         if (!other) return false;
         moved = true;
         console.warn('[conversion] Conversion ' + String(id).slice(0, 8) + ' failed on ' + transcoder.host + ' (' + reason + '), continuing on ' + other.host);
-        if (id && id !== 'probe') state.hlsSessions[id] = other;
+        routing.rememberSession(id, other);
         req.url = cappedHlsUrl(req.url, other);
         proxyRequest(req, res, other, source, null, onResponse);
         return true;
@@ -114,7 +126,7 @@ function proxyHls(req, res, transcoder, source, onResponse) {
         });
         if (proxyRes.statusCode >= 500 && moveOn('HTTP ' + proxyRes.statusCode)) return proxyRes.resume();
         if (onResponse) return onResponse(proxyRes);
-        res.writeHead(proxyRes.statusCode, proxyRes.headers);
+        res.writeHead(proxyRes.statusCode, forwardable(proxyRes.headers));
         pipeUpstream(proxyRes, res);
     });
     control.attachUpstreamTimeout(proxy, res);
@@ -134,7 +146,10 @@ function proxyToStreaming(req, res) {
     if (hashMatch && state.STREAM_PATH.test(req.url)) torrents.touchTorrent(hashMatch[1].toLowerCase(), source, state.TORRENT_FILE_PATH.test(req.url) ? res : null);
     if (state.TORRENT_FILE_PATH.test(req.url)) {
         trackStream(res);
+        var gone = false;
+        res.on('close', function() { gone = true; });
         return torrents.seedPeers(state.INFO_HASH.exec(req.url)[1].toLowerCase(), source, function() {
+            if (gone) return;
             state.readAhead.handle(req, res, source, function() { proxyRequest(req, res, source, source); });
         });
     }

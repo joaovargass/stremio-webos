@@ -7,6 +7,8 @@ function servers() { return require('./servers'); }
 
 var DISCOVERY_ANSWER_CAP = 64;
 var DISCOVERY_SOURCE_CAP = 8;
+var DISCOVERY_ADDRESS_CAP = 16;
+var DISCOVERY_PROBE_CAP = 64;
 
 function discoveryPort(body) {
     var raw = String(body.port);
@@ -14,6 +16,10 @@ function discoveryPort(body) {
     var port = parseInt(raw, 10);
     if (port < 1 || port > 65535) return null;
     return port;
+}
+
+function discoveryName(name) {
+    return typeof name === 'string' ? name.slice(0, 64) : null;
 }
 
 function discoveryHost(address) {
@@ -32,23 +38,27 @@ function onNetworkChange() {
     Object.keys(state.discovered).forEach(function(found) { state.serverStatus[found] = false; });
 }
 
-function answerUrls(answer) {
+// sourcesOnly: the hosts that sent the answer, without the addresses it claims (used for pairing targets)
+function answerUrls(answer, sourcesOnly) {
     var port = discoveryPort(answer.body);
     if (!port) return [];
-    var hosts = answer.from.concat((answer.body.addresses || []).map(function(a) { return a && a.address; }));
+    var listed = sourcesOnly || !Array.isArray(answer.body.addresses) ? [] : answer.body.addresses.slice(0, DISCOVERY_ADDRESS_CAP);
+    var hosts = answer.from.concat(listed.map(function(a) { return a && a.address; }));
     return hosts.filter(function(host, i) {
         return discoveryHost(host) && !/^fe80:/i.test(host) && hosts.indexOf(host) === i;
     }).map(function(host) { return 'http://' + net.urlHost(host) + ':' + port + '/'; });
 }
 
 function adoptAnswers(answers, discover) {
+    var probes = 0;
     answers.forEach(function(answer) {
-        var urls = answerUrls(answer);
+        var urls = answerUrls(answer).slice(0, Math.max(0, DISCOVERY_PROBE_CAP - probes));
+        probes += urls.length;
         var results = urls.map(function() { return null; });
         var settle = function() {
             if (results.indexOf(null) !== -1) return;
             var best = urls.filter(function(u, i) { return results[i]; })[0];
-            if (best) servers().adoptServer(best, { subsyncPort: answer.body.subsyncPort, aiPort: answer.body.aiPort, name: answer.body.name });
+            if (best) servers().adoptServer(best, { subsyncPort: discoveryPort({ port: answer.body.subsyncPort }), aiPort: discoveryPort({ port: answer.body.aiPort }), name: discoveryName(answer.body.name) });
         };
         urls.forEach(function(candidate, i) {
             servers().probe(candidate, function(ok) {
@@ -100,7 +110,7 @@ function rememberGateways(answers) {
     var found = [];
     answers.forEach(function(answer) {
         if (!answer.body.gatewayPort) return;
-        answerUrls(answer).forEach(function(candidate) { found.push(url.parse(candidate).hostname); });
+        answerUrls(answer, true).forEach(function(candidate) { found.push(url.parse(candidate).hostname); });
     });
     state.gatewayHosts.length = 0;
     found.filter(function(host, i) { return found.indexOf(host) === i; }).forEach(function(host) { state.gatewayHosts.push(host); });

@@ -3,6 +3,8 @@ var url = require('url');
 var state = require('./state');
 var net = require('./network-addresses');
 
+var DISCOVERED_CAP = 8;
+
 function probe(candidate, callback, timeoutMs) {
     var opts = url.parse(candidate + state.tweaks.servers.probePath);
     opts.timeout = timeoutMs || state.tweaks.servers.probeTimeoutMs;
@@ -48,6 +50,10 @@ function applyBestUpstream() {
 function selectUpstream() {
     var targets = state.candidates.concat(state.transcoders.filter(function(t) { return state.candidates.indexOf(t) === -1; }));
     var pending = targets.length;
+    if (!pending) {
+        applyBestUpstream();
+        return require('./discovery').maybeDiscover();
+    }
     targets.forEach(function(candidate) {
         probeTwice(candidate, function(ok) {
             recordProbe(candidate, ok);
@@ -70,9 +76,20 @@ function dropServer(server) {
     delete state.discovered[server];
 }
 
+function trimDiscovered(found) {
+    var others = Object.keys(state.discovered).filter(function(old) { return old !== found; });
+    while (others.length >= DISCOVERED_CAP) {
+        var oldest = others.shift();
+        console.log('[network] Forgot the streaming server at ' + oldest + ': more than ' + DISCOVERED_CAP + ' were found');
+        dropServer(oldest);
+    }
+}
+
 function adoptServer(found, info) {
+    if (!net.allowed(found) || !net.isHomeNetwork(url.parse(found).hostname)) return;
     console.log('[network] Found a streaming server at ' + found + (info.name ? ' (' + info.name + ')' : ''));
     Object.keys(state.discovered).forEach(function(old) { if (old !== found && !state.serverStatus[old]) dropServer(old); });
+    trimDiscovered(found);
     state.discovered[found] = true;
     state.serverInfo[found] = info;
     if (state.candidates.indexOf(found) === -1) state.candidates.unshift(found);
