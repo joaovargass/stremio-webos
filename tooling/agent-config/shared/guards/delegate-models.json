@@ -67,6 +67,13 @@
       "cursor"
     ]
   },
+  "default": {
+    "option": null,
+    "efforts": [],
+    "accounts": [
+      "cursor"
+    ]
+  },
   "composer-2.5": {
     "option": null,
     "efforts": [],

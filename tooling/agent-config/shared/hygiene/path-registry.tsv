@@ -1035,6 +1035,10 @@ tmp/stremio-webos25/harness/implementation/frontend-b-fixes-notes.md	notes	front
 tmp/stremio-webos25/harness/implementation/mac-shell-notes.md	notes	mac tauri shell notes	unit	consolidate	
 tmp/stremio-webos25/harness/implementation/mac-shell-evidence.md	evidence	mac tauri shell evidence	unit	consolidate	
 tmp/stremio-webos25/harness/implementation/frontend-b-fixes-evidence.md	notes	frontend B fixes evidence	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/lan-pair-hardening-notes.md	notes	lan pairing hardening notes	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/host-hardening-notes.md	notes	host core hardening notes	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/host-hardening-evidence.md	evidence	host core hardening evidence	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/lan-pair-hardening-evidence.md	notes	lan pairing hardening evidence	unit	consolidate	
 tmp/stremio-webos25/harness/**	harness data	Gate, TV batch, tests and run data (first match wins: earlier specific rows keep their own lifecycle)	orchestrator	transient	classified at the reorganization: used by the final plan or deleted
 tmp/stremio-webos25/shots/**	evidence	Screenshots of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
 tmp/stremio-webos25/videos/**	evidence	Videos of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
