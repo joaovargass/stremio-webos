@@ -42,6 +42,7 @@ var diagnostics = require('./diagnostics');
 var servers = require('./servers');
 var devmode = require('./devmode');
 var appCache = require('./app-cache');
+var pairingControl = require('./pairing/control-routes').controlRoutes(state.phonePair && state.phonePair.service);
 
 state.readAhead.mirrorsFor = torrents.mirrorsFor;
 
@@ -97,13 +98,15 @@ function methodNotAllowed(res, allow) {
 
 function tweaksMethodOk(urlPath, method) {
     var verb = String(method || 'GET').toUpperCase();
-    if (urlPath === '/__tweaks/status' || urlPath === '/__tweaks/logs') return verb === 'GET' || verb === 'HEAD';
+    if (urlPath === '/__tweaks/status' || urlPath === '/__tweaks/logs' ||
+        urlPath === '/__tweaks/phone-pair/status') return verb === 'GET' || verb === 'HEAD';
     if (urlPath === '/__tweaks/pair' || urlPath === '/__tweaks/ai') return verb === 'GET' || verb === 'HEAD' || verb === 'POST';
     return verb === 'POST';
 }
 
 function tweaksAllowHeader(urlPath) {
-    if (urlPath === '/__tweaks/status' || urlPath === '/__tweaks/logs') return 'GET, HEAD';
+    if (urlPath === '/__tweaks/status' || urlPath === '/__tweaks/logs' ||
+        urlPath === '/__tweaks/phone-pair/status') return 'GET, HEAD';
     if (urlPath === '/__tweaks/pair' || urlPath === '/__tweaks/ai') return 'GET, HEAD, POST';
     return 'POST';
 }
@@ -114,6 +117,11 @@ function dispatchTweaks(req, res, urlPath) {
     if (urlPath === '/__tweaks/lan-pair/revoke') return lanPair.serveRevoke(req, res);
     if (!control.tweaksAllowed(req, res, true)) return;
     if (!tweaksMethodOk(urlPath, req.method)) return methodNotAllowed(res, tweaksAllowHeader(urlPath));
+    if (urlPath.indexOf('/__tweaks/phone-pair/') === 0) {
+        return afterLoopback(req, res, function() {
+            return pairingControl.serve(req, res, urlPath.slice('/__tweaks/phone-pair/'.length));
+        });
+    }
     if (urlPath === '/__tweaks/lan-pair/window') return dispatchLanPairWindow(req, res);
     if (urlPath === '/__tweaks/lan-pair/forget') return dispatchLanPairForget(req, res);
     if (urlPath === '/__tweaks/status') return dispatchStatus(req, res);
@@ -131,6 +139,14 @@ function dispatchTweaks(req, res, urlPath) {
     return control.forbid(res);
 }
 
+// Pairing is absent below its Node floor and after a startup error.
+function dispatchPair(req, res) {
+    var handler = state.phonePair && state.phonePair.handler;
+    if (handler) return handler.onRequest(req, res);
+    res.writeHead(404, {'Cache-Control': 'no-store'});
+    res.end();
+}
+
 function dispatchRequest(req, res) {
     if (!lanPair.hostOk(req)) return control.forbid(res);
     var rawPath = String(req.url || '').split('?')[0];
@@ -138,7 +154,7 @@ function dispatchRequest(req, res) {
     if (rawPath === '/__tweaks' || rawPath === '/__tweaks/' || urlPath.indexOf('/__tweaks/') === 0) {
         return dispatchTweaks(req, res, urlPath === '/__tweaks' ? '/__tweaks' : urlPath);
     }
-    if (urlPath === '/pair') return state.phonePair.handler.onRequest(req, res);
+    if (urlPath === '/pair') return dispatchPair(req, res);
     if (urlPath === '/device-info') return afterLoopback(req, res, function() { return diagnostics.serveDeviceInfo(res); });
     if (urlPath === '/subtitles.vtt' && (state.tweaks.subtitles || {}).convert !== false) return subtitleRoutes.serveSubtitles(req, res);
     staticFiles.serveStatic(urlPath, res, runGuarded('Streaming proxy', function() {

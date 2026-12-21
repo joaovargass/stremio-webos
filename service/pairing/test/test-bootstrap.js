@@ -264,7 +264,7 @@ function wiringChecks(suite) {
     assert.ok(appAt !== -1);
     assert.ok(bootAt !== -1);
     assert.ok(appAt < bootAt);
-    var dispatchAt = src.indexOf("if (urlPath === '/pair') return state.phonePair.handler.onRequest(req, res);");
+    var dispatchAt = src.indexOf("if (urlPath === '/pair') return dispatchPair(req, res);");
     assert.ok(dispatchAt !== -1);
     assert.ok(dispatchAt > bootAt);
     assert.ok(src.indexOf("urlPath === '/__tweaks/pair'") !== -1);
