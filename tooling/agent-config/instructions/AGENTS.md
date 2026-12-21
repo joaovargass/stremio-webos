@@ -153,15 +153,15 @@ Provider-agnostic duties are generated from `tmp/stremio-webos25/tools/agent-hoo
 
 ## Periodic progress audit
 
-- Every three merged units or two hours, whichever comes first, a read-only audit unit (Haiku 5.5 or Luna) reads `tracking.md`, `REQUESTS.md`, `OPEN_ROWS.md`, the audit matrix, the rubrics and git, verifies each recent claim against its artifact, updates the docs to match reality and lists stale claims, missing evidence and the next three units. No code changes, no merges.
+- Every three merged units or three hours, whichever comes first, a read-only audit unit (Haiku 5.5 or Luna) reads `tracking.md`, `REQUESTS.md`, `OPEN_ROWS.md`, the audit matrix, the rubrics and git, verifies each recent claim against its artifact, updates the docs to match reality and lists stale claims, missing evidence and the next three units. No code changes, no merges.
 - Audit units may run beyond the paid cap, up to 6. An audit never stops a running agent. While an audit runs, the periodic tick starts nothing else.
-- The scheduled task "Periodic audit and cleanup of agent-created items (R-523)" (r369-periodic-audit, every 2 h) follows these rules together with the full-path organization rules. Every tick also audits agent configurations per provider since the previous tick and fixes wrong blocks, missing blocks and noisy warnings, with both directions proved on real triggers.
+- The scheduled task "Periodic audit and cleanup of agent-created items (R-523)" (r369-periodic-audit, every 3 h) follows these rules together with the full-path organization rules. Every tick also audits agent configurations per provider since the previous tick and fixes wrong blocks, missing blocks and noisy warnings, with both directions proved on real triggers.
 - At every status ping and periodic audit tick, read `harness/consolidation/PLAN_VIEW.md`; repeat after compaction and every three completed units.
 
 ## Periodic full-path organization
 
 - The cleanup covers the whole project path (`__LG_TV_HOME__/Desktop/Agents General/10-2026/lg-tv`): every worktree, `tmp/stremio-webos25`, `.opencode/state`, docs, scripts, evidence, media and generated files.
-- Every three merges or two hours, whichever comes first, a T3 worker inventories the path, classifies each item as keep, archive, trash or evidence, and checks the structure rules (at most 10 files per folder, kebab-case names, size caps, the fixed `tmp` layout). The folder cap is a review signal (R-502): each folder is reviewed for one subject, relevance, deduplication and an index; files are never moved into arbitrary subfolders to meet the number.
+- Every three merges or three hours, whichever comes first, a T3 worker inventories the path, classifies each item as keep, archive, trash or evidence, and checks the structure rules (at most 10 files per folder, kebab-case names, size caps, the fixed `tmp` layout). The folder cap is a review signal (R-502): each folder is reviewed for one subject, relevance, deduplication and an index; files are never moved into arbitrary subfolders to meet the number.
 - Only authorized cleanup is applied: merged and clean worktrees go to the Trash, merged branches are deleted after their evidence is preserved, stale evidence is archived under `tmp/stremio-webos25/evidence/archive/`. Anything stale or unused goes freely to the macOS Trash (owner order 2026-12-17), never `rm`, with no per-name confirmation; dirty or unmerged work is committed to a branch first and credentials are never read.
 - The report goes under `tmp/stremio-webos25/harness/audits/`; its result is appended to `tracking.md`, with the next three units and the blockers.
 - The organization runs beside the progress audit and never blocks a unit or the TV owner.
