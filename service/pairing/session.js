@@ -34,7 +34,6 @@ var FAILURE = {
 
 function ApprovalPrompt(session) {
   this.session = session;
-  this.sessionId = session.idHex;
   this.createdAt = session.now();
   this.settled = false;
 }
@@ -137,15 +136,41 @@ Session.prototype.checkDeadlines = function () {
   return false;
 };
 
+Session.prototype.nextDeadline = function () {
+  if (this.isTerminal()) return null;
+  var next = this.startedAt + this.ttlMs;
+  if (this.phase === PHASE.WAIT_M8) {
+    var noM8 = this.m7At + this.noM8Ms;
+    if (noM8 < next) next = noM8;
+  }
+  if (this.phase === PHASE.AWAITING_APPROVAL) {
+    var approval = this.approvalStartedAt + this.approvalMs;
+    if (approval < next) next = approval;
+  }
+  return next;
+};
+
+Session.prototype.failIncoming = function (err) {
+  if (err.code === 'parse') return this.fail(FAILURE.PARSE);
+  if (err.code === 'suite') return this.fail(err.code);
+  if (err.code === 'x25519') return this.fail(FAILURE.X25519);
+  return false;
+};
+
 Session.prototype.handleMessage = function (buf) {
   this.checkDeadlines();
   if (this.isTerminal()) return { error: 'closed' };
-  if (this.phase === PHASE.WAIT_M3) return this.receiveM3(buf);
-  if (this.phase === PHASE.WAIT_M5) return this.receiveM5(buf);
-  if (this.phase === PHASE.WAIT_M7) return this.receiveM7(buf);
-  if (this.phase === PHASE.WAIT_M8) return this.receiveM8(buf);
-  if (this.phase === PHASE.AWAITING_APPROVAL) return { error: 'approval_pending' };
-  return { error: 'unexpected' };
+  try {
+    if (this.phase === PHASE.WAIT_M3) return this.receiveM3(buf);
+    if (this.phase === PHASE.WAIT_M5) return this.receiveM5(buf);
+    if (this.phase === PHASE.WAIT_M7) return this.receiveM7(buf);
+    if (this.phase === PHASE.WAIT_M8) return this.receiveM8(buf);
+    if (this.phase === PHASE.AWAITING_APPROVAL) return { error: 'approval_pending' };
+    return { error: 'unexpected' };
+  } catch (err) {
+    this.failIncoming(err);
+    throw err;
+  }
 };
 
 Session.prototype.receiveM3 = function (buf) {

@@ -203,6 +203,12 @@ function callerLengthChecks(suite) {
     harness.expectThrow(function () { enc.parseM6(m6, 1183); }, 'parse');
     harness.expectThrow(function () { enc.parseM7(m7, 1087); }, 'parse');
   });
+
+  suite.ok('parseM6 refuses a hand-built 1183-byte encapsulation even when the caller length matches', function () {
+    var body = Buffer.concat([enc.label('M6'), v.xd, Buffer.alloc(1183, 0xc1)]);
+    assert.strictEqual(body.length, 4 + 32 + 1183);
+    expectPairing(function () { enc.parseM6(body, 1183); }, 'parse');
+  });
 }
 
 function run() {

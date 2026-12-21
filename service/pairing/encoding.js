@@ -40,10 +40,6 @@ function needBuf(value, length, what) {
   if (value.length !== length) errors.fail('encoding', what + ' length');
 }
 
-function needCount(n, what) {
-  if (!isUint(n, 0x7fffffff) || n < 1) errors.fail('parse', what);
-}
-
 function lp(buf) {
   if (!Buffer.isBuffer(buf)) errors.fail('encoding', 'lp() needs a Buffer');
   if (buf.length > 0xffff) errors.fail('encoding', 'lp() field too long');

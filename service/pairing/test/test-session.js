@@ -206,6 +206,9 @@ function keyChecks(suite) {
     harness.expectThrow(function () {
       env.session.handleMessage(enc.encodeM5(Buffer.alloc(32, 0)));
     }, 'x25519');
+    assert.strictEqual(env.session.isTerminal(), true);
+    assert.strictEqual(env.session.outcome.reason, 'x25519');
+    assert.strictEqual(env.session.nextDeadline(), null);
   });
 
   suite.ok('a low-order X25519 key fails the zero shared secret check', function () {
@@ -276,6 +279,25 @@ function confirmChecks(suite) {
     harness.expectThrow(function () {
       env.session.handleMessage(enc.encodeM8(Buffer.alloc(32, 1)));
     }, 'parse');
+    assert.strictEqual(env.session.isTerminal(), true);
+    assert.strictEqual(env.session.outcome.reason, 'parse');
+    assert.strictEqual(env.session.nextDeadline(), null);
+  });
+}
+
+function deadlineQueryChecks(suite) {
+  suite.ok('nextDeadline is session start plus ttl until a tighter timer applies', function () {
+    var env = build();
+    assert.strictEqual(env.session.nextDeadline(), env.session.startedAt + env.session.ttlMs);
+    toM7(env);
+    assert.strictEqual(env.session.nextDeadline(), env.session.m7At + env.session.noM8Ms);
+    env.session.handleMessage(env.phone.m8());
+    assert.strictEqual(
+      env.session.nextDeadline(),
+      env.session.approvalStartedAt + env.session.approvalMs
+    );
+    env.session.prompt.allow();
+    assert.strictEqual(env.session.nextDeadline(), null);
   });
 }
 
@@ -283,6 +305,7 @@ function run() {
   var suite = harness.makeSuite('session state machine');
   honestChecks(suite);
   deadlineChecks(suite);
+  deadlineQueryChecks(suite);
   keyChecks(suite);
   grindChecks(suite);
   confirmChecks(suite);
