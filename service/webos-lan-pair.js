@@ -89,7 +89,19 @@
         return readToken();
     }
 
+    function attachPairHeader(target, options) {
+        // Mutating /__tweaks calls with no Origin need this header; a cross-site form cannot set it.
+        if (!options) return;
+        var method = String(options.method || 'GET').toUpperCase();
+        if (method === 'GET' || method === 'HEAD') return;
+        if (String(target || '').indexOf('/__tweaks') === -1) return;
+        var headers = new Headers(options.headers || {});
+        headers.set('X-Lan-Pair', '1');
+        options.headers = headers;
+    }
+
     function attachToken(target, options) {
+        attachPairHeader(target, options);
         if (!options) return;
         var token = tokenForTarget(target, options);
         if (!token) return;
@@ -315,7 +327,7 @@
         if (!shared || !window.__twkI18n) return false;
         element = shared.element;
         if (loopbackPage()) {
-            window.__twkLanPair = { attachToken: function () {} };
+            window.__twkLanPair = { attachToken: attachPairHeader };
             return true;
         }
         window.__twkLanPair = {

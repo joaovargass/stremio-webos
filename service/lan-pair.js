@@ -167,6 +167,10 @@ function trustedLocal(req) {
     return net.isLoopbackPeer(req.socket && req.socket.remoteAddress) && loopbackHostOk(req) && !hasProxyHeaders(req) && loopbackOriginOk(req);
 }
 
+function pairHeaderOk(req) {
+    return headerCount(req, 'x-lan-pair') === 1 && String(req.headers['x-lan-pair']) === '1';
+}
+
 function tokenTransportOk(req) {
     if (trustedLocal(req)) return true;
     // A loopback peer may present a device token even when Host, Origin or forwarded headers deny loopback trust.
@@ -191,7 +195,10 @@ function tokenMatches(token) {
 function absentOriginAllowed(req) {
     var token = tokenFromReq(req);
     if (token && tokenMatches(token)) return true;
-    return trustedLocal(req);
+    var method = String(req.method || 'GET').toUpperCase();
+    if (method === 'GET' || method === 'HEAD') return trustedLocal(req);
+    // A mutating request with no Origin must carry the custom header, which a cross-site form cannot set.
+    return trustedLocal(req) && pairHeaderOk(req);
 }
 
 function originOk(req) {

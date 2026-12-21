@@ -194,7 +194,7 @@
 
     function jsonPost(body) {
         // A JSON body needs its Content-Type: the service parses it only when the header says so
-        return { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body };
+        return { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Lan-Pair': '1' }, body: body };
     }
 
     function syncPairKeys() {

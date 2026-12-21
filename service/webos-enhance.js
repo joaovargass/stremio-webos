@@ -49,7 +49,7 @@
         pruneOldest(prewarmed, 40);
         var query = 'hash=' + stream.infoHash.toLowerCase() + '&idx=' + (stream.fileIdx || 0) + '&at=' + (fraction || 0) + (onLan ? '&lan=1' : '');
         // The service answers at once and does the slow reads itself, so the page keeps its few connections for the player
-        fetch('/__tweaks/warm?' + query, { method: 'POST' }).then(function (resp) {
+        fetch('/__tweaks/warm?' + query, { method: 'POST', headers: { 'X-Lan-Pair': '1' } }).then(function (resp) {
             console.info('[tweaks] prewarm started', stream.infoHash, 'at', Math.round((fraction || 0) * 100) + '%', resp.status);
         }).catch(function (err) { console.warn('[tweaks] prewarm failed', err); });
     }
@@ -93,7 +93,7 @@
         // Once the test is over only the recommended source stays started; proven dead ones were dropped already
         var keep = liveKey((window.__stremioRankedStreams || [])[0]);
         live.candidates.forEach(function (s) {
-            if (liveKey(s) !== keep && live.classes[liveKey(s)] !== 'dead') fetch('/__tweaks/forget?hash=' + s.infoHash.toLowerCase(), { method: 'POST' }).catch(function () {});
+            if (liveKey(s) !== keep && live.classes[liveKey(s)] !== 'dead') fetch('/__tweaks/forget?hash=' + s.infoHash.toLowerCase(), { method: 'POST', headers: { 'X-Lan-Pair': '1' } }).catch(function () {});
         });
     }
 
@@ -132,7 +132,7 @@
                 if (cls === live.classes[key]) return;
                 live.classes[key] = cls;
                 live.version++;
-                if (cls === 'dead') fetch('/__tweaks/forget?hash=' + s.infoHash.toLowerCase(), { method: 'POST' }).catch(function () {});
+                if (cls === 'dead') fetch('/__tweaks/forget?hash=' + s.infoHash.toLowerCase(), { method: 'POST', headers: { 'X-Lan-Pair': '1' } }).catch(function () {});
                 console.info('[tweaks] source', (summary(s, true) || key) + ':', verdictText(result));
             }).catch(function (err) {
                 console.warn('[tweaks] source sample failed', err && err.message || err);

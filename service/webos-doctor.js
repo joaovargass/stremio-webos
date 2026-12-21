@@ -33,7 +33,7 @@
         core.announced[hash] = true;
         console.warn('[doctor] rerouting', hash, 'to', proxy.fallback, reason);
         core.toast(t('doctor.computerFallback', { reason: core.reasonText(reason) }), 6000);
-        fetch('/__tweaks/route?hash=' + hash + '&to=remote', { method: 'POST' }).then(function (r) { return r.json(); }).catch(function () { return null; }).then(function (route) {
+        fetch('/__tweaks/route?hash=' + hash + '&to=remote', { method: 'POST', headers: { 'X-Lan-Pair': '1' } }).then(function (r) { return r.json(); }).catch(function () { return null; }).then(function (route) {
             core.stalledSince = null;
             core.loadingSince = null;
             if (!route) {
@@ -87,7 +87,7 @@
         core.toast(t('doctor.computerFailed'), 6000);
         var videoId = core.currentVideoId();
         var watched = !!state.started[videoId];
-        fetch('/__tweaks/route?hash=' + hash + '&to=default', { method: 'POST' }).then(function (r) { return r.json(); }).catch(function () { return null; }).then(function (route) {
+        fetch('/__tweaks/route?hash=' + hash + '&to=default', { method: 'POST', headers: { 'X-Lan-Pair': '1' } }).then(function (r) { return r.json(); }).catch(function () { return null; }).then(function (route) {
             // The route is back on the TV either way; the reload and the remedy act only while the viewer still watches this video
             if (!stillOnVideo(videoId, video)) return;
             if (!route || !route.seamless) reloadInPlace(video);

@@ -321,7 +321,7 @@
         var alike = list.filter(function (s) { return s.infoHash && height && core.resolutionOf(s) === height && twins.indexOf(s) === -1; });
         twins.concat(alike).slice(0, settings.max || 2).forEach(function (s) {
             console.info('[doctor] offering a mirror', s.infoHash);
-            fetch('/__tweaks/mirror?hash=' + entry.infoHash.toLowerCase() + '&idx=' + (entry.fileIdx || 0) + '&with=' + s.infoHash.toLowerCase() + '&widx=' + (s.fileIdx || 0), { method: 'POST' }).then(function (r) { return r.json(); }).catch(function (err) {
+            fetch('/__tweaks/mirror?hash=' + entry.infoHash.toLowerCase() + '&idx=' + (entry.fileIdx || 0) + '&with=' + s.infoHash.toLowerCase() + '&widx=' + (s.fileIdx || 0), { method: 'POST', headers: { 'X-Lan-Pair': '1' } }).then(function (r) { return r.json(); }).catch(function (err) {
                 console.warn('[doctor] mirror offer failed', err && err.message || err);
                 return null;
             });
