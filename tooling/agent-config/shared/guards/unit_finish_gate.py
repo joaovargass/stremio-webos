@@ -36,7 +36,7 @@ EARLY_STOP = re.compile(
 )
 CONTEXT_STOP_FLOOR = 0.5
 UNFINISHED = re.compile(
-    r"não conclu|não executei|ainda não|ainda faltam|continuam pendentes|vou retomar|remains? outstanding"
+    r"não conclu|não (?:foi|foram) conclu|não executei|ainda não|ainda faltam|continuam pendentes|vou retomar|remains? outstanding"
     r"|did not (?:complete|finish|run)|have not (?:completed|finished)|not yet (?:complete|finished|done)|will resume",
     re.IGNORECASE,
 )
