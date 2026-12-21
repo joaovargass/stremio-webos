@@ -120,8 +120,8 @@ mac/                  # Optional dedicated streaming server for a Mac on the sam
   Caddyfile.example   # Local HTTPS development proxy on 127.0.0.1; www and streaming only, /__tweaks and /device-info stay off the proxy
   install.sh          # Installs the patched server, the sync service and launchd agents (idempotent, restarts only changed agents)
   patch-server.py     # Makes server.js listen on STREMIO_PORT
-  subsync.js          # Subtitle sync service (ffmpeg audio window + ffsubsync), port 11481
-  subsync-urls.js     # URL guard of the sync service: allowed hosts, pinned DNS target, pinned fetch (installed next to subsync.js)
+  subsync.js          # Subtitle sync service: resolves guarded playlists, serves loopback rewrites, then runs ffmpeg audio window + ffsubsync, port 11481
+  subsync-urls.js     # URL guard: pins DNS targets and rewrites HLS/DASH children; leaf media is proxied with redirects refused
   airecs.js           # AI recommendation service: a local Ollama model picks daily and weekly rows from the TV's shortlist, port 11482
   discovery.js        # Answers the TV discovery query (UDP 11479, IPv4 broadcast + IPv6 group ff02::114) with ports and addresses
   devmode-keepalive.sh # Resets the 1000 h Dev Mode session daily

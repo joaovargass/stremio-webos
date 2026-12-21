@@ -37,6 +37,9 @@ stremio-webos/CONTRIBUTING.md	documentation	Document main dev branch flow and lo
 stremio-webos/.gitleaksignore	config	verified secret-scan false positives read by gitleaks	orchestrator	permanent	
 stremio-webos/service/webos-shell-bridge.js	source	Samsung shell key bridge copied into the isolation worktree for the retest defect fixes	samsung-retest-defects unit	permanent	
 stremio-webos/service/webos-guest-login.js	source	Local guest login control copied into the isolation worktree for the retest defect fixes	samsung-retest-defects unit	permanent	
+stremio-webos/mac/subsync.js	source	Guard subtitle sync media and loopback playlist routes	orchestrator	permanent	
+stremio-webos/mac/subsync-urls.js	source	Validate and rewrite subtitle sync media URLs and playlists	orchestrator	permanent	
+stremio-webos/CLAUDE.md	documentation	Document subtitle sync URL guard behavior	orchestrator	permanent	
 stremio-webos/**	product	Product repository tracked by git	product tasks	permanent	history in git
 tmp/stremio-webos25/REQUESTS.md	plan document	Owner requests by topic	orchestrator	permanent	rewritten as one final version
 tmp/stremio-webos25/REQUESTS_INBOX.md	raw input	Raw owner messages	orchestrator	consolidate	folded into REQUESTS.md topics, then deleted
@@ -1241,6 +1244,11 @@ tmp/stremio-webos25/harness/implementation/tv-pause-spotcheck-evidence.md	eviden
 tmp/stremio-webos25/harness/implementation/url-guard-r4-r8-revision-spotcheck-evidence.md	evidence	Independent read-only spot-check of URL guard remaining gaps R4 to R8 scratch revision	url-guard-r4-r8-revision-spotcheck	transient	Independent proof rerun and source confirmation; product files not edited; TV testes pausados
 tmp/stremio-webos25/harness/implementation/master-free-out-pointers-evidence.md	evidence	Read-only inventory of leftover free-out pointers in the MASTER plan documents, REQUESTS.md and PLAN_VIEW.md	research sub-agent	transient	
 tmp/stremio-webos25/harness/implementation/creation-register-gaps-evidence.md	evidence	Independent recount of implementation files versus the path registry and creation register (2026-12-21 snapshot)	research sub-agent	transient	
+tmp/stremio-webos25/harness/implementation/url-guard-apply-notes.md	notes	Resume notes for product URL guard integration	orchestrator	permanent	
+tmp/stremio-webos25/harness/implementation/tv-pause-leftover-wording-evidence.md	evidence	TV pause leftover wording inventory: live documents that still authorize a TV test while tests-paused	TV pause wording research unit	transient	
+tmp/stremio-webos25/harness/implementation/url-guard-apply-evidence.md	evidence	Validation evidence for product URL guard integration	orchestrator	permanent	
+tmp/stremio-webos25/harness/implementation/iphone-boot-diagnosis-notes.md	note	Worker notes for the iPhone 8 Orchard boot diagnosis	iphone boot diagnosis worker	transient	
+tmp/stremio-webos25/harness/implementation/iphone-boot-diagnosis-evidence.md	evidence	Read-only diagnosis of the iPhone 8 Orchard install failure: log stages, claims, and owner fix	iphone boot diagnosis worker	transient	
 tmp/stremio-webos25/harness/**	harness data	Gate, TV batch, tests and run data (first match wins: earlier specific rows keep their own lifecycle)	orchestrator	transient	classified at the reorganization: used by the final plan or deleted
 tmp/stremio-webos25/shots/**	evidence	Screenshots of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
 tmp/stremio-webos25/videos/**	evidence	Videos of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted

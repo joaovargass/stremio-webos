@@ -1,13 +1,14 @@
 // Subtitle sync: GET /sync?media=&sub=&at= cuts a range window with ffmpeg, aligns cues with ffsubsync.
-// Env: SUBSYNC_PORT (11481), BIND_HOST, FFMPEG_BIN, FFS_BIN, SUBSYNC_WINDOW_S, SUBSYNC_LEAD_S, SUBSYNC_MAX_OFFSET_S, SUBSYNC_FETCH_TIMEOUT_MS, SUBSYNC_QUEUE_MAX, SUBSYNC_MAX_SUB_BYTES, SUBSYNC_ALLOWED_HOSTS, SUBSYNC_MAX_AT_S
+// Env: SUBSYNC_PORT (11481), BIND_HOST, FFMPEG_BIN, FFS_BIN, SUBSYNC_WINDOW_S, SUBSYNC_LEAD_S, SUBSYNC_MAX_OFFSET_S, SUBSYNC_FETCH_TIMEOUT_MS, SUBSYNC_QUEUE_MAX, SUBSYNC_CLIENT_MAX, SUBSYNC_TOKEN, SUBSYNC_MAX_SUB_BYTES, SUBSYNC_ALLOWED_HOSTS, SUBSYNC_MAX_AT_S
 'use strict';
 
 const http = require('http');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const crypto = require('crypto');
 const { spawn } = require('child_process');
-const { allowedUrl, pinnedTarget, fetchPinned: fetchGuarded } = require('./subsync-urls');
+const { allowedUrl, readCapped, resolveMedia, fetchPinned: fetchGuarded, proxyPinned, bindProxyUrls } = require('./subsync-urls');
 
 function envInt(name, fallback, min) {
     const v = parseInt(process.env[name] || String(fallback), 10);
@@ -24,15 +25,17 @@ const FETCH_TIMEOUT_MS = envInt('SUBSYNC_FETCH_TIMEOUT_MS', 30000, 1);
 const QUEUE_MAX = envInt('SUBSYNC_QUEUE_MAX', 4, 1);
 const MAX_SUB_BYTES = envInt('SUBSYNC_MAX_SUB_BYTES', 4194304, 1);
 const MAX_AT_S = envInt('SUBSYNC_MAX_AT_S', 604800, 1);
-const PREFLIGHT_BYTES = 262144;
-const MAX_PREFLIGHT_FETCHES = envInt('SUBSYNC_MAX_PREFLIGHT_FETCHES', 100, 1);
-const MAX_PREFLIGHT_MS = envInt('SUBSYNC_MAX_PREFLIGHT_MS', 60000, 1);
+const CLIENT_MAX = envInt('SUBSYNC_CLIENT_MAX', 2, 1);
+const TOKEN = process.env.SUBSYNC_TOKEN || '';
+// tcp, tls and crypto stay: http(s) and encrypted HLS are built on them, and no unchecked playlist url reaches ffmpeg
 const PROTOCOLS_NET = 'http,https,tcp,tls,crypto';
 const PROTOCOLS_LOCAL = 'file,http,https,tcp,tls,crypto';
 const AGREE_S = 0.3;
 const CACHE_MAX = 500;
 const TIME = /(?:(\d+):)?(\d{1,2}):(\d{2})[,.](\d{1,3})/;
 const cache = new Map();
+const mediaFiles = new Map();
+const clientPending = new Map();
 let queue = Promise.resolve();
 let pending = 0;
 function log(...args) {
@@ -171,28 +174,6 @@ function logUrl(raw) {
     try { const parsed = new URL(raw); return parsed.origin + parsed.pathname; } catch (_) { return '(invalid-url)'; }
 }
 
-async function readCapped(resp, max, onCut) {
-    // With onCut the read stops at max and keeps what fits; without it a longer body is an error
-    const reader = resp.body && resp.body.getReader ? resp.body.getReader() : null;
-    if (!reader) throw new Error('subtitle body not streamable');
-    const chunks = [];
-    let size = 0;
-    for (;;) {
-        const step = await reader.read();
-        if (step.done) break;
-        size += step.value.byteLength;
-        if (size > max) {
-            await reader.cancel();
-            if (!onCut) throw new Error('body too large');
-            chunks.push(Buffer.from(step.value).subarray(0, max - (size - step.value.byteLength)));
-            onCut();
-            break;
-        }
-        chunks.push(Buffer.from(step.value));
-    }
-    return Buffer.concat(chunks).toString('utf8');
-}
-
 function fetchPinned(raw, extra, signal) {
     return fetchGuarded(raw, extra, signal, FETCH_TIMEOUT_MS);
 }
@@ -213,64 +194,34 @@ async function subtitleText(sub, signal) {
     return readCapped(direct, MAX_SUB_BYTES);
 }
 
-function playlistRefs(text) {
-    const refs = [];
-    for (const m of String(text).matchAll(/URI="([^"]+)"|<(?:BaseURL|Location)>([^<]+)/gi)) refs.push(m[1] || m[2]);
-    for (const line of String(text).split(/\r?\n/)) {
-        const t = line.trim();
-        if (t && t.charAt(0) !== '#' && t.charAt(0) !== '<') refs.push(t);
-    }
-    return refs;
+async function prepareMedia(media, signal) {
+    // The guard resolves the playlist; ffmpeg reads our rewritten copy from this server, never the original url
+    const prepared = await resolveMedia(media, signal);
+    if (!prepared.files) return { format: prepared.format, input: prepared.input, id: null };
+    const id = crypto.randomBytes(16).toString('hex');
+    const base = localOrigin() + '/media/' + id + '/';
+    bindProxyUrls(prepared.files, base);
+    mediaFiles.set(id, prepared.files);
+    return { format: prepared.format, input: base + prepared.name, id };
 }
 
-async function preflightMedia(media, signal, depth, budget) {
-    const spend = budget || { fetches: 0, started: Date.now() };
-    if ((depth || 0) > 3) throw new Error('playlist too nested');
-    spend.fetches += 1;
-    if (spend.fetches > MAX_PREFLIGHT_FETCHES) throw new Error('playlist preflight fetch budget spent');
-    if (Date.now() - spend.started > MAX_PREFLIGHT_MS) throw new Error('playlist preflight time budget spent');
-    const resp = await fetchPinned(media, { headers: { Range: `bytes=0-${PREFLIGHT_BYTES - 1}` } }, signal);
-    if (!resp.ok && resp.status !== 206) {
-        if (resp.body && typeof resp.body.cancel === 'function') await resp.body.cancel().catch(() => {});
-        throw new Error(`media preflight failed: ${resp.status}`);
-    }
-    const type = String(resp.headers.get('content-type') || '');
-    let cut = Number(String(resp.headers.get('content-range') || '').split('/')[1]) > PREFLIGHT_BYTES;
-    const text = await readCapped(resp, PREFLIGHT_BYTES, () => { cut = true; });
-    const pathName = (() => { try { return new URL(media).pathname; } catch (_) { return ''; } })();
-    const isPl = /\.(m3u8?|mpd)$/i.test(pathName) || /mpegurl|dash\+xml/i.test(type) || /^#EXTM3U/m.test(text) || /<MPD[\s>]/i.test(text);
-    if (!isPl) return;
-    // ffmpeg would follow the entries past the bytes read here without any check
-    if (cut) throw new Error('playlist too large to check');
-    const pin = await pinnedTarget(media);
-    if (!pin) throw new Error('url not allowed');
-    for (const ref of playlistRefs(text)) {
-        let href;
-        try { href = new URL(ref, pin.href).href; } catch (_) { throw new Error('nested media url not allowed'); }
-        if (!allowedUrl(href)) throw new Error('nested media url not allowed');
-        let nested = '';
-        try { nested = new URL(href).pathname; } catch (_) {}
-        if (/\.(m3u8?|mpd)$/i.test(nested) && href !== pin.href) await preflightMedia(href, signal, (depth || 0) + 1, spend);
-    }
-}
-
-function ffmpegCut(media, winStart) {
-    return ['-nostdin', '-loglevel', 'error', '-max_redirect', '0', '-protocol_whitelist', PROTOCOLS_NET, '-ss', String(winStart), '-t', String(WINDOW_S), '-i', media, '-vn', '-ac', '1', '-ar', '16000', '-f', 'wav'];
+function ffmpegCut(input, format, winStart) {
+    return ['-nostdin', '-loglevel', 'error', '-max_redirects', '0', '-protocol_whitelist', PROTOCOLS_NET, '-f', format, '-ss', String(winStart), '-t', String(WINDOW_S), '-i', input, '-vn', '-ac', '1', '-ar', '16000', '-f', 'wav'];
 }
 
 async function sync(media, sub, at, signal) {
     // Align the subtitle cues of a window ending shortly after the playback position to the speech in it
-    const pin = await pinnedTarget(media);
-    if (!pin) throw new Error('media url not allowed');
-    await preflightMedia(media, signal);
-    const started = Date.now();
     // Mostly behind the playhead: those bytes are cached on the server, so the cut is fast and downloads nothing new
     const winStart = Math.max(0, at + LEAD_S - WINDOW_S);
     const all = parseCues(await subtitleText(sub, signal));
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'subsync-'));
+    let mediaId = null;
     try {
+        const prepared = await prepareMedia(media, signal);
+        mediaId = prepared.id;
+        const started = Date.now();
         const wav = path.join(dir, 'audio.wav');
-        await run(FFMPEG, ffmpegCut(pin.href, winStart).concat(wav), 240000, signal);
+        await run(FFMPEG, ffmpegCut(prepared.input, prepared.format, winStart).concat(wav), 240000, signal);
         const audioS = Math.max(0, (fs.statSync(wav).size - 44) / 2 / 16000);
         const cues = all.filter((c) => c.start >= winStart && c.end <= winStart + audioS)
             .map((c) => ({ start: c.start - winStart, end: c.end - winStart, text: c.text || '...' }));
@@ -291,6 +242,7 @@ async function sync(media, sub, at, signal) {
             disagreementMs: Math.round(disagreement * 1000), cues: full.cues, spreadMs: Math.round(full.spread * 1000), tookMs: Date.now() - started
         };
     } finally {
+        if (mediaId) mediaFiles.delete(mediaId);
         fs.rmSync(dir, { recursive: true, force: true });
     }
 }
@@ -307,6 +259,86 @@ function enqueue(work) {
     return job;
 }
 
+function isLoopback(addr) {
+    const a = String(addr || '');
+    return a === '::1' || /^127\./.test(a) || /^::ffff:127\./i.test(a);
+}
+
+function hostOk(req) {
+    // DNS rebinding: the Host must be a name or address the network guard already allows
+    const host = String(req.headers.host || '');
+    return Boolean(host) && allowedUrl(`http://${host}/`);
+}
+
+function originOk(req) {
+    // A page on another site must not drive the service through the browser
+    const site = String(req.headers['sec-fetch-site'] || '');
+    if (site && site !== 'same-origin' && site !== 'none') return false;
+    const origin = String(req.headers.origin || '');
+    if (!origin) return true;
+    return origin === `http://${req.headers.host}` || origin === `https://${req.headers.host}`;
+}
+
+function tokenOk(req) {
+    const got = Buffer.from(String(req.headers.authorization || ''));
+    const want = Buffer.from(`Bearer ${TOKEN}`);
+    return got.length === want.length && crypto.timingSafeEqual(got, want);
+}
+
+function authorized(req) {
+    if (!hostOk(req) || !originOk(req)) return false;
+    if (TOKEN) return tokenOk(req);
+    return isLoopback(req.socket && req.socket.remoteAddress);
+}
+
+function mediaAuthorized(req) {
+    // Loopback ffmpeg cannot send a bearer; a non-loopback peer needs the token
+    if (!hostOk(req)) return false;
+    return isLoopback(req.socket && req.socket.remoteAddress) || !!(TOKEN && tokenOk(req));
+}
+
+function takeSlot(client) {
+    const n = clientPending.get(client) || 0;
+    if (n >= CLIENT_MAX) return false;
+    clientPending.set(client, n + 1);
+    return true;
+}
+
+function freeSlot(client) {
+    const n = (clientPending.get(client) || 1) - 1;
+    if (n > 0) clientPending.set(client, n);
+    else clientPending.delete(client);
+}
+
+function localOrigin() {
+    // The address ffmpeg uses to read the rewritten playlists from this same server
+    const addr = server.address();
+    let host = addr && typeof addr === 'object' ? addr.address : '';
+    if (!host || host === '0.0.0.0' || host === '::') host = '127.0.0.1';
+    if (host.indexOf(':') !== -1) host = `[${host}]`;
+    return `http://${host}:${addr && typeof addr === 'object' ? addr.port : PORT}`;
+}
+
+function serveMedia(res, pathname) {
+    // Rewritten playlists from memory, or a guarded proxy of a pinned leaf url; nothing on disk is served
+    const parts = pathname.split('/');
+    const files = mediaFiles.get(parts[2]);
+    const file = files && Object.prototype.hasOwnProperty.call(files, parts[3]) ? files[parts[3]] : null;
+    if (!file || typeof file !== 'object') { res.writeHead(404); return res.end(); }
+    if (file.proxy) {
+        proxyPinned(file.proxy, FETCH_TIMEOUT_MS).then(function (got) {
+            res.writeHead(200, { 'Content-Type': got.type, 'Cache-Control': 'no-store' });
+            res.end(got.body);
+        }, function () {
+            if (!res.headersSent) res.writeHead(502);
+            res.end();
+        });
+        return;
+    }
+    res.writeHead(200, { 'Content-Type': file.type, 'Cache-Control': 'no-store' });
+    res.end(file.body);
+}
+
 function onSync(req, res, url) {
     const media = url.searchParams.get('media');
     const sub = url.searchParams.get('sub');
@@ -315,12 +347,18 @@ function onSync(req, res, url) {
     if (!Number.isFinite(at) || at < 0 || at > MAX_AT_S) return answer(res, 400, { error: 'at is invalid' });
     const key = `${media}|${sub}|${at}`;
     if (cache.has(key)) return answer(res, 200, Object.assign({ cached: true }, cache.get(key)));
+    const client = (req.socket && req.socket.remoteAddress) || '';
     if (pending >= QUEUE_MAX) return answer(res, 429, { error: 'busy' });
+    if (!takeSlot(client)) return answer(res, 429, { error: 'busy' });
     const ac = new AbortController();
     req.on('close', () => { if (!res.writableEnded) ac.abort(); });
-    enqueue(() => {
-        if (ac.signal.aborted) throw new Error('aborted');
-        return sync(media, sub, at, ac.signal);
+    enqueue(async () => {
+        try {
+            if (ac.signal.aborted) throw new Error('aborted');
+            return await sync(media, sub, at, ac.signal);
+        } finally {
+            freeSlot(client);
+        }
     }).then((result) => {
         if (ac.signal.aborted || res.writableEnded) return;
         cache.set(key, result);
@@ -338,6 +376,8 @@ const server = http.createServer((req, res) => {
     let url;
     try { url = new URL(req.url, 'http://localhost'); } catch (_) { return answer(res, 400, { error: 'bad request' }); }
     if (url.pathname === '/health') return answer(res, 200, { ok: true, ffs: fs.existsSync(FFS) });
+    if (url.pathname.indexOf('/media/') === 0) return mediaAuthorized(req) ? serveMedia(res, url.pathname) : answer(res, 401, { error: 'unauthorized' });
+    if (!authorized(req)) return answer(res, 401, { error: 'unauthorized' });
     if (url.pathname !== '/sync') return answer(res, 404, { error: 'not found' });
     onSync(req, res, url);
 });
@@ -345,5 +385,11 @@ server.on('error', (err) => {
     log('listen failed:', err.code || err.message);
     process.exit(err.code === 'EADDRINUSE' ? 2 : 1);
 });
-if (require.main === module) server.listen(PORT, BIND, () => log(`subsync listening on ${BIND}:${PORT}, ffs=${FFS}`));
-module.exports = { allowedUrl, playlistRefs, preflightMedia, pinnedTarget };
+if (require.main === module) {
+    if (!isLoopback(BIND) && !TOKEN) {
+        log('refusing to listen on a non-loopback address without SUBSYNC_TOKEN');
+        process.exit(1);
+    }
+    server.listen(PORT, BIND, () => log(`subsync listening on ${BIND}:${PORT}, ffs=${FFS}`));
+}
+module.exports = { allowedUrl, ffmpegCut, prepareMedia, server, mediaAuthorized };
