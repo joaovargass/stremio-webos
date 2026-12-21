@@ -83,7 +83,7 @@ check-profiles:
 	@node tools/target-profiles/check_profiles.mjs --profile lg-chrome68
 	@node tools/target-profiles/check_profiles.mjs --profile lg-chrome120
 
-service/www/.build-$(VIDAA_REF).stamp: $(SERVER_STAMP) $(PATCH_DEPS) patches service/www-rule.md $(BRAND_DEPS) service/index.html tools/apply-palette.py tools/apply-brand.py Makefile $(addprefix service/,$(TWEAKS))
+service/www/.build-$(VIDAA_REF).stamp: $(SERVER_STAMP) $(PATCH_DEPS) patches service/www-rule.md $(BRAND_DEPS) service/index.html tools/apply-palette.py tools/apply-brand.py tools/check-brand-build.cjs Makefile $(addprefix service/,$(TWEAKS))
 	@echo "==> Downloading Vidaa frontend..."
 	@set -e; \
 	echo "VIDAA_SHA256=$(VIDAA_SHA256)"; \
@@ -146,6 +146,7 @@ service/www/.build-$(VIDAA_REF).stamp: $(SERVER_STAMP) $(PATCH_DEPS) patches ser
 	touch $@
 
 build: service/www/.build-$(VIDAA_REF).stamp service/server.js
+	@node tools/check-brand-build.cjs
 	@echo "==> Build complete"
 
 # Only the files the TV runs go into the package: no dotfiles, patch backups or files of the upstream repo tooling

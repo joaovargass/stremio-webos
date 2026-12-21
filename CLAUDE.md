@@ -1,6 +1,6 @@
-# Stremio webOS
+# BombaFlix for webOS
 
-Custom Stremio app for LG webOS TVs. Uses Stremio Theater v1.9.2 frontend (from [Vidaa project](https://github.com/NoobyGains/stremio-vidaa-tv)) with the official Stremio streaming server.
+Custom BombaFlix app for LG webOS TVs. Uses the Stremio Theater v1.9.2 frontend (from [Vidaa project](https://github.com/NoobyGains/stremio-vidaa-tv)) with the official Stremio streaming server.
 
 ## Important: Build artifacts
 
@@ -15,13 +15,13 @@ Run `make build` to generate these before inspecting or modifying them.
 
 ```
 app/                  # webOS app shell — starts service, redirects to http://127.0.0.1:8080
-  appinfo.json        # webOS app manifest (id: com.joaovargass.stremiodbg, title Cinder, installs next to the official io.strem.tv)
+  appinfo.json        # webOS app manifest (id: com.joaovargass.stremiodbg, title BombaFlix, installs next to the official io.strem.tv)
   index.html          # Starts the server service through Luna and redirects to http://127.0.0.1:8080 when it answers ready (retry screen after 30 s)
   services.json       # Links to server service
   icon.png
 
 samsung/              # Tizen 5.0 TV web widget — local shell, remote client in an iframe
-  config.xml          # Tizen widget: Cinder id/name, internet and tv.inputdevice privileges, WARP access, content index.html
+  config.xml          # Tizen widget: BombaFlix display name, internet and tv.inputdevice privileges, WARP access, content index.html
   index.html          # Packaged start page (status, retry keypad, iframe host); loads shell.js then shell-keys.js
   shell.js            # State, server URL store, probe, iframe load, ready handshake
   shell-keys.js       # Key registration, Samsung-to-webOS map, origin-checked key and ready bridge, retry keypad
@@ -129,7 +129,7 @@ services/             # LaunchAgent plist templates, render-plist.sh and service
 
 tools/                # Build helpers: apply-brand.py, apply-palette.py (pinned colour counts in main.js and player.chunk.js; every present match is replaced; an absent colour is printed and fails if the count changes), build-ffmpeg.sh, build-icons.mjs, build-mlkem.sh, patch-webos-server.py, target-profiles/check_profiles.mjs (static browser compatibility profiles)
 
-Makefile              # build, package, deploy, launch, restart, clean, ffmpeg, lint-css (stylelint on service/*.css), check-profiles (samsung-m63 on app/service/samsung + lg-chrome68 + lg-chrome120), samsung-package (Tizen .wgt from samsung/), macapp-build (ad-hoc Cinder.app into /private/tmp/macapp-target)
+Makefile              # build, package, deploy, launch, restart, clean, ffmpeg, lint-css (stylelint on service/*.css), check-profiles (samsung-m63 on app/service/samsung + lg-chrome68 + lg-chrome120), samsung-package (Tizen .wgt from samsung/), macapp-build (ad-hoc BombaFlix.app into /private/tmp/macapp-target)
 ```
 
 When `servers.secure` is on (default), TV-to-computer streaming on ports 11480–11482 uses the quantum-safe link (`securechannel.js`, `securelink.js`, `mac/gateway.js`, `mac/pair.sh`).

@@ -8,7 +8,9 @@ pinned occurrence count for this Vidaa tarball: every match is replaced when the
 positive; a zero count is printed as absent on this pin and is a hard error if the file
 later contains the string. Values match tokens in service/webos-ui.css.
 """
+
 import os
+import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -54,13 +56,12 @@ ABSENT = {
 
 def write_text_atomic(path: Path, text: str) -> None:
     """Write the file through a same-directory temp so a crash cannot truncate it."""
-    handle_fd, tmp_path = tempfile.mkstemp(
-        prefix=f".{path.name}.", suffix=".tmp", dir=path.parent
-    )
+    handle_fd, tmp_path = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
     try:
         with os.fdopen(handle_fd, "w", encoding="utf-8") as handle:
             handle_fd = -1
             handle.write(text)
+        shutil.copymode(path, tmp_path)
         os.replace(tmp_path, path)
         tmp_path = ""
     finally:

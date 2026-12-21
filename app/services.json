@@ -2,7 +2,7 @@
   "services": [
     {
       "name": "com.joaovargass.stremiodbg.server",
-      "description": "Cinder Server"
+      "description": "BombaFlix Server"
     }
   ]
 }

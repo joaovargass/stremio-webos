@@ -1,5 +1,6 @@
 *.ipk
 service/server.js
+service/.server-*.stamp
 service/www/
 service/bin/
 __pycache__/
