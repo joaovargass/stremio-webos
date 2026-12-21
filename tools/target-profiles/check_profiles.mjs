@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Static compatibility checks for browser-side scripts and CSS against named TV/browser profiles.
 // Usage: node tools/target-profiles/check_profiles.mjs --profile <id> [--json] [paths...]
-// Walking skips node_modules, www, bin, and .git (an explicit root named www is still scanned).
+// Walking skips node_modules, www, bin, test, and .git (an explicit root named www is still scanned).
+// test folders run under node on the host and are left out of every package (Makefile package rsync).
 // Files named server.js and mlkem.cjs are skipped. Credential-like names are refused unread.
 // --help prints this usage as text even with --json. Explicit paths resolve against process.cwd().
 import fs from "node:fs";
@@ -11,7 +12,7 @@ import { PROFILE_IDS, PROFILES } from "./profiles.mjs";
 import { CSS_EXT, HTML_EXT, JS_EXT, loadAcorn, scanFile } from "./rules.mjs";
 
 const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
-const IGNORE_DIR_NAMES = new Set(["node_modules", "www", "bin", ".git"]);
+const IGNORE_DIR_NAMES = new Set(["node_modules", "www", "bin", "test", ".git"]);
 const IGNORE_FILE_BASENAMES = new Set(["server.js", "mlkem.cjs"]);
 const CREDENTIAL_EXT_RE = /\.(?:pem|key|p12|pfx|crt|jks|keystore|p8)$/i;
 const CREDENTIAL_NAME_RE =
@@ -21,7 +22,7 @@ const TOP_FILES = 15;
 function usageText() {
   const list = PROFILE_IDS.join(", ");
   return `Usage: node tools/target-profiles/check_profiles.mjs --profile <${list}> [--json] [paths...]
-Walking skips node_modules, www, bin, .git. Files named server.js and mlkem.cjs are skipped.
+Walking skips node_modules, www, bin, test, .git. Files named server.js and mlkem.cjs are skipped.
 Credential-like paths (.env*, *.pem/*.key/*.p12/*.pfx/*.crt, secrets.*, credentials*, id_rsa*, token/tokens.json) are refused unread and listed.
 --help prints this text even when --json is set. Explicit paths resolve against the current working directory.
 Exit 0 clean, 1 findings, 2 bad input. Zero scanned files is exit 2.
