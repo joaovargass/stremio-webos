@@ -344,6 +344,9 @@ tmp/stremio-webos25/harness/consolidation/netflix-audit/safe-run/locks/mac_disk.
 tmp/stremio-webos25/harness/consolidation/netflix-audit/p2-output/anonymous-p2-20261221b/wave-summary.json	evidence	Anonymous P2 wave summary for run anonymous-p2-20261221b	anonymous-p2 wave executor	transient	
 tmp/stremio-webos25/harness/consolidation/netflix-audit/p2-output/anonymous-p2-20261221b/events.jsonl	evidence	Append-only events for anonymous P2 run anonymous-p2-20261221b	anonymous-p2 wave executor	transient	
 tmp/stremio-webos25/harness/consolidation/netflix-audit/p2-output/anonymous-p2-20261221/wave-summary.json	evidence	Anonymous P2 wave summary for run anonymous-p2-20261221	anonymous-p2 wave executor	transient	
+tmp/stremio-webos25/harness/consolidation/netflix-audit/p2-output/anonymous-p2-20261221c/wave-summary.json	evidence	Anonymous P2 private-window wave summary for run anonymous-p2-20261221c	anonymous-p2 wave executor	transient	
+tmp/stremio-webos25/harness/consolidation/netflix-audit/p2-output/anonymous-p2-20261221c/events.jsonl	evidence	Append-only events for anonymous P2 private-window run anonymous-p2-20261221c	anonymous-p2 wave executor	transient	
+tmp/stremio-webos25/harness/consolidation/netflix-audit/p2-output/anonymous-p2-20261221c/closure.jsonl	evidence	Append-only closure rows for anonymous P2 private-window run anonymous-p2-20261221c	anonymous-p2 wave executor	transient	
 tmp/stremio-webos25/harness/consolidation/**	plan work	Plan consolidation inputs and handoffs	orchestrator	consolidate	folded into the plan, then deleted
 tmp/stremio-webos25/harness/complaints/**	register	Complaint register	orchestrator	permanent	reviewed at every audit tick
 tmp/stremio-webos25/harness/creation-register.md	register	Creation register of agent-made items	orchestrator	permanent	reviewed at every audit tick
@@ -1144,6 +1147,7 @@ tmp/stremio-webos25/harness/implementation/m63-bundle-fix-notes.md	notes	Chromiu
 tmp/stremio-webos25/harness/implementation/hook-fix-guards-notes.md	notes	Working notes for the git guard and cap guard repairs	unit	transient	
 tmp/stremio-webos25/harness/implementation/netflix-wave-executor-evidence.md	evidence	Build, proofs and run record of the anonymous P2 wave executor	anonymous-p2 wave executor	transient	
 tmp/stremio-webos25/harness/implementation/m63-bundle-fix-evidence.md	evidence	Chromium 63 bundle fix verification	delegated worker	consolidate	
+tmp/stremio-webos25/harness/implementation/hook-fix-guards-evidence.md	evidence	Stdin proofs and change record for the git guard and cap guard repairs	unit	consolidate	
 tmp/stremio-webos25/harness/**	harness data	Gate, TV batch, tests and run data (first match wins: earlier specific rows keep their own lifecycle)	orchestrator	transient	classified at the reorganization: used by the final plan or deleted
 tmp/stremio-webos25/shots/**	evidence	Screenshots of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
 tmp/stremio-webos25/videos/**	evidence	Videos of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted

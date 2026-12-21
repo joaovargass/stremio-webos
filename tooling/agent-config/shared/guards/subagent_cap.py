@@ -212,6 +212,61 @@ def judge(payload: object) -> tuple[int, str]:
         return 2, f"Subagent cap: denied, the reservation ledger could not be used ({exc})."
 
 
+def _pool_of(provider: object, title: object, payload_json: object) -> int:
+    """Return 0 paid, 1 free or 2 audit for one child."""
+    provider = _pool.payload_provider(payload_json, provider)
+    model = _pool.payload_model(payload_json)
+    if _pool.is_free_unit(provider, model):
+        return 1
+    return 2 if _pool.has_audit_title(title) else 0
+
+
+def started_pool_counts(session_id: str, after_epoch: object) -> tuple[int, int, int]:
+    """Count children of any status whose start is after the reservation timestamp."""
+    try:
+        after = float(after_epoch)
+    except (TypeError, ValueError):
+        return 0, 0, 0
+    counts = [0, 0, 0]
+    state = Path(_state.test_override("SUBAGENT_CAP_T3_STATE") or _state.T3_STATE_DEFAULT)
+    if state.is_file():
+        uri = f"{state.resolve().as_uri()}?mode=ro"
+        query = (
+            "SELECT s.provider, s.started_at, t.title, t.payload_json "
+            "FROM orchestration_v2_projection_subagents AS s "
+            "LEFT JOIN orchestration_v2_projection_threads AS t ON t.thread_id = s.child_thread_id "
+            "WHERE s.thread_id = ? AND s.origin = 'app_owned'"
+        )
+        try:
+            connection = sqlite3.connect(uri, uri=True, timeout=2)
+            try:
+                parents = {_state.T3_PARENT_PREFIX + session_id}
+                parents.update(
+                    row[0] for row in connection.execute(_state.T3_THREAD_QUERY, (session_id,))
+                )
+                for parent in parents:
+                    for provider, started_at, title, payload_json in connection.execute(
+                        query, (parent,)
+                    ):
+                        started = _state.parse_time(started_at)
+                        if started is not None and started.timestamp() > after:
+                            counts[_pool_of(provider, title, payload_json)] += 1
+            finally:
+                connection.close()
+        except sqlite3.Error:
+            # Older fixture schemas lack started_at; live counting still uses the TTL path.
+            pass
+    root = Path(os.environ.get("SUBAGENT_CAP_CLAUDE_PROJECTS") or _state.claude_projects_default())
+    if root.is_dir():
+        for folder in root.glob(f"*/{session_id}/subagents"):
+            for entry in folder.iterdir():
+                info = entry.stat()
+                created = getattr(info, "st_birthtime", info.st_ctime)
+                if entry.name.endswith(".meta.json") and created > after:
+                    counts[0] += 1
+    return counts[0], counts[1], counts[2]
+
+
 def decide(
     tool_name: str,
     tool_input: JSONDict,
@@ -228,12 +283,15 @@ def decide(
     if tool_name == SEND_TOOL and any(c.child_id == tool_input.get("threadId") for c in live):
         return 0, ""
     if ledger is not None:
-        ledger.drop_covered(live_counts)
+        ledger.drop_covered(live_counts, lambda at: started_pool_counts(session_id, at))
         counts = tuple(map(max, live_counts, ledger.floor()))
     else:
         counts = live_counts
     if over_cap(counts, requested):
-        return 2, deny_message(tool_name, requested, live)
+        age = ledger.youngest_age() if ledger is not None else None
+        return 2, deny_message(
+            tool_name, requested, live, counts, age, _reserve.RESERVATION_TTL_SECONDS
+        )
     if ledger is not None and any(requested):
         ledger.record(tuple(c + r for c, r in zip(counts, requested, strict=True)), requested)
     return 0, ""

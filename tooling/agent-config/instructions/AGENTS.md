@@ -154,7 +154,7 @@ Provider-agnostic duties are generated from `tmp/stremio-webos25/tools/agent-hoo
 
 - Every three merged units or two hours, whichever comes first, a read-only audit unit (Haiku 5.5 or Luna) reads `tracking.md`, `REQUESTS.md`, `OPEN_ROWS.md`, the audit matrix, the rubrics and git, verifies each recent claim against its artifact, updates the docs to match reality and lists stale claims, missing evidence and the next three units. No code changes, no merges.
 - Audit units may run beyond the paid cap, up to 6. An audit never stops a running agent. While an audit runs, the periodic tick starts nothing else.
-- The scheduled task "Periodic audit and cleanup of agent-created items (R-523)" (r369-periodic-audit, every 2 h) follows these rules together with the full-path organization rules.
+- The scheduled task "Periodic audit and cleanup of agent-created items (R-523)" (r369-periodic-audit, every 2 h) follows these rules together with the full-path organization rules. Every periodic audit tick (2 h) also audits the agent configurations per provider over everything since the previous tick, finds wrong blocks, missing blocks and noisy warnings, and fixes them all, in every provider, with both directions proved on real triggers.
 - At every status ping and periodic audit tick, read `harness/consolidation/PLAN_VIEW.md`; repeat after compaction and every three completed units.
 
 ## Periodic full-path organization

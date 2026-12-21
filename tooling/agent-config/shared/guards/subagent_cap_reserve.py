@@ -39,7 +39,11 @@ class LockTimeoutError(OSError):
 def ledger_dir() -> Path:
     """Return the per-user folder that holds the lock and ledger files."""
     # The folder override exists only for fixture runs, so the live hook never reads it.
-    override = os.environ.get("SUBAGENT_CAP_RESERVE_DIR") if os.environ.get("SUBAGENT_CAP_TEST") == "1" else None
+    override = (
+        os.environ.get("SUBAGENT_CAP_RESERVE_DIR")
+        if os.environ.get("SUBAGENT_CAP_TEST") == "1"
+        else None
+    )
     if override:
         return Path(override)
     cache = Path(os.environ.get("XDG_CACHE_HOME") or (Path.home() / ".cache"))
@@ -48,7 +52,11 @@ def ledger_dir() -> Path:
 
 def now_mono() -> float:
     """Return the monotonic clock used for reservation age, or a fixture override."""
-    override = os.environ.get("SUBAGENT_CAP_NOW_MONO") if os.environ.get("SUBAGENT_CAP_TEST") == "1" else None
+    override = (
+        os.environ.get("SUBAGENT_CAP_NOW_MONO")
+        if os.environ.get("SUBAGENT_CAP_TEST") == "1"
+        else None
+    )
     if override:
         return float(override)
     return time.monotonic()
@@ -158,12 +166,22 @@ class Ledger:
                     best[index] = max(best[index], min(value, MAX_EXPECTED))
         return best[0], best[1], best[2]
 
-    def drop_covered(self, live: tuple[int, int, int]) -> None:
-        """Drop launch rows already covered by live children of those pools."""
-        kept = [row for row in self.rows if not _row_covered(row, live)]
+    def drop_covered(self, live: tuple[int, int, int], started_after: object = None) -> None:
+        """Drop launch rows covered by live children or by a child row started after the launch."""
+        kept = []
+        for row in self.rows:
+            extra = started_after(row.get("at")) if started_after is not None else (0, 0, 0)
+            counts = tuple(live[i] + extra[i] for i in range(POOLS))
+            if not _row_covered(row, counts):
+                kept.append(row)
         if len(kept) != len(self.rows):
             self.rows = kept
             self._write()
+
+    def youngest_age(self) -> float | None:
+        """Return the age in seconds of the newest unexpired reservation, or None."""
+        ages = [age for row in self.rows if (age := self._row_age(row)) is not None and age >= 0]
+        return min(ages) if ages else None
 
     def record(
         self,

@@ -163,7 +163,14 @@ def pool_name(child: Child) -> str:
     return "audit" if child.audit else "paid"
 
 
-def deny_message(tool_name: str, requested: tuple[int, int, int], live: list[Child]) -> str:
+def deny_message(
+    tool_name: str,
+    requested: tuple[int, int, int],
+    live: list[Child],
+    effective: tuple[int, int, int] | None = None,
+    reserved_age: float | None = None,
+    ttl_seconds: float = 20.0,
+) -> str:
     """Build the reason shown to the model when a call is denied."""
     paid_live = [child for child in live if not child.free and not child.audit]
     free_live = [child for child in live if child.free]
@@ -174,6 +181,14 @@ def deny_message(tool_name: str, requested: tuple[int, int, int], live: list[Chi
         f"{CAP} paid, {FREE_CAP} free and {AUDIT_CAP} audit, "
         f"and this call adds {requested[0]} paid and {requested[1]} free and {requested[2]} audit."
     ]
+    # Keep the live-count sentence unchanged so the denial log still matches it.
+    if effective is not None and reserved_age is not None:
+        retry = max(0, int(ttl_seconds - reserved_age + 0.999))
+        lines.append(
+            f"Reserved by launches allowed {int(reserved_age)} s ago: effective paid "
+            f"{effective[0]}, free {effective[1]}, audit {effective[2]}; retry in {retry} s "
+            "or after those children show as ended."
+        )
     lines.extend(f"- {child.child_id} ({pool_name(child)}: {child.label})" for child in live)
     lines.append("Wait for a live subagent of that pool to finish, or do this work in this chat.")
     return "\n".join(lines)
