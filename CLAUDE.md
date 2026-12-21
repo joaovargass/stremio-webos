@@ -40,6 +40,7 @@ service/              # webOS service
   launch.js           # Entry: wires modules and handles incoming Luna requests for the streaming service
   lan-pair.js         # Host/Origin/peer/token policy for /__tweaks; loopback trust needs peer, Host, no forwarded headers, Origin absent or loopback
   lan-pair-store.js   # Hashed LAN device tokens and pairing window file for lan-pair.js
+  lan-pair-host.js    # Host names a request may carry, used by lan-pair.js
   node-host.js        # Plain Node Service stand-in when webos-service is absent (Mac / home server)
   ai-routes.js        # GET/POST /__tweaks/ai — starts and polls the computer AI recommendation jobs (daily/weekly)
   app-cache.js        # On-disk Stremio cache folder, pruning, and torrent profile pushed to the TV server at start
@@ -66,7 +67,8 @@ service/              # webOS service
   index.html          # Theater entry point uses the page origin on HTTPS or off loopback and the TV server on loopback HTTP
   manifest.json       # BombaFlix standalone web app metadata and local icons from brand/
   tweaks.json         # Defaults for every tweak, shared by launch.js and the frontend
-  webos-shared.js     # Loaded first: panel stack (Back closes the top panel), panel frame and button, notice toast, shared helpers (pageServerUrl uses the page origin off loopback)
+  webos-compat.js     # First script of the page: fills Promise.allSettled and globalThis on old TV engines
+  webos-shared.js     # Loaded first of the tweaks: panel stack (Back closes the top panel), panel frame and button, notice toast, shared helpers (pageServerUrl uses the page origin off loopback)
   webos-lan-pair.js   # Non-loopback LAN pairing keypad and Authorization for /__tweaks (loopback TV: no-op)
   webos-shell-bridge.js # Samsung shell postMessage key bridge and shell-ready ping; no-op when the page is not in an iframe
   webos-i18n.js       # Translation lookup and English dictionary; texts follow the Stremio interface language
@@ -130,7 +132,7 @@ mac/                  # Optional dedicated streaming server for a Mac on the sam
 
 services/             # LaunchAgent plist templates, render-plist.sh and services.sh (Mac agent ports and 04:00 Dev Mode keepalive)
 
-tools/                # Build helpers: apply-brand.py, apply-palette.py (pinned colour counts in main.js and player.chunk.js; every present match is replaced; an absent colour is printed and fails if the count changes), build-ffmpeg.sh, build-icons.mjs, build-mlkem.sh, patch-webos-server.py, target-profiles/check_profiles.mjs (static browser compatibility profiles)
+tools/                # Build helpers: apply-brand.py, apply-palette.py (pinned colour counts in main.js and player.chunk.js; every present match is replaced; an absent colour is printed and fails if the count changes), build-ffmpeg.sh, build-icons.mjs, build-mlkem.sh, check-compat-build.cjs (build gate: the compat script ships first and the bundle has no @layer rules), patch-webos-server.py, target-profiles/check_profiles.mjs (static browser compatibility profiles)
 
 Makefile              # build, package, deploy, launch, restart, clean, ffmpeg, lint-css (stylelint on service/*.css), check-profiles (samsung-m63 on app/service/samsung + lg-chrome68 + lg-chrome120), samsung-package (Tizen .wgt from samsung/), macapp-build (ad-hoc BombaFlix.app into /private/tmp/macapp-target)
 ```
