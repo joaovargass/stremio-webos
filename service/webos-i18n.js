@@ -38,6 +38,7 @@
             'profiles.who': "Who's watching?", 'profiles.manage': 'Manage profiles', 'profiles.manageTitle': 'Manage profiles', 'profiles.done': 'Done', 'profiles.add': 'Add profile',
             'profiles.name': 'Profile name', 'profiles.save': 'Save', 'profiles.delete': 'Delete profile', 'profiles.cancel': 'Cancel', 'profiles.default': 'Profile {number}', 'profiles.firstName': 'Me',
             'settings.profiles.open': 'Profiles (who is watching)',
+            'login.guest': 'Guest login',
             'settings.servers.pair': 'Secure link to the computer (quantum-safe)', 'settings.pair.none': 'Not paired, press OK', 'settings.pair.paired': 'Paired with {name}', 'settings.pair.code': 'Code {code}: type it on the computer with pair.sh', 'settings.pair.done': 'Secure link paired with {name}',
             'settings.restart.enabled': 'Blue button starts over from the beginning',
             'logview.title': 'Debug log', 'logview.detail.essential': 'Essential detail', 'logview.detail.detailed': 'Standard detail', 'logview.detail.everything': 'Full detail',

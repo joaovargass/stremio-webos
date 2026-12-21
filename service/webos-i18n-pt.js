@@ -38,6 +38,7 @@
             'profiles.who': 'Quem está assistindo?', 'profiles.manage': 'Gerenciar perfis', 'profiles.manageTitle': 'Gerenciar perfis', 'profiles.done': 'Concluído', 'profiles.add': 'Adicionar perfil',
             'profiles.name': 'Nome do perfil', 'profiles.save': 'Salvar', 'profiles.delete': 'Excluir perfil', 'profiles.cancel': 'Cancelar', 'profiles.default': 'Perfil {number}', 'profiles.firstName': 'Eu',
             'settings.profiles.open': 'Perfis (quem está assistindo)',
+            'login.guest': 'Entrar como convidado',
             'settings.servers.pair': 'Link seguro com o computador (resistente a quântico)', 'settings.pair.none': 'Sem pareamento, aperte OK', 'settings.pair.paired': 'Pareado com {name}', 'settings.pair.code': 'Código {code}: digite no computador com pair.sh', 'settings.pair.done': 'Link seguro pareado com {name}',
             'settings.restart.enabled': 'Botão azul recomeça do início',
             'logview.title': 'Registro de depuração', 'logview.detail.essential': 'Detalhe essencial', 'logview.detail.detailed': 'Detalhe padrão', 'logview.detail.everything': 'Detalhe completo',

@@ -70,6 +70,7 @@ service/              # webOS service
   webos-compat.js     # First script of the page: fills Promise.allSettled and globalThis on old TV engines
   webos-shared.js     # Loaded first of the tweaks: panel stack (Back closes the top panel), panel frame and button, notice toast, shared helpers (pageServerUrl uses the page origin off loopback)
   webos-lan-pair.js   # Non-loopback LAN pairing keypad and Authorization for /__tweaks (loopback TV: no-op)
+  webos-guest-login.js # Guest login button on the account screen: a local session opens Home, search and details
   webos-shell-bridge.js # Samsung shell postMessage key bridge and shell-ready ping; no-op when the page is not in an iframe
   webos-i18n.js       # Translation lookup and English dictionary; texts follow the Stremio interface language
   webos-i18n-pt.js    # Brazilian Portuguese dictionary entries registered into webos-i18n.js (load after it)
