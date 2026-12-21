@@ -4,7 +4,7 @@
 # Usage: tools/build-mlkem.sh   (needs network and npm; verifies the registry attestations of the packages it installs)
 set -euo pipefail
 VERSION="0.7.1"
-ESBUILD_VERSION="0.25.0"
+ESBUILD_VERSION="0.25.12"
 MLKEM_SHA256="${MLKEM_SHA256:-fd1cc536d946361fc7ab0916c2dba6ab4490b581ceff14e79e5a50a53c1cddcc}"
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 WORK="$(mktemp -d)"

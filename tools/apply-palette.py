@@ -3,10 +3,11 @@
 
 Usage: apply-palette.py <www folder>
 
+Run only on a fresh upstream www unpack (after patches, before a second recolour pass).
 The upstream styles hard-code colours inside JS strings. Each (file, colour) pair has a
 pinned occurrence count for this Vidaa tarball: every match is replaced when the count is
-positive; a zero count is printed as absent on this pin and is a hard error if the file
-later contains the string. Values match tokens in service/webos-ui.css.
+positive; a zero count means the token is absent on this pin and is only an error when the
+file unexpectedly contains that string. Values match tokens in service/webos-ui.css.
 """
 
 import os

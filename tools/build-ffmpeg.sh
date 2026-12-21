@@ -21,6 +21,8 @@ FFMPEG_MIRRORS="${FFMPEG_MIRRORS:-https://ffmpeg.org/releases https://distfiles.
 X264_REPOS="${X264_REPOS:-https://code.videolan.org/videolan/x264.git https://github.com/mirror/x264.git}"
 # On an IPv6-only network the container needs the host network to reach the internet
 DOCKER_NETWORK="${DOCKER_NETWORK:-bridge}"
+# Mutable tags drift; pin the builder image by digest (Alpine 3.20 multi-arch index).
+ALPINE_IMAGE="${ALPINE_IMAGE:-alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc}"
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 mkdir -p "$HERE/service/bin"
 
@@ -33,7 +35,7 @@ export FFMPEG_VERSION FFMPEG_SHA256 X264_COMMIT FFMPEG_MIRRORS X264_REPOS
 
 docker run --rm --platform linux/arm64 --network "$DOCKER_NETWORK" \
   -e FFMPEG_VERSION -e FFMPEG_SHA256 -e X264_COMMIT -e FFMPEG_MIRRORS -e X264_REPOS \
-  -v "$HERE/service/bin:/out" alpine:3.20 sh -euxo pipefail -c '
+  -v "$HERE/service/bin:/out" "$ALPINE_IMAGE" sh -euxo pipefail -c '
 apk add --no-cache build-base pkgconf git xz nasm perl linux-headers bash mbedtls-dev mbedtls-static
 cd /tmp
 cloned=
@@ -55,7 +57,6 @@ done
 cd x264
 HEAD=$(git rev-parse HEAD)
 [ "$HEAD" = "$X264_COMMIT" ]
-echo "$HEAD" > /out/.x264-commit
 ./configure --prefix=/usr/local --enable-static --disable-cli --disable-opencl --enable-pic
 make -j$(nproc) install
 cd /tmp
@@ -88,8 +89,13 @@ PKG_CONFIG_PATH=/usr/local/lib/pkgconfig ./configure \
   --enable-swresample --enable-swscale
 make -j$(nproc)
 strip ffmpeg ffprobe
-cp ffmpeg ffprobe /out/
-ls -la /out
+for bin in ffmpeg ffprobe; do
+    if readelf -l "./$bin" | grep -q INTERP; then echo "$bin is dynamically linked" >&2; exit 1; fi
+done
+./ffprobe -hide_banner -version >/tmp/ffversion.txt 2>&1
 ./ffmpeg -hide_banner -version > /tmp/ffversion.txt
 head -3 /tmp/ffversion.txt
+cp ffmpeg ffprobe /out/
+echo "$HEAD" > /out/.x264-commit
+ls -la /out
 '
