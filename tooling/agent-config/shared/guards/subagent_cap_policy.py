@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Pool policy and brief validation for the subagent cap guard."""
+
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
@@ -96,7 +98,9 @@ def missing_brief_parts(tool_input: JSONDict) -> list[str]:
     for brief in briefs_of(tool_input):
         if len(brief) <= BRIEF_MIN_CHARS:
             continue
-        first = next((line.strip() for line in brief.lstrip("\ufeff").splitlines() if line.strip()), "")
+        first = next(
+            (line.strip() for line in brief.lstrip("\ufeff").splitlines() if line.strip()), ""
+        )
         # The role line must open the brief, because a provider reads the first line as the unit's role.
         if not first.startswith(ROLE_LINE) and ROLE_LINE + " (first line)" not in missing:
             missing.append(ROLE_LINE + " (first line)")
@@ -104,6 +108,52 @@ def missing_brief_parts(tool_input: JSONDict) -> list[str]:
             if marker not in brief and marker not in missing:
                 missing.append(marker)
     return missing
+
+
+def _target_object(value: object) -> dict:
+    """Return a target mapping, parsing JSON text used by some providers."""
+    # Some hosts send the whole target object as a JSON string instead of a mapping.
+    if isinstance(value, dict):
+        return value
+    if isinstance(value, str) and value.strip().startswith("{"):
+        try:
+            loaded = json.loads(value)
+        except ValueError:
+            return {}
+        return loaded if isinstance(loaded, dict) else {}
+    return {}
+
+
+def launch_instances(tool_input: JSONDict) -> list[str]:
+    """Return provider instance ids a delegate_task would start; empty means inherit."""
+    # Resolve explicit instance IDs only, including per-entry overrides encoded as JSON.
+    defaults = _target_object(tool_input.get("target"))
+    instances: list[str] = []
+    for entry in _task_entries(tool_input):
+        target = _target_object(entry.get("target"))
+        instance = target.get("providerInstanceId", defaults.get("providerInstanceId"))
+        instances.append(instance.strip() if isinstance(instance, str) else "")
+    return instances
+
+
+def reserved_account_message(parent_instance: str, instances: list[str]) -> str:
+    """Return a denial when any launch uses the reserved parent provider instance."""
+    # Distinct accounts under the same driver stay allowed; only the instance id is compared.
+    parent = parent_instance.strip()
+    if not parent:
+        raise UnusableError("parent provider instance is missing")
+    for raw in instances:
+        instance = raw.strip() if isinstance(raw, str) else ""
+        if instance and instance != parent:
+            continue
+        named = instance or "inherited parent instance"
+        return (
+            f"Account reservation: {DELEGATE_TOOL} denied. "
+            f"The target provider instance {named} is the active main chat account "
+            f"{parent}; pass an explicit distinct providerInstanceId from "
+            "orchestrator_capabilities."
+        )
+    return ""
 
 
 def pool_name(child: Child) -> str:

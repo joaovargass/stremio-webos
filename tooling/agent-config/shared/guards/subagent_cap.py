@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """PreToolUse guard for bounded subagent launches."""
+
 from __future__ import annotations
 
 import datetime as dt
 import json
 import os
 import re
+import sqlite3
 import sys
 import time
 from pathlib import Path
@@ -34,6 +36,17 @@ count_new = _policy.count_new
 deny_message = _policy.deny_message
 missing_brief_parts = _policy.missing_brief_parts
 over_cap = _policy.over_cap
+T3_PARENT_INSTANCE_QUERY = (
+    "SELECT provider_instance_id FROM orchestration_v2_projection_threads "
+    "WHERE thread_id = ? AND provider_instance_id IS NOT NULL AND provider_instance_id != ''"
+)
+T3_NATIVE_PARENT_QUERY = (
+    "SELECT t.provider_instance_id "
+    "FROM orchestration_v2_projection_provider_threads AS p "
+    "JOIN orchestration_v2_projection_threads AS t ON t.thread_id = p.thread_id "
+    "WHERE json_extract(p.payload_json, '$.nativeThreadRef.nativeId') = ? "
+    "AND t.provider_instance_id IS NOT NULL AND t.provider_instance_id != ''"
+)
 AUDIT_TITLE_MESSAGE = (
     "Subagent cap: denied, a title starting with Audit: needs role review or research."
 )
@@ -54,6 +67,51 @@ def _denial_host(event: dict) -> str:
         if isinstance(nested, dict):
             return _pool.provider_from_mapping(nested)[:40]
     return ""
+
+
+def _first_instance(connection: sqlite3.Connection, session_id: str) -> str:
+    """Return the current provider instance of a T3 thread or native session."""
+    # Column metadata only; historical provider_threads rows are not the active account.
+    row = connection.execute(T3_PARENT_INSTANCE_QUERY, (session_id,)).fetchone()
+    if row and isinstance(row[0], str) and row[0].strip():
+        return row[0].strip()
+    row = connection.execute(T3_NATIVE_PARENT_QUERY, (session_id,)).fetchone()
+    if row and isinstance(row[0], str) and row[0].strip():
+        return row[0].strip()
+    return ""
+
+
+def parent_provider_instance(session_id: str) -> str:
+    """Return the live parent provider instance id from T3 projection metadata."""
+    # Fail closed when the live column cannot be read; never infer the account from a model id.
+    state = Path(_state.test_override("SUBAGENT_CAP_T3_STATE") or _state.T3_STATE_DEFAULT)
+    if not state.is_file():
+        raise _state.StateError(f"T3 state file not found at {state}")
+    uri = f"{state.resolve().as_uri()}?mode=ro"
+    last_error: sqlite3.Error | None = None
+    for _attempt in range(_state.T3_READ_ATTEMPTS):
+        try:
+            connection = sqlite3.connect(uri, uri=True, timeout=2)
+            try:
+                instance = _first_instance(connection, session_id)
+            finally:
+                connection.close()
+            if not instance:
+                raise _state.StateError("parent provider instance not found")
+            return instance
+        except sqlite3.Error as exc:
+            last_error = exc
+            time.sleep(_state.T3_READ_RETRY_SECONDS)
+    raise _state.StateError(
+        f"T3 state unreadable after {_state.T3_READ_ATTEMPTS} reads: {last_error}"
+    )
+
+
+def _delegate_reserved(session_id: str, tool_input: JSONDict) -> str:
+    """Return a denial when a fresh delegate uses the parent provider instance."""
+    # Only fresh delegate_task launches are judged here; steering uses a different tool.
+    parent = parent_provider_instance(session_id)
+    return _policy.reserved_account_message(parent, _policy.launch_instances(tool_input))
 
 
 def log_denial(payload: object, message: str) -> None:
@@ -77,6 +135,9 @@ def log_denial(payload: object, message: str) -> None:
     elif "Audit:" in message:
         rule = "audit title requires review or research role"
         target = "Audit: title with a non-audit role"
+    elif message.startswith("Account reservation:"):
+        rule = "exclude the active main chat provider instance"
+        target = "fresh delegate_task on the reserved parent instance"
     else:
         rule = "fail closed on empty, invalid or unverified input"
         target = "invalid or unverified input"
@@ -132,6 +193,10 @@ def judge(payload: object) -> tuple[int, str]:
         )
     if tool_name == DELEGATE_TOOL and audit_title_mismatch(tool_input):
         return 2, AUDIT_TITLE_MESSAGE
+    if tool_name == DELEGATE_TOOL:
+        reserved = _delegate_reserved(session_id, tool_input)
+        if reserved:
+            return 2, reserved
     requested = count_new(tool_name, tool_input)
     now = now_utc()
     try:
@@ -183,9 +248,56 @@ def _decision_label(code: int, message: str) -> str:
     return "deny"
 
 
+def _cli_check_account(parent_thread_id: str, target_instance: str, started: float) -> int:
+    """Compare a live parent instance to a named target without reserving a slot."""
+    # Codex has no live PreToolUse guard; this path must not open the reservation ledger.
+    payload = {
+        "tool_name": DELEGATE_TOOL,
+        "session_id": parent_thread_id,
+        "tool_input": {"target": {"providerInstanceId": target_instance}},
+    }
+    try:
+        parent = parent_provider_instance(parent_thread_id)
+        message = _policy.reserved_account_message(parent, [target_instance])
+        code = 2 if message else 0
+        if not message:
+            message = (
+                f"Account reservation: allowed, target {target_instance.strip()} is distinct "
+                f"from parent instance {parent}."
+            )
+    except UnusableError as exc:
+        code, message = 2, f"Subagent cap: denied, the hook payload is unusable ({exc})."
+    except Exception as exc:  # noqa: BLE001
+        code, message = 2, f"Subagent cap: denied, live state could not be checked ({exc})."
+    if code:
+        log_denial(payload, message)
+        sys.stderr.write(message + "\n")
+    else:
+        sys.stdout.write(message + "\n")
+    # The shared logger returns False on a write error, leaving the decision intact.
+    hook_log.log_invocation(
+        "subagent-cap",
+        "CLI:check-account",
+        _decision_label(code, message),
+        message,
+        duration_ms=round((time.monotonic() - started) * 1000),
+        session=parent_thread_id,
+    )
+    return code
+
+
 def main() -> int:
-    """Read the payload from stdin and return the hook exit code."""
+    """Read the payload from stdin, or run the check-only account CLI."""
+    # Check argv before stdin so the CLI does not wait for a hook payload.
     started = time.monotonic()
+    if len(sys.argv) > 1 and sys.argv[1] == "--check-account":
+        if len(sys.argv) != 4:
+            sys.stderr.write(
+                "Account reservation: usage: subagent_cap.py --check-account "
+                "PARENT_THREAD_ID TARGET_INSTANCE\n"
+            )
+            return 2
+        return _cli_check_account(sys.argv[2], sys.argv[3], started)
     payload: object = None
     try:
         payload = json.loads(sys.stdin.read())
@@ -202,7 +314,9 @@ def main() -> int:
     decision = _decision_label(code, message)
     reason = message or "allowed within the live caps"
     event = payload if isinstance(payload, dict) else {}
-    tool_name = event.get("tool_name") if isinstance(event.get("tool_name"), str) else "unread-payload"
+    tool_name = (
+        event.get("tool_name") if isinstance(event.get("tool_name"), str) else "unread-payload"
+    )
     try:
         hook_log.log_invocation(
             "subagent-cap",
