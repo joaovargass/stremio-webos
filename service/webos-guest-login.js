@@ -120,6 +120,22 @@
         return String((auth.user && auth.user._id) || auth.key || '');
     }
 
+    function sameAccount(left, right) {
+        var leftAuth = (left && left.auth) || {};
+        var rightAuth = (right && right.auth) || {};
+        var leftUser = leftAuth.user || {};
+        var rightUser = rightAuth.user || {};
+        var leftId = leftUser._id;
+        var rightId = rightUser._id;
+        var leftKey = leftAuth.key;
+        var rightKey = rightAuth.key;
+        if (leftId != null && rightId != null && String(leftId) !== String(rightId)) return false;
+        if (leftKey && rightKey && String(leftKey) !== String(rightKey)) return false;
+        if (leftId != null && rightId != null) return true;
+        if (leftKey && rightKey) return true;
+        return accountId(left) === accountId(right);
+    }
+
     function libraryText(value) {
         if (value == null || value === '') return EMPTY_LIBRARY;
         return typeof value === 'string' ? value : JSON.stringify(value);
@@ -127,7 +143,8 @@
 
     function liveLibraryEmpty() {
         var library = readStore(LIBRARY);
-        return !library || library === EMPTY_LIBRARY;
+        var parsed = parseJson(library, null);
+        return !library || (parsed && parsed.items && Object.keys(parsed.items).length === 0);
     }
 
     function packedRecord(profile, library) {
@@ -152,19 +169,20 @@
     function restoreAllowed(live, backup) {
         if (!backup) return false;
         if (isGuestProfile(live) || !realAuth(live.auth)) return true;
-        return accountId(live) === backup.accountId && liveLibraryEmpty();
+        return sameAccount(live, backup.profile) && liveLibraryEmpty();
     }
 
     function adoptLiveAccount(profile) {
         var backup = readBackup();
         if (!backup || !realAuth(profile && profile.auth)) return true;
-        if (backup.accountId === accountId(profile)) return true;
-        return writeBackup(packedRecord(profile, readStore(LIBRARY)));
+        if (sameAccount(backup.profile, profile)) return true;
+        // The current library may still belong to the account being replaced.
+        return writeBackup(packedRecord(profile, EMPTY_LIBRARY));
     }
 
     function snapshotViewerData(profile) {
         var existing = realAuth(profile.auth) ? readBackup() : null;
-        var library = existing && existing.accountId === accountId(profile) && liveLibraryEmpty()
+        var library = existing && sameAccount(existing.profile, profile) && liveLibraryEmpty()
             ? existing.library : readStore(LIBRARY);
         if (realAuth(profile.auth) && !writeBackup(packedRecord(profile, library))) return false;
         return writeItem(LIBRARY, EMPTY_LIBRARY);
@@ -187,7 +205,7 @@
         var live = backup ? readProfile() : null;
         if (!backup || isGuestProfile(live)) return;
         if (!realAuth(live.auth)) restoreViewerData();
-        else if (accountId(live) === backup.accountId) {
+        else if (sameAccount(live, backup.profile)) {
             if (liveLibraryEmpty()) writeItem(LIBRARY, libraryText(backup.library));
         } else adoptLiveAccount(live);
     }
@@ -224,7 +242,23 @@
         var originalRemove = localStorage.removeItem.bind(localStorage);
         var originalKey = localStorage.key.bind(localStorage);
         localStorage.setItem = function (key, value) {
-            if (!writing && key === 'profile' && !adoptLiveAccount(parseJson(value, null))) return;
+            var oldSaved;
+            var nextProfile;
+            if (!writing && key === 'profile') {
+                nextProfile = parseJson(value, null);
+                oldSaved = readStore(SAVED);
+                if (!adoptLiveAccount(nextProfile)) {
+                    notify('login.guestFailed');
+                    return false;
+                }
+                try {
+                    return originalSet(key, value);
+                } catch (error) {
+                    if (oldSaved == null) removeItem(SAVED);
+                    else writeItem(SAVED, oldSaved);
+                    throw error;
+                }
+            }
             return originalSet(key, value);
         };
         localStorage.removeItem = function (key) {
