@@ -160,6 +160,7 @@ def run_hook_command(command: str) -> str:
     """Run a hook command line and return its stdout."""
     run = subprocess.run(
         shlex.split(expand_hook_command(command)),
+        input="",
         capture_output=True,
         text=True,
         check=True,
