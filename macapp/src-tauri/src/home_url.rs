@@ -12,7 +12,8 @@ pub fn resolve() -> Result<Url, String> {
         Ok(value) => value,
         Err(std::env::VarError::NotPresent) => String::new(),
         Err(std::env::VarError::NotUnicode(_)) => {
-            return Err("CINDER_HOME_SERVER_URL is not valid Unicode".into());
+            eprintln!("CINDER_HOME_SERVER_URL is not valid Unicode, using the default");
+            String::new()
         }
     };
     let raw = raw.trim();
