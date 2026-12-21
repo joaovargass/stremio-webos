@@ -334,6 +334,16 @@ tmp/stremio-webos25/harness/consolidation/netflix-audit/safe-run/copy-dependency
 tmp/stremio-webos25/harness/consolidation/netflix-audit/safe-run/static-path-guard.py	script	Fail-closed static path guard for the isolated P2 engine-root	anonymous-p2 isolation worker	transient	DB metadata cache logs telemetry must stay in the run tree
 tmp/stremio-webos25/harness/consolidation/netflix-audit/safe-run/launch-isolated-p2.py	script	Option B launcher that refuses without approve anonymous P2 run	anonymous-p2 isolation worker	transient	Advisory native_desktop_input flock, restore before release, never calls the monitor
 tmp/stremio-webos25/harness/consolidation/netflix-audit/safe-run/p2-settings.json	config	Named tunables for the anonymous P2 isolation launcher	anonymous-p2 isolation worker	transient	firstWaveMinutes 10 checkpointMinutes 5 approval and lock paths
+tmp/stremio-webos25/harness/consolidation/netflix-audit/safe-run/p2_routes.py	script	Anonymous first-wave route whitelist and protected-page classification	anonymous-p2 wave executor	transient	
+tmp/stremio-webos25/harness/consolidation/netflix-audit/safe-run/p2_safari.py	script	Drive one owned Safari window through AppleScript or Accessibility	anonymous-p2 wave executor	transient	
+tmp/stremio-webos25/harness/consolidation/netflix-audit/safe-run/p2_wave.py	script	Bounded anonymous Safari wave with verified effect and inverse	anonymous-p2 wave executor	transient	
+tmp/stremio-webos25/harness/consolidation/netflix-audit/safe-run/prove-wave-stops.py	script	Dry-run proofs of anonymous-wave stop conditions	anonymous-p2 wave executor	transient	
+tmp/stremio-webos25/harness/consolidation/netflix-audit/safe-run/approvals/anonymous-p2-run.json	approval	Canonical owner approval record for the anonymous P2 wave	anonymous-p2 wave executor	transient	
+tmp/stremio-webos25/harness/consolidation/netflix-audit/safe-run/locks/native_desktop_input.lock	lock	Advisory native desktop input lock for the anonymous P2 wave	anonymous-p2 wave executor	transient	
+tmp/stremio-webos25/harness/consolidation/netflix-audit/safe-run/locks/mac_disk.lock	lock	Advisory Mac_disk lock for the anonymous P2 wave	anonymous-p2 wave executor	transient	
+tmp/stremio-webos25/harness/consolidation/netflix-audit/p2-output/anonymous-p2-20261221b/wave-summary.json	evidence	Anonymous P2 wave summary for run anonymous-p2-20261221b	anonymous-p2 wave executor	transient	
+tmp/stremio-webos25/harness/consolidation/netflix-audit/p2-output/anonymous-p2-20261221b/events.jsonl	evidence	Append-only events for anonymous P2 run anonymous-p2-20261221b	anonymous-p2 wave executor	transient	
+tmp/stremio-webos25/harness/consolidation/netflix-audit/p2-output/anonymous-p2-20261221/wave-summary.json	evidence	Anonymous P2 wave summary for run anonymous-p2-20261221	anonymous-p2 wave executor	transient	
 tmp/stremio-webos25/harness/consolidation/**	plan work	Plan consolidation inputs and handoffs	orchestrator	consolidate	folded into the plan, then deleted
 tmp/stremio-webos25/harness/complaints/**	register	Complaint register	orchestrator	permanent	reviewed at every audit tick
 tmp/stremio-webos25/harness/creation-register.md	register	Creation register of agent-made items	orchestrator	permanent	reviewed at every audit tick
@@ -343,6 +353,8 @@ tmp/stremio-webos25/harness/limits/**	snapshot	Limits snapshot and probe data	or
 tmp/stremio-webos25/harness/audits/organization/**	audit receipt	Cleanup receipts ledger of the standing completion gate: eight areas, checklist verdict rows, scan command and counts (R-519, R-522, R-430, R-521)	orchestrator	permanent	cleanup-receipts.tsv created by repair round 6 agent configuration part A
 tmp/stremio-webos25/harness/audits/naming/bare-code-audit.tsv	audit	Bare-code audit rows for X-051: one row per code occurrence by artifact class with shown name flag	X-051 audit worker	consolidate	
 tmp/stremio-webos25/harness/audits/naming/bare-code-audit-manifest.sha256	audit	SHA-256 manifest of the 104 files scoped by the X-051 bare-code audit, first line the occurrence count	X-051 audit worker	consolidate	
+tmp/stremio-webos25/harness/audits/periodic/hook-behaviour-audit-notes.md	audit	hook behaviour audit	audit unit	transient	
+tmp/stremio-webos25/harness/audits/periodic/hook-behaviour-audit.md	audit	hook behaviour audit	audit unit	transient	
 tmp/stremio-webos25/harness/audits/**	audit	Audit reports	orchestrator	consolidate	findings folded into the plan, reports deleted
 tmp/stremio-webos25/evidence/archive/**	evidence	Archived evidence	orchestrator	consolidate	kept only when a task of the final plan cites it, the rest deleted
 tmp/stremio-webos25/evidence/limit-check-readings_RQ-F17-110/limit-check-readings.log	evidence	Record limit-reader acceptance check output (X-035)	X-035 worker	permanent	
@@ -1126,6 +1138,12 @@ tmp/stremio-webos25/harness/implementation/netflix-launcher-evidence.md	evidence
 tmp/stremio-webos25/harness/implementation/later-regression-fix-notes.md	notes	Working notes for the later regression review fixes	later-regression-fix worker	transient	Handoff notes for the 12-finding regression pass
 tmp/stremio-webos25/harness/implementation/later-regression-fix-evidence.md	evidence	Per-finding verdicts, changes and proofs for the later regression review	later-regression-fix worker	transient	Twelve review findings checked against the stremio-webos checkout
 tmp/stremio-webos25/harness/implementation/netflix-launcher-verify-notes.md	note	Continuation notes for the independent anonymous P2 launcher verification	anonymous-p2 launcher verifier	transient	
+tmp/stremio-webos25/harness/implementation/netflix-launcher-verify-evidence.md	evidence	Independent adversarial verification of the anonymous P2 isolation launcher	anonymous-p2 launcher verifier	transient	
+tmp/stremio-webos25/harness/implementation/netflix-wave-executor-notes.md	note	Continuation notes for the anonymous P2 wave executor	anonymous-p2 wave executor	transient	
+tmp/stremio-webos25/harness/implementation/m63-bundle-fix-notes.md	notes	Chromium 63 bundle fix unit notes	delegated worker	transient	
+tmp/stremio-webos25/harness/implementation/hook-fix-guards-notes.md	notes	Working notes for the git guard and cap guard repairs	unit	transient	
+tmp/stremio-webos25/harness/implementation/netflix-wave-executor-evidence.md	evidence	Build, proofs and run record of the anonymous P2 wave executor	anonymous-p2 wave executor	transient	
+tmp/stremio-webos25/harness/implementation/m63-bundle-fix-evidence.md	evidence	Chromium 63 bundle fix verification	delegated worker	consolidate	
 tmp/stremio-webos25/harness/**	harness data	Gate, TV batch, tests and run data (first match wins: earlier specific rows keep their own lifecycle)	orchestrator	transient	classified at the reorganization: used by the final plan or deleted
 tmp/stremio-webos25/shots/**	evidence	Screenshots of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
 tmp/stremio-webos25/videos/**	evidence	Videos of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
@@ -1152,6 +1170,7 @@ tmp/stremio-webos25/research/webos25-engine-research.md	research	LG webOS 25 eng
 tmp/stremio-webos25/research/pwa-https-research.md	research	PWA over HTTPS from a home server research: stremio-web PWA state, HTTPS options ranking, mixed content, auth, Caddy recipe	unit	consolidate	
 tmp/stremio-webos25/research/tauri-macos-shell-research.md	research	Tauri v2 macOS shell loading a home-server web client	unit	permanent	
 tmp/stremio-webos25/research/samsung-tizen-install-research.md	research	Samsung TV signing and install guide for the owner (Tizen 5.0)	unit	permanent	
+tmp/stremio-webos25/research/file_type_rules_and_enforcement_2026-12-21.md	research	Official-source research on per file type agent rules and code standard checks	orchestrator	permanent	
 tmp/stremio-webos25/research/**	research	Saved research notes	orchestrator	consolidate	kept where a decision of the final plan cites it, merged by topic
 tmp/stremio-webos25/opus/**	audit	Earlier audit documents	orchestrator	consolidate	findings folded into the plan, documents deleted
 tmp/stremio-webos25/rubric/**	rubric	Gate rubrics	orchestrator	permanent	used by the gate
