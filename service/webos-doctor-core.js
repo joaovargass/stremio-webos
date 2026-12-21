@@ -138,13 +138,20 @@
     function openPlayer(playerHash) {
         // Open a player with the title page under it, so Back returns to the stream list
         var target = playerHash.replace(/^#/, '');
+        var detailHash = '#' + detailsPath(target);
         var started = Date.now();
         navigate(detailsPath(target));
         // The title page rewrites its own entry once mounted; push the player only after that, or it would be replaced
         var wait = setInterval(function () {
-            var settled = (location.hash || '').indexOf('#/detail') === 0 && location.hash.indexOf('stream=') !== -1;
+            var hash = location.hash || '';
+            if (hash.indexOf(detailHash) !== 0) {
+                clearInterval(wait);
+                return;
+            }
+            var settled = hash.indexOf('stream=') !== -1;
             if (!settled && Date.now() - started < 5000) return;
             clearInterval(wait);
+            if (hash.indexOf(detailHash) !== 0) return;
             navigate(target);
         }, 100);
     }

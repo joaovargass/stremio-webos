@@ -48,15 +48,26 @@
         overlay.appendChild(cue);
     }
 
-    function clear() {
+    function clear(restoreNative) {
+        // Hand the track back to the TV only when page drawing is switched off, never when the viewer changed subtitles
+        var video = document.querySelector('video');
+        if (restoreNative && session && session.ready && video) enableNative(video);
         draw('');
         session = null;
     }
 
+    function setNativeSubs(video, enable) {
+        if (!video.mediaId || !window.webOS || !window.webOS.service) return;
+        window.webOS.service.request('luna://com.webos.media', { method: 'setSubtitleEnable', parameters: { mediaId: video.mediaId, enable: enable }, onSuccess: function () {}, onFailure: function () {} });
+    }
+
     function disableNative(video) {
         // The native layer was switched on by the track choice; the page draws instead
-        if (!video.mediaId || !window.webOS || !window.webOS.service) return;
-        window.webOS.service.request('luna://com.webos.media', { method: 'setSubtitleEnable', parameters: { mediaId: video.mediaId, enable: false }, onSuccess: function () {}, onFailure: function () {} });
+        setNativeSubs(video, false);
+    }
+
+    function enableNative(video) {
+        setNativeSubs(video, true);
     }
 
     function mergeCues(existing, incoming) {
@@ -88,6 +99,8 @@
         s.failures++;
         if (s.failures >= (cfg.failures != null ? cfg.failures : 3)) {
             s.gaveUp = true;
+            var video = document.querySelector('video');
+            if (video) enableNative(video);
             console.warn('[subs] Embedded track ' + (s.track + 1) + ' cannot be drawn by the page, the TV player keeps it: ' + err.message);
         } else {
             s.retryAt = Date.now() + (cfg.retryMs != null ? cfg.retryMs : 5000);
@@ -122,7 +135,7 @@
         var cfg = config();
         var video = document.querySelector('video');
         var state = playerState();
-        if (cfg.enabled === false || !shared.onPlayer() || !video || !state) return clear();
+        if (cfg.enabled === false || !shared.onPlayer() || !video || !state) return clear(cfg.enabled === false);
         // Only a file read straight from a torrent: a conversion has its own tracks
         var selected = state.selectedSubtitlesTrackId;
         var match = /^EMBEDDED_(\d+)$/.exec(selected || '');
@@ -163,7 +176,7 @@
     window.addEventListener('historyChange', onRouteChange);
     if (shared.onPlayer()) ensureTick();
     window.addEventListener('twk-setting-changed', function (e) {
-        if (/^subtitles\.embedded/.test(e.detail.key)) clear();
+        if (/^subtitles\.embedded/.test(e.detail.key)) clear(true);
     });
     window.__stremioEmbeddedSubs = { state: function () { return session && { track: session.track, ready: session.ready, from: session.from, to: session.to, cues: session.cues.length, gaveUp: session.gaveUp }; } };
 })();

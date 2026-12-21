@@ -133,8 +133,9 @@
 
     function noteServerAhead(video, stats, hash, map, metrics) {
         var serverAheadS = stats && metrics.needed > 0 ? serverAhead(video, stats, metrics.needed, map) : 0;
-        state.serverAheadS = Math.max(0, serverAheadS);
-        metrics.serverAheadS = serverAheadS;
+        var ahead = isFinite(serverAheadS) ? Math.max(0, serverAheadS) : 0;
+        state.serverAheadS = ahead;
+        metrics.serverAheadS = isFinite(serverAheadS) ? serverAheadS : 0;
         core.aheadProbe = hash && metrics.needed > 0 && (metrics.speed < metrics.needed * 0.9 || core.stalledSince) ? { hash: hash, len: stats.streamLen } : null;
     }
 

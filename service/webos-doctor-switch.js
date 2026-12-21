@@ -175,11 +175,11 @@
 
     function guessNext(reason, videoId) {
         // No prepared source to compare: play the next ranked one, counted against the budget
-        state.switches[videoId] = (state.switches[videoId] || 0) + 1;
         Promise.all([core.rankedStreams(), core.currentStream()]).then(function (results) {
             if (videoId !== core.currentVideoId()) return;
             var next = candidates(results[0] || [], results[1], 1)[0];
             if (!next) return core.toast(t('doctor.noOtherSource'), 5000);
+            state.switches[videoId] = (state.switches[videoId] || 0) + 1;
             state.tried[videoId] = (state.tried[videoId] || []).concat(results[1] ? [results[1]] : []);
             console.warn('[doctor] switching source automatically:', core.reasonText(reason) + ';', 'nothing was prepared, next ranked', next.infoHash || next.url);
             playStream(next, t('doctor.switchUnstable', { reason: core.reasonText(reason) }) + ' ' + t('doctor.switch'));

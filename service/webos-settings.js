@@ -101,7 +101,11 @@
 
     function readOverrides() {
         // Saved choices, empty when storage is unavailable
-        try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}'); } catch (_e) { return {}; }
+        try {
+            var value = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+            if (value && typeof value === 'object' && !Array.isArray(value)) return value;
+            return {};
+        } catch (_e) { return {}; }
     }
 
     function tweakValue(key) {

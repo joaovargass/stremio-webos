@@ -153,12 +153,11 @@
     }
 
     function refreshLan() {
-        // Remember whether a LAN server can take over, so ranking knows if the TV is on its own
-        fetch('/__tweaks/status').then(function (r) { return r.json(); }).then(function (s) {
-            window.__stremioLanAvailable = !!s.fallback;
-        }).catch(function () {});
+        // Remember whether a LAN server can take over, so ranking knows if the TV is on its own (one request at a time)
+        if (refreshLan.pending) return;
+        refreshLan.pending = true;
+        shared.fetchJson('/__tweaks/status').then(function (s) { refreshLan.pending = false; if (s) window.__stremioLanAvailable = !!s.fallback; });
     }
-
     function rememberBitrate(stream, bitrate) {
         if (!bitrate || !stream.infoHash) return;
         window.__stremioStreamBitrate[String(stream.infoHash).toLowerCase()] = bitrate;

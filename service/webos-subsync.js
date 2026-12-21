@@ -15,6 +15,7 @@
     var busy = false;
     var warnedUnavailable = false;
     var checkTimer = null;
+    var syncGen = 0;
     var MAP_KEEP = 40;
 
     function pruneOldest(map, max) {
@@ -80,8 +81,18 @@
         return key;
     }
 
-    function handleSyncReply(r, key, track, manual) {
+    function syncContextMatches(ctx, track) {
+        if (!ctx || !track || track.id !== ctx.trackId) return false;
+        var video = document.querySelector('video');
+        if (!video) return false;
+        var torrent = shared.sourceTorrent(video.currentSrc);
+        var media = torrent ? torrent[0] : video.currentSrc;
+        return media === ctx.media && ctx.gen === syncGen;
+    }
+
+    function handleSyncReply(r, key, track, manual, ctx) {
         busy = false;
+        if (!syncContextMatches(ctx, track)) return;
         if (r.status === 503) {
             if (!warnedUnavailable || manual) shared.notify(t('subsync.unavailable'), 5000);
             warnedUnavailable = true;
@@ -101,12 +112,13 @@
     function requestSync(video, track, key, manual) {
         var torrent = shared.sourceTorrent(video.currentSrc);
         var media = torrent ? torrent[0] : video.currentSrc;
+        var ctx = { gen: syncGen, trackId: track.id, media: media };
         var query = 'media=' + encodeURIComponent(media) + '&sub=' + encodeURIComponent(track.url) + '&at=' + Math.floor(video.currentTime);
         shared.fetchWithTimeout('/__tweaks/subsync?' + query, { method: 'POST' }, config.syncTimeoutMs || 600000).then(function (resp) {
             if (resp.status === 502 || resp.status === 503) return { status: 503, body: null };
             return resp.json().then(function (body) { return { status: resp.status, body: body }; });
         }).then(function (r) {
-            handleSyncReply(r, key, track, manual);
+            handleSyncReply(r, key, track, manual, ctx);
         }).catch(function (err) {
             busy = false;
             delete done[key];
@@ -132,6 +144,8 @@
 
     function onRouteChange() {
         // A new video starts with no automatic delay applied
+        syncGen++;
+        busy = false;
         lastApplied = null;
         playingSince = null;
         window.__stremioSubSync = null;
