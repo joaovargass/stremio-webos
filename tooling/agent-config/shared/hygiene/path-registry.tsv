@@ -1069,7 +1069,6 @@ tmp/stremio-webos25/subsync_test/**	test fixture	Subtitle sync test data	task ow
 tmp/stremio-webos25/subsync_tv/**	test fixture	Subtitle sync TV test data	task owner	consolidate	merged into tools tests or deleted
 tmp/stremio-webos25/proxy_tests/**	test fixture	Proxy test data	task owner	consolidate	merged into tools tests or deleted
 tmp/stremio-webos25/fixtures/**	test fixture	Shared fixtures	task owner	consolidate	merged into tools tests or deleted
-tmp/stremio-webos25/v4l2probe/**	probe	Video device probe data	task owner	delete	deleted unless the final plan uses it
 tmp/stremio-webos25/chats/**	raw input	Copies of chats	orchestrator	delete	deleted after the requests are folded into the plan
 tmp/stremio-webos25/research/first-version-checker-tools_r522.md	report	Survey of free link and prose tools for the first-version checker and the decision (R-522)	research unit	permanent	
 tmp/stremio-webos25/research/research-record-format.md	brief (procedure)	Format every saved research record must follow: question, sources, licence, security, fit, verdict (R-451)	repair sub-agent (round 6, agent configuration part b)	permanent	Repair of audit finding R-451: licence and security fields mandatory per candidate

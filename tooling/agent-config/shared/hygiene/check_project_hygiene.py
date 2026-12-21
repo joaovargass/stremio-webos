@@ -123,7 +123,17 @@ def worktree_findings() -> list[str]:
         if not branch or Path(path) == REPO:
             continue
         if branch in merged:
-            out.append(f"worktree merged into main but still present: {path} ({branch})")
+            # A checkout created at main can still hold a worker's only copy of a change.
+            status, problem = _git("status", "--porcelain", "--untracked-files=all", cwd=Path(path))
+            if problem:
+                out.append(f"worktree status unknown, retain: {path} ({branch}): {problem}")
+            elif status:
+                out.append(
+                    f"worktree has {len(status.splitlines())} uncommitted files, retain: "
+                    f"{path} ({branch})"
+                )
+            else:
+                out.append(f"clean worktree merged into main but still present: {path} ({branch})")
         elif branch != "main":
             out.append(worktree_state(path, branch))
     return out
