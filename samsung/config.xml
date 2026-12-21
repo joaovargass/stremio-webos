@@ -5,7 +5,7 @@
         version="0.1.0"
         viewmodes="maximized">
 
-  <tizen:application id="BombaFlx01.BombaFlix" package="BombaFlx01" required_version="5.0"/>
+  <tizen:application id="BombaFlix1.BombaFlix" package="BombaFlix1" required_version="5.0"/>
   <name>BombaFlix</name>
   <icon src="icon.png"/>
 
