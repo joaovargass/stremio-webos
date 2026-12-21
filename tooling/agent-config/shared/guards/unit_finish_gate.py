@@ -31,14 +31,17 @@ BLOCKER_KINDS = re.compile(
 )
 EARLY_STOP = re.compile(
     r"^\W*BLOCKED:.*(context[ -]budget|orçamento de contexto|out of context|incomplet|não conclu"
-    r"|nao conclu|not (?:yet )?(?:complete|finished|done)|unfinished|pendente)",
+    r"|nao conclu|not (?:yet )?(?:complete|finished|done)|unfinished|pendente|context (?:limit|window)"
+    r"|token budget|limite de contexto)",
     re.IGNORECASE,
 )
 CONTEXT_STOP_FLOOR = 0.5
+CONTEXT_CLAIM = re.compile(r"context|contexto|budget|orçamento", re.IGNORECASE)
 UNFINISHED = re.compile(
     r"não conclu|não (?:foi|foram) conclu|não executei|ainda não|ainda faltam|continuam pendentes|vou retomar|remains? outstanding"
-    r"|did not (?:complete|finish|run)|have not (?:completed|finished)|not yet (?:complete|finished|done)|will resume",
-    re.IGNORECASE,
+    r"|did not (?:complete|finish|run)|have not (?:completed|finished)|not yet (?:complete|finished|done)|will resume"
+    r"|i (?:could not|was unable to) (?:complete|finish)|não terminei|não finalizei|não implementei|^\W*unfinished:",
+    re.IGNORECASE | re.MULTILINE,
 )
 EXTERNAL_BLOCKER = re.compile(
     r"credential|login|token|permission|quota|limit|approval|owner|credencial|senha|permissão|aprovação|limite|\bdono\b",
@@ -148,22 +151,21 @@ def _messages(rollout: Path) -> list[tuple[str, str]]:
             if not isinstance(row, dict):
                 continue
             payload = row.get("payload")
-            if not isinstance(payload, dict):
-                continue
+            payload = payload if isinstance(payload, dict) else {}
             if row.get("type") == "response_item" and payload.get("type") == "message":
                 content = payload.get("content", [])
                 if not isinstance(content, list):
                     continue
                 text = "".join(part.get("text", "") for part in content if isinstance(part, dict))
                 found.append((payload.get("role", ""), text))
-            elif row.get("type") == "user":
+            elif row.get("type") in ("user", "assistant"):
                 message = row.get("message")
                 if not isinstance(message, dict):
                     continue
                 content = message.get("content", "")
                 if isinstance(content, list):
                     content = "".join(part.get("text", "") for part in content if isinstance(part, dict))
-                found.append(("user", str(content)))
+                found.append((row["type"], str(content)))
     return found
 
 
@@ -268,17 +270,22 @@ def _early_context_stop(final: str, last: str, rollout: Path) -> str:
     """Return a refusal reason when a worker stops as blocked far below its context limit."""
     final_last = next((ln for ln in reversed(final.splitlines()) if ln.strip()), "")
     early_line = next((line for line in (last, final_last) if EARLY_STOP.search(line)), "")
-    if _is_verdict(early_line) and BLOCKER_KINDS.search(early_line.partition(":")[2]):
+    cause = early_line.partition(":")[2]
+    if _is_verdict(early_line) and BLOCKER_KINDS.search(cause) and not CONTEXT_CLAIM.search(cause):
         early_line = ""
     # A unit that says its own work is not done, with no outside blocker, has not earned a verdict.
     verdict = VERDICT.match(final_last) or VERDICT.match(final)
-    outside = EXTERNAL_BLOCKER.search(final)
+    # Only the closing lines and the report verdict can name the blocker; a word deep in the text cannot.
+    closing = [ln for ln in final.splitlines() if ln.strip()][-3:]
+    outside = EXTERNAL_BLOCKER.search("\n".join(closing + [last]))
     gave_up = bool(UNFINISHED.search(final)) and not outside
     # A blocked verdict has to name its outside blocker, whatever words the rest of the report uses.
     unnamed = bool(verdict) and verdict.group(1).lower() == "blocked" and not outside and not _is_verdict(final_last)
     if not (early_line or unnamed or (gave_up and (verdict is None or verdict.group(1).lower() in ("fail", "blocked")))):
         return ""
     share = _context_use(rollout)
+    if share is None and unnamed and not early_line:
+        return "your final line says BLOCKED but names no blocker; name it or continue the task"
     if share is None or share >= CONTEXT_STOP_FLOOR:
         return ""
     return (
