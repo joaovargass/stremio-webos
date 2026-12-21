@@ -120,7 +120,7 @@
         var self = this;
         var first = !this.page.rows.length && !this.page.billboard.length;
         var kept = {};
-        this.page.rows.forEach(function (row, r) { if (self.cols[r]) kept[row.key] = self.cols[r]; });
+        this.page.rows.forEach(function (row, r) { if (self.cols[r] != null) kept[row.key] = self.cols[r]; });
         trailer.clearSlideTimers(this.timers);
         this.page = page;
         page.onButtons = function () { if (!self.alive) return; self.renderButtons(); self.paint(); };
@@ -129,7 +129,7 @@
         this.renderRows();
         // A row that is still on the page keeps its column; the row the viewer was on stays
         this.cols = {};
-        page.rows.forEach(function (row, r) { if (kept[row.key]) self.cols[r] = Math.min(kept[row.key], row.items.length - 1); });
+        page.rows.forEach(function (row, r) { if (kept[row.key] != null) self.cols[r] = Math.max(0, Math.min(kept[row.key], row.items.length - 1)); });
         this.row = Math.min(this.row, Math.max(0, page.rows.length - 1));
         if (first || this.mode === 'billboard' || !page.rows.length) {
             this.mode = page.billboard.length ? 'billboard' : 'rows';

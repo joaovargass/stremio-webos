@@ -115,7 +115,7 @@
         return lines.filter(function (line) { return shows(line); })
             .map(function (line, i) { return { line: line, i: i }; })
             .sort(function (a, b) { return a.line.at - b.line.at || a.i - b.i; })
-            .slice(-(config.lines == null ? 10 : config.lines))
+            .slice(-(config.lines > 0 ? config.lines : 10))
             .map(function (entry) { return entry.line; });
     }
 
@@ -168,10 +168,10 @@
 
     function pollDelay() {
         // Fast while the overlay or the reader is open; slow (or skip the fetch) when both are hidden
-        var fast = config.pollMs == null ? 1000 : config.pollMs;
+        var fast = config.pollMs > 0 ? config.pollMs : 1000;
         if (config.overlay) return fast;
         if (window.__twkLogView && window.__twkLogView.isOpen()) return fast;
-        return config.pollHiddenMs == null ? 15000 : config.pollHiddenMs;
+        return config.pollHiddenMs > 0 ? config.pollHiddenMs : 15000;
     }
 
     function schedulePoll(ms) {
@@ -182,7 +182,7 @@
     function pollService() {
         // Request all levels to retain a complete client-side audit ring; the overlay filters its own view
         var delay = pollDelay();
-        var fast = config.pollMs == null ? 1000 : config.pollMs;
+        var fast = config.pollMs > 0 ? config.pollMs : 1000;
         if (delay !== fast) {
             schedulePoll(delay);
             return;
