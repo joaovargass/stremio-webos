@@ -59,8 +59,8 @@
 
     function reply(event, handled) {
         var data = event.data;
-        // A shell served from file:// has the opaque origin "null"; only window.parent reaches here.
-        var target = event.origin === 'null' ? '*' : event.origin;
+        // A packaged file:// shell may report origin "null"; only window.parent reaches here.
+        var target = packagedOrigin(event.origin) ? '*' : event.origin;
         if (!event.origin) return;
         try {
             event.source.postMessage({
@@ -72,24 +72,36 @@
         }
     }
 
+    function packagedOrigin(origin) {
+        // Packaged shells are file:// pages; some engines report that as the opaque "null" origin
+        return origin === 'file://' || origin === 'null';
+    }
+
     // The parent origin from the frame's ancestor chain; the referrer is only a fallback.
-    // Returns '' when it is unknown, and "null" for a parent not served over http(s):
-    // Chrome lists a file:// parent as "file://" while its messages carry the "null" origin.
+    // Returns '' when it is unknown. A file:// parent stays "file://" so a Tizen message
+    // whose origin is "file://" is accepted; other non-http parents stay the opaque "null".
     function parentOrigin() {
         var ancestors = window.location.ancestorOrigins;
         var listed = ancestors && ancestors.length ? ancestors[0] : '';
         var parsed;
-        if (listed) return /^https?:/.test(listed) ? listed : 'null';
+        if (listed) {
+            if (/^https?:/.test(listed)) return listed;
+            if (listed === 'file://') return 'file://';
+            return 'null';
+        }
         if (!document.referrer) return '';
         try { parsed = new URL(document.referrer); } catch (err) { return ''; }
+        if (parsed.protocol === 'file:') return 'file://';
         return parsed.origin;
     }
 
-    // Keys are accepted only from the parent window at its own origin. The packaged
-    // shell is the opaque "null" origin, which is still a fixed origin, not a wildcard.
+    // Keys are accepted only from the parent window. A packaged parent may report
+    // "file://" or the opaque "null" origin; any other origin is rejected.
     function isTrustedParent(event) {
         var expected = parentOrigin();
-        return event.source === window.parent && !!expected && event.origin === expected;
+        if (event.source !== window.parent || !expected) return false;
+        if (event.origin === expected) return true;
+        return packagedOrigin(expected) && packagedOrigin(event.origin);
     }
 
     function handleShellKey(event) {
@@ -119,7 +131,7 @@
     // (the packaged opaque origin), and key messages above never do.
     function parentTarget() {
         var origin = parentOrigin();
-        if (!origin || origin === 'null') return '*';
+        if (!origin || packagedOrigin(origin)) return '*';
         return origin;
     }
 
