@@ -37,10 +37,11 @@ EARLY_STOP = re.compile(
 )
 CONTEXT_STOP_FLOOR = 0.5
 CONTEXT_CLAIM = re.compile(r"context|contexto|budget|orçamento", re.IGNORECASE)
+OWNER_SIDE = re.compile(r"owner|credential|login|permission|approval|dono|senha|credencial|aprovação", re.IGNORECASE)
 UNFINISHED = re.compile(
     r"não conclu|não (?:foi|foram) conclu|não executei|ainda não|ainda faltam|continuam pendentes|vou retomar|remains? outstanding"
     r"|did not (?:complete|finish|run)|have not (?:completed|finished)|not yet (?:complete|finished|done)|will resume"
-    r"|i (?:could not|was unable to) (?:complete|finish)|não terminei|não finalizei|não implementei|^\W*unfinished:",
+    r"|i (?:could not|was unable to) (?:complete|finish)|não terminei|não finalizei|não implementei|^\W*unfinished:(?!\s*\S+\.(?:md|txt|tsv))",
     re.IGNORECASE | re.MULTILINE,
 )
 EXTERNAL_BLOCKER = re.compile(
@@ -271,16 +272,19 @@ def _early_context_stop(final: str, last: str, rollout: Path) -> str:
     final_last = next((ln for ln in reversed(final.splitlines()) if ln.strip()), "")
     early_line = next((line for line in (last, final_last) if EARLY_STOP.search(line)), "")
     cause = early_line.partition(":")[2]
-    if _is_verdict(early_line) and BLOCKER_KINDS.search(cause) and not CONTEXT_CLAIM.search(cause):
+    outside_cause = OWNER_SIDE.search(cause) or (BLOCKER_KINDS.search(cause) and not CONTEXT_CLAIM.search(cause))
+    if _is_verdict(early_line) and outside_cause:
         early_line = ""
     # A unit that says its own work is not done, with no outside blocker, has not earned a verdict.
     verdict = VERDICT.match(final_last) or VERDICT.match(final)
     # Only the closing lines and the report verdict can name the blocker; a word deep in the text cannot.
     closing = [ln for ln in final.splitlines() if ln.strip()][-3:]
-    outside = EXTERNAL_BLOCKER.search("\n".join(closing + [last]))
+    named_lines = [ln for ln in final.splitlines() if ln.lstrip().upper().startswith("BLOCKED:")]
+    outside = EXTERNAL_BLOCKER.search("\n".join(closing + named_lines + [last]))
     gave_up = bool(UNFINISHED.search(final)) and not outside
-    # A blocked verdict has to name its outside blocker, whatever words the rest of the report uses.
-    unnamed = bool(verdict) and verdict.group(1).lower() == "blocked" and not outside and not _is_verdict(final_last)
+    # A bare blocked verdict names nothing, whatever words the rest of the report uses.
+    bare = not final_last.partition(":")[2].strip()
+    unnamed = bool(verdict) and verdict.group(1).lower() == "blocked" and not outside and bare
     if not (early_line or unnamed or (gave_up and (verdict is None or verdict.group(1).lower() in ("fail", "blocked")))):
         return ""
     share = _context_use(rollout)
