@@ -9,23 +9,9 @@
     "beforeBuildCommand": ""
   },
   "app": {
-    "windows": [
-      {
-        "label": "main",
-        "create": false,
-        "title": "BombaFlix",
-        "url": "http://127.0.0.1:8080/",
-        "width": 1280,
-        "height": 800,
-        "minWidth": 960,
-        "minHeight": 600,
-        "resizable": true,
-        "fullscreen": false,
-        "devtools": false
-      }
-    ],
+    "windows": [],
     "security": {
-      "csp": null,
+      "csp": "default-src 'none'; script-src 'self'; style-src 'self'",
       "capabilities": ["default"]
     }
   },
