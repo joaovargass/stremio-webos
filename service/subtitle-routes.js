@@ -32,14 +32,15 @@ function onSubtitleBody(req, res, settings, finish) {
 
 function onSubtitleResponse(req, res, target, parsed, settings, redirects, finish) {
     if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && redirects > 0) {
-        res.resume();
+        res.destroy();
         var next = url.resolve(target, res.headers.location);
         var downgrade = parsed.protocol === 'https:' && url.parse(next).protocol !== 'https:';
         if (downgrade && !settings.allowHttp) return finish(null);
         return fetchFile(next, redirects - 1, finish);
     }
     if (res.statusCode !== 200) {
-        res.resume();
+        req.destroy();
+        res.destroy();
         return finish(null);
     }
     onSubtitleBody(req, res, settings, finish);
@@ -94,18 +95,31 @@ function originalSubtitle(address) {
 
 var SUBTITLE_CACHE_TTL_MS = 300000;
 var SUBTITLE_CACHE_MAX = 6;
+var MEMORY_CHECK_MS = 1000;
+var CONVERT_CONCURRENCY = 4;
+var NEGATIVE_TTL_MS = 5000;
+var memoryCheckedAt = 0;
+var memoryLow = false;
+var inflight = Object.create(null);
+var negative = Object.create(null);
+var outbound = 0;
 
 function subtitleCacheBytes(entry) {
     return Buffer.byteLength(entry.vtt || '');
 }
 
 function memoryIsLow() {
+    var settings = state.tweaks.subtitles || {};
+    var every = settings.memoryCheckMs || MEMORY_CHECK_MS;
+    if (Date.now() - memoryCheckedAt < every) return memoryLow;
+    memoryCheckedAt = Date.now();
     try {
         var match = /MemAvailable:\s+(\d+)\s+kB/.exec(fs.readFileSync('/proc/meminfo', 'utf8'));
-        return match ? parseInt(match[1], 10) < 80 * 1024 : false;
+        memoryLow = match ? parseInt(match[1], 10) < (settings.memoryLowKb || 80 * 1024) : false;
     } catch (_) {
-        return false;
+        memoryLow = false;
     }
+    return memoryLow;
 }
 
 function pruneSubtitleCache() {
@@ -130,29 +144,63 @@ function pruneSubtitleCache() {
     state.subtitleCache = kept;
 }
 
+function finishWaiters(from, vtt, reason) {
+    var waiters = inflight[from] || [];
+    delete inflight[from];
+    waiters.forEach(function(waiter) { waiter(vtt, reason); });
+}
+
 function subtitleVtt(from, done) {
     pruneSubtitleCache();
     var cached = state.subtitleCache.filter(function(entry) { return entry.from === from; })[0];
     if (cached) return done(cached.vtt);
+    var settings = state.tweaks.subtitles || {};
+    var missTtl = settings.negativeTtlMs || NEGATIVE_TTL_MS;
+    if (negative[from] && Date.now() - negative[from] < missTtl) return done(null);
+    if (inflight[from]) {
+        inflight[from].push(done);
+        return;
+    }
+    var maxOut = settings.convertConcurrency || CONVERT_CONCURRENCY;
+    if (outbound >= maxOut) return done(null, 'busy');
+    inflight[from] = [done];
+    outbound++;
     var started = Date.now();
     convertSubtitles(subtitleTargets(from), function(vtt) {
+        outbound--;
         var took = ' in ' + (Date.now() - started) + ' ms (' + from.slice(0, 80) + ')';
         console.log('[subtitles] ' + (vtt ? 'Converted a subtitle file with ' + (vtt.split('-->').length - 1) + ' lines' + took : 'No readable subtitle file found' + took));
         if (vtt) {
+            delete negative[from];
             state.subtitleCache = [{ from: from, vtt: vtt, at: Date.now() }].concat(state.subtitleCache);
             pruneSubtitleCache();
+        } else {
+            negative[from] = Date.now();
         }
-        done(vtt);
+        finishWaiters(from, vtt);
     });
 }
 
 function serveSubtitles(req, res) {
-    var from = originalSubtitle(url.parse(req.url, true).query.from);
+    if (req.method && req.method !== 'GET') {
+        res.writeHead(405);
+        return res.end();
+    }
+    var raw = url.parse(req.url, true).query.from;
+    if (typeof raw !== 'string') {
+        res.writeHead(400);
+        return res.end();
+    }
+    var from = originalSubtitle(raw);
     if (!/^https?:\/\//i.test(from)) {
         res.writeHead(400);
         return res.end();
     }
-    subtitleVtt(from, function(vtt) {
+    subtitleVtt(from, function(vtt, reason) {
+        if (reason === 'busy') {
+            res.writeHead(503, { 'Content-Type': 'application/json' });
+            return res.end(JSON.stringify({ error: 'subtitle fetch busy' }));
+        }
         if (!vtt) {
             res.writeHead(502, { 'Content-Type': 'application/json' });
             return res.end(JSON.stringify({ error: 'subtitle unavailable or unreadable' }));

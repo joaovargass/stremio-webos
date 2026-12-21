@@ -112,7 +112,8 @@ function finishHead(state, err, buf) {
 function onHeadResponse(req, res, chunks, state) {
     var size = 0;
     if (res.statusCode !== 206) {
-        res.resume();
+        req.destroy();
+        res.destroy();
         return finishHead(state, new Error('the server answered ' + res.statusCode + ' to a range request'));
     }
     res.on('data', function(chunk) {
@@ -170,8 +171,9 @@ function isTextCodec(codec) {
 
 function cueText(track, data) {
     var raw = data;
-    if (track.compression && track.compression.algo === 3 && track.compression.settings) raw = Buffer.concat([track.compression.settings, data]);
-    else if (track.compression && track.compression.algo === 0) {
+    if (track.compression && track.compression.algo === 3 && track.compression.settings) {
+        try { raw = subtitles.inflateCapped(Buffer.concat([track.compression.settings, data]), INFLATE_MAX, 'deflate'); } catch (_) { return ''; }
+    } else if (track.compression && track.compression.algo === 0) {
         try { raw = subtitles.inflateCapped(data, INFLATE_MAX, 'deflate'); } catch (_) { return ''; }
     }
     var text = raw.toString('utf8');

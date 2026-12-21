@@ -19,6 +19,7 @@ function Scanner(layout) {
     layout.subtitles.forEach(function(track, index) { this.byNumber[track.number] = { track: track, index: index }; }, this);
     this.cues = layout.subtitles.map(function() { return []; });
     this.bytes = layout.subtitles.map(function() { return 0; });
+    this.seen = layout.subtitles.map(function() { return Object.create(null); });
     this.expected = null;
     this.synced = false;
     this.carry = Buffer.alloc(0);
@@ -36,6 +37,7 @@ Scanner.prototype.restart = function() {
     this.toMs = null;
     this.cues = this.cues.map(function() { return []; });
     this.bytes = this.bytes.map(function() { return 0; });
+    this.seen = this.seen.map(function() { return Object.create(null); });
 };
 
 Scanner.prototype.block = function(payload, durationMs) {
@@ -48,12 +50,17 @@ Scanner.prototype.block = function(payload, durationMs) {
     if (!text) return;
     var list = this.cues[entry.index];
     var cue = { s: Math.round(at), e: Math.round(at + (durationMs === null ? 4000 : durationMs)), t: text };
-    if (list.some(function(c) { return c.s === cue.s && c.t === cue.t; })) return;
+    var seen = this.seen[entry.index];
+    var mark = cue.s + '|' + cue.t;
+    if (seen[mark]) return;
+    seen[mark] = true;
     list.push(cue);
     this.bytes[entry.index] += cue.t.length;
     // Oldest cues go first until both the count and the byte limits hold
     while (list.length > 1 && (list.length > MAX_CUES_PER_TRACK || this.bytes[entry.index] > MAX_CUE_BYTES)) {
-        this.bytes[entry.index] -= list.shift().t.length;
+        var gone = list.shift();
+        this.bytes[entry.index] -= gone.t.length;
+        delete seen[gone.s + '|' + gone.t];
     }
 };
 
@@ -154,8 +161,15 @@ Scanner.prototype.feed = function(offset, data) {
     this.carry = Buffer.from(buf.slice(Math.min(pos, buf.length)));
 };
 
+function tapKey(media) {
+    // One key for tap, read, open and forget: the path of the media, never the host or the query
+    var raw = String(media || '');
+    var parsed = url.parse(raw);
+    return parsed.pathname || raw.split('?')[0];
+}
+
 function tap(path, offset, data) {
-    var entry = taps[path.split('?')[0]];
+    var entry = taps[tapKey(path)];
     if (!entry || !entry.scanner) return;
     entry.usedAt = Date.now();
     try {
@@ -177,13 +191,14 @@ function evictOldestTap(store) {
 }
 
 function openTap(path, media, held, timeoutMs) {
-    var entry = taps[path];
+    var key = tapKey(path);
+    var entry = taps[key];
     if (entry) {
         entry.usedAt = Date.now();
         return entry.ready;
     }
     if (Object.keys(taps).length >= MAX_TAPS) evictOldestTap();
-    entry = taps[path] = { scanner: null, layout: null, usedAt: Date.now() };
+    entry = taps[key] = { scanner: null, layout: null, usedAt: Date.now() };
     entry.ready = matroska.getHead(media, timeoutMs).then(function(head) {
         var layout = matroska.parseLayout(head);
         var scanner = new Scanner(layout);
@@ -192,7 +207,7 @@ function openTap(path, media, held, timeoutMs) {
         entry.scanner = scanner;
         return entry;
     }).catch(function(err) {
-        if (!err.permanent) delete taps[path];
+        if (!err.permanent) delete taps[key];
         entry.error = err;
         throw err;
     });
@@ -200,7 +215,7 @@ function openTap(path, media, held, timeoutMs) {
 }
 
 function read(options) {
-    var path = url.parse(options.media).pathname;
+    var path = tapKey(options.media);
     var entry = taps[path];
     if (entry && entry.error && entry.error.permanent) return Promise.reject(entry.error);
     return openTap(path, options.media, options.held, options.timeoutMs || 40000).then(function(open) {
@@ -216,7 +231,7 @@ function read(options) {
 }
 
 function forget(path) {
-    delete taps[path.split('?')[0]];
+    delete taps[tapKey(path)];
 }
 
 module.exports = { read: read, tap: tap, forget: forget, isTextCodec: matroska.isTextCodec, Scanner: Scanner, parseLayout: matroska.parseLayout, evictOldestTap: evictOldestTap };
