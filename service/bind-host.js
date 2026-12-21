@@ -18,8 +18,18 @@ function listenHost(servers, fallbackHost) {
     return fallbackHost;
 }
 
+function isLoopback(host) {
+    return host === '::1' || host === 'localhost' || /^127\./.test(String(host));
+}
+
+// True when two listener addresses are the same place; every loopback alias counts as one.
+function sameBinding(a, b) {
+    return a === b || (isLoopback(a) && isLoopback(b));
+}
+
 module.exports = {
     validBindHost: validBindHost,
     listenHost: listenHost,
+    sameBinding: sameBinding,
     REFUSED: REFUSED
 };

@@ -4,6 +4,7 @@ var crypto = require('crypto');
 var fs = require('fs');
 var path = require('path');
 var secure = require('./securechannel');
+var dataDir = require('./data-dir').dataDir;
 var state = require('./state');
 
 var liveWindow = null;
@@ -26,12 +27,6 @@ function windowMs() {
 
 function windowFailLimit() {
     return pairSettings().pairWindowFailLimit || 10;
-}
-
-function dataDir() {
-    if (process.env.GATEWAY_DIR) return process.env.GATEWAY_DIR;
-    if (process.env.BOMBAFLIX_TWEAKS) return path.dirname(process.env.BOMBAFLIX_TWEAKS);
-    return process.env.APP_PATH || __dirname;
 }
 
 function devicesPath() {

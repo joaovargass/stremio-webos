@@ -1,8 +1,9 @@
 'use strict';
 
 // Checks servers.bindHost and servers.bindLan on the main listener: the validator, the state
-// loader, the loopback override route and the launch.js listen call. Node 12 compatible.
-// Child modes: `node test-bind-host.js state|control|launch <overlay> [json]`.
+// loader, the loopback override route and the launch.js listen call, plus the stored viewer choice that a
+// restart applies (precedence, refusals, who may write it, the status flag). Node 12 compatible.
+// Child modes: `node test-bind-host.js state|control|launch|route <overlay> [json]`.
 
 var assert = require('assert');
 var cp = require('child_process');
@@ -11,18 +12,25 @@ var fs = require('fs');
 var os = require('os');
 var path = require('path');
 var bindHost = require('../bind-host');
+var store = require('../bind-choice-store');
 var harness = require('../pairing/test/support/harness');
 
 var SERVICE = path.join(__dirname, '..');
 var LISTEN_STUB = path.join(__dirname, 'support', 'listen-stub.js');
 
+// Children keep their state files in a fresh temporary folder (APP_PATH) unless a test names one, never in the service folder
 function child(args, env) {
-  var out = cp.spawnSync(process.execPath, [__filename].concat(args), {
-    env: Object.assign({}, process.env, env),
-    encoding: 'utf8',
-    timeout: 30000
-  });
-  return { stdout: out.stdout || '', stderr: out.stderr || '', status: out.status };
+  var data = fs.mkdtempSync(path.join(os.tmpdir(), 'bind-host-data-'));
+  try {
+    var out = cp.spawnSync(process.execPath, [__filename].concat(args), {
+      env: Object.assign({}, process.env, { APP_PATH: data }, env),
+      encoding: 'utf8',
+      timeout: 30000
+    });
+    return { stdout: out.stdout || '', stderr: out.stderr || '', status: out.status };
+  } finally {
+    removeTree(data);
+  }
 }
 
 function lastJson(text) {
@@ -177,8 +185,9 @@ function runLaunch() {
   require('../launch');
 }
 
-function launchedHost(servers) {
+function launchedHost(servers, prepare) {
   return withOverlay(servers, function (file, dir) {
+    if (prepare) prepare(dir);
     var out = child(['launch'], {
       BOMBAFLIX_TWEAKS: file,
       APP_PATH: dir,
@@ -216,6 +225,213 @@ function launchChecks(suite) {
   });
 }
 
+
+function readStored() {
+  var file = path.join(process.env.APP_PATH, store.FILE_NAME);
+  if (!fs.existsSync(file)) return null;
+  return { content: JSON.parse(fs.readFileSync(file, 'utf8')), mode: fs.statSync(file).mode & 0o777, mtime: fs.statSync(file).mtimeMs };
+}
+
+function statusFor(trusted) {
+  var text = '';
+  require('../diagnostics').serveStatus('/__tweaks/status', { writeHead: function () {}, end: function (body) { text = body; } }, trusted);
+  return text;
+}
+
+function runRoute() {
+  var spec = JSON.parse(process.argv[3]);
+  var control = require('../control');
+  var state = require('../state');
+  state.boundHost = spec.bound === undefined ? null : spec.bound;
+  if (spec.failWrite) fs.writeSync = function () { throw Object.assign(new Error('no space at ' + process.env.APP_PATH), { code: 'ENOSPC' }); };
+  var steps = [];
+  (function next(i) {
+    if (i === spec.steps.length) {
+      console.log(JSON.stringify({ steps: steps, trusted: JSON.parse(statusFor(true)), lan: statusFor(false) }));
+      return process.exit(0);
+    }
+    var res = { headersSent: false, writeHead: function () {}, end: function (text) {
+      var servers = state.tweaks.servers;
+      steps.push({ answer: JSON.parse(text), stored: readStored(), memory: { bindLan: servers.bindLan, bindHost: servers.bindHost } });
+      next(i + 1);
+    } };
+    control.serveOverrides(fakeRequest(spec.steps[i][0], spec.steps[i][1]), res);
+  }(0));
+}
+
+function route(spec, env) {
+  var out = child(['route', JSON.stringify(spec)], Object.assign({ BOMBAFLIX_TWEAKS: '' }, env));
+  return Object.assign(lastJson(out.stdout), { stderr: out.stderr });
+}
+
+var CONFIRMED = { 'servers.bindLan': true, 'servers.bindHost': '192.168.1.20', 'servers.bindLanConfirmed': true };
+var LOOPBACK = '127.0.0.1';
+var LAN_PEER = '192.168.1.5';
+
+function routeChecks(suite) {
+  suite.ok('a trusted loopback post stores the confirmed choice, mode 0600, and the answer says so', function () {
+    var seen = route({ steps: [[LOOPBACK, CONFIRMED]], bound: LOOPBACK });
+    var step = seen.steps[0];
+    assert.deepStrictEqual(step.answer.refused, []);
+    assert.strictEqual(step.answer.bindSaved, true);
+    assert.deepStrictEqual(step.stored.content, { v: 1, bindLan: true, bindHost: '192.168.1.20', lanConfirmed: true });
+    assert.strictEqual(step.stored.mode, 0o600);
+  });
+  suite.ok('the running listener is not rebound: the status keeps the bound address and flags a restart', function () {
+    var seen = route({ steps: [[LOOPBACK, CONFIRMED]], bound: LOOPBACK });
+    assert.strictEqual(seen.trusted.bound, LOOPBACK);
+    assert.deepStrictEqual(seen.trusted.bindChoice, { next: '192.168.1.20', restartNeeded: true });
+  });
+  suite.ok('the status flag is false when the stored choice matches what is bound, and while nothing listens yet', function () {
+    var off = { 'servers.bindLan': false, 'servers.bindHost': '0.0.0.0' };
+    assert.deepStrictEqual(route({ steps: [[LOOPBACK, off]], bound: LOOPBACK }).trusted.bindChoice, { next: LOOPBACK, restartNeeded: false });
+    assert.deepStrictEqual(route({ steps: [[LOOPBACK, CONFIRMED]], bound: '192.168.1.20' }).trusted.bindChoice, { next: '192.168.1.20', restartNeeded: false });
+    assert.strictEqual(route({ steps: [[LOOPBACK, CONFIRMED]] }).trusted.bindChoice.restartNeeded, false);
+    assert.deepStrictEqual(route({ steps: [], bound: 'localhost' }).trusted.bindChoice, { next: LOOPBACK, restartNeeded: false });
+  });
+}
+
+function routeLanChecks(suite) {
+  suite.ok('a LAN peer can never write the store and never sees the stored choice in the status', function () {
+    var seen = route({ steps: [[LAN_PEER, CONFIRMED]], bound: LOOPBACK });
+    var step = seen.steps[0];
+    assert.deepStrictEqual(step.answer.refused, ['servers.bindLan', 'servers.bindHost', 'servers.bindLanConfirmed']);
+    assert.strictEqual(step.answer.bindSaved, undefined);
+    assert.strictEqual(step.stored, null, 'no file was written');
+    assert.deepStrictEqual(step.memory, { bindLan: false, bindHost: '0.0.0.0' });
+    var status = route({ steps: [[LOOPBACK, CONFIRMED]], bound: LOOPBACK }).lan;
+    assert.strictEqual(status.indexOf('bindChoice'), -1);
+    assert.strictEqual(status.indexOf('192.168.1.20'), -1);
+  });
+  suite.ok('a LAN peer cannot change or delete what a loopback post stored', function () {
+    var seen = route({ steps: [[LOOPBACK, CONFIRMED], [LAN_PEER, { 'servers.bindLan': false, 'servers.bindHost': '10.9.9.9' }]], bound: LOOPBACK });
+    assert.deepStrictEqual(seen.steps[1].stored.content, seen.steps[0].stored.content);
+    assert.strictEqual(seen.steps[1].stored.mtime, seen.steps[0].stored.mtime);
+  });
+  suite.ok('network access On without the confirmation marker is not stored (it applies in memory only)', function () {
+    var seen = route({ steps: [[LOOPBACK, { 'servers.bindLan': true, 'servers.bindHost': '0.0.0.0' }]], bound: LOOPBACK });
+    assert.strictEqual(seen.steps[0].answer.bindSaved, false);
+    assert.strictEqual(seen.steps[0].stored, null);
+    assert.strictEqual(seen.steps[0].memory.bindLan, true);
+    assert.strictEqual(seen.trusted.bindChoice.restartNeeded, false);
+  });
+  suite.ok('the same choice posted again does not rewrite the file; turning Off stores Off without a marker', function () {
+    var off = { 'servers.bindLan': false };
+    var seen = route({ steps: [[LOOPBACK, CONFIRMED], [LOOPBACK, CONFIRMED], [LOOPBACK, off]], bound: '192.168.1.20' });
+    assert.strictEqual(seen.steps[1].stored.mtime, seen.steps[0].stored.mtime);
+    assert.deepStrictEqual(seen.steps[2].stored.content, { v: 1, bindLan: false, bindHost: '192.168.1.20', lanConfirmed: false });
+    assert.deepStrictEqual(seen.trusted.bindChoice, { next: LOOPBACK, restartNeeded: true });
+  });
+}
+
+function routeFailureChecks(suite) {
+  suite.ok('an invalid address or a post without bind keys stores nothing', function () {
+    var seen = route({ steps: [[LOOPBACK, { 'servers.bindHost': 'localhost' }], [LOOPBACK, { 'servers.useLan': true }]], bound: LOOPBACK });
+    seen.steps.forEach(function (step) {
+      assert.strictEqual(step.answer.bindSaved, undefined);
+      assert.strictEqual(step.stored, null);
+    });
+  });
+  suite.ok('disk full: the answer says not saved, the memory value applies, the log names a reason but no path', function () {
+    var seen = route({ steps: [[LOOPBACK, CONFIRMED]], bound: LOOPBACK, failWrite: true });
+    assert.strictEqual(seen.steps[0].answer.bindSaved, false);
+    assert.strictEqual(seen.steps[0].stored, null);
+    assert.strictEqual(seen.steps[0].memory.bindLan, true);
+    assert.ok(seen.stderr.indexOf('could not be saved (disk-full)') !== -1, seen.stderr);
+    assert.strictEqual(seen.stderr.indexOf('bind-host-data'), -1, 'no path in the log');
+    assert.strictEqual(seen.trusted.bindChoice.restartNeeded, false);
+  });
+  suite.ok('an operator setting wins over the stored choice in the flag as well', function () {
+    withOverlay({ bindLan: false }, function (file) {
+      var seen = route({ steps: [[LOOPBACK, CONFIRMED]], bound: LOOPBACK }, { BOMBAFLIX_TWEAKS: file });
+      assert.strictEqual(seen.steps[0].answer.bindSaved, true);
+      assert.deepStrictEqual(seen.trusted.bindChoice, { next: LOOPBACK, restartNeeded: false });
+    });
+  });
+}
+
+function storedState(servers, prepare) {
+  return withOverlay(servers, function (file, dir) {
+    prepare(dir);
+    var out = child(['state'], { BOMBAFLIX_TWEAKS: file, APP_PATH: dir });
+    return Object.assign(lastJson(out.stdout), { stderr: out.stderr });
+  });
+}
+
+function saveChoice(choice) {
+  return function (dir) { store.write(dir, null, choice); };
+}
+
+function handWritten(text, mode) {
+  return function (dir) { fs.writeFileSync(path.join(dir, store.FILE_NAME), text, { mode: mode || 0o600 }); };
+}
+
+var STORED_LAN = { bindLan: true, bindHost: '192.168.1.20', lanConfirmed: true };
+
+function storedStateChecks(suite) {
+  suite.ok('a stored confirmed choice replaces the tweaks.json default at start', function () {
+    var seen = storedState({}, saveChoice(STORED_LAN));
+    assert.deepStrictEqual({ bindLan: seen.bindLan, bindHost: seen.bindHost }, { bindLan: true, bindHost: '192.168.1.20' });
+    assert.strictEqual(seen.stderr.indexOf(store.WARNING), -1);
+  });
+  suite.ok('a stored loopback choice keeps the listener on loopback', function () {
+    var seen = storedState({}, saveChoice({ bindLan: false, bindHost: '127.0.0.1' }));
+    assert.deepStrictEqual({ bindLan: seen.bindLan, bindHost: seen.bindHost }, { bindLan: false, bindHost: '127.0.0.1' });
+  });
+  suite.ok('an operator setting wins over the stored choice, key by key', function () {
+    var seen = storedState({ bindLan: false }, saveChoice(STORED_LAN));
+    assert.deepStrictEqual({ bindLan: seen.bindLan, bindHost: seen.bindHost }, { bindLan: false, bindHost: '192.168.1.20' });
+    seen = storedState({ bindHost: '10.0.0.9' }, saveChoice(STORED_LAN));
+    assert.deepStrictEqual({ bindLan: seen.bindLan, bindHost: seen.bindHost }, { bindLan: true, bindHost: '10.0.0.9' });
+    seen = storedState({ bindLan: true, bindHost: '10.0.0.9' }, saveChoice({ bindLan: false, bindHost: '127.0.0.1' }));
+    assert.deepStrictEqual({ bindLan: seen.bindLan, bindHost: seen.bindHost }, { bindLan: true, bindHost: '10.0.0.9' });
+  });
+  suite.ok('a restart listens where the stored choice says; an operator value or a refused file keeps loopback', function () {
+    var core = 'http://127.0.0.1:18090/';
+    assert.strictEqual(launchedHost({ coreUrl: core }, saveChoice(STORED_LAN)).host, '192.168.1.20');
+    assert.strictEqual(launchedHost({ coreUrl: core }, saveChoice({ bindLan: false, bindHost: '0.0.0.0' })).host, '127.0.0.1');
+    assert.strictEqual(launchedHost({ coreUrl: core, bindLan: false }, saveChoice(STORED_LAN)).host, '127.0.0.1');
+    assert.strictEqual(launchedHost({ coreUrl: core }, handWritten('{"v":1,"bindLan":true,"bindHost":"0.0.0.0","lanConfirmed":false}')).host, '127.0.0.1');
+  });
+}
+
+function storedRefusalChecks(suite) {
+  suite.ok('0.0.0.0 stored without the marker is ignored with one fixed warning', function () {
+    var seen = storedState({}, handWritten('{"v":1,"bindLan":true,"bindHost":"0.0.0.0","lanConfirmed":false}'));
+    assert.deepStrictEqual({ bindLan: seen.bindLan, bindHost: seen.bindHost }, { bindLan: false, bindHost: '0.0.0.0' });
+    assert.strictEqual(seen.stderr.split(store.WARNING).length - 1, 1);
+    assert.ok(seen.stderr.indexOf('(unconfirmed)') !== -1);
+  });
+  suite.ok('an unreadable, oversized, malformed or schema-invalid file keeps the defaults and never echoes its content', function () {
+    var secret = 'SECRET-garbage-value';
+    var files = [
+      ['{' + secret, 'malformed'],
+      [JSON.stringify({ v: 1, bindLan: true, bindHost: secret, lanConfirmed: true }), 'schema'],
+      [secret + ' '.repeat(store.MAX_BYTES), 'oversized'],
+      [JSON.stringify({ v: 1, bindLan: true, bindHost: '0.0.0.0', lanConfirmed: true, note: secret }), 'schema']
+    ];
+    files.forEach(function (item) {
+      var seen = storedState({}, handWritten(item[0]));
+      assert.deepStrictEqual({ bindLan: seen.bindLan, bindHost: seen.bindHost }, { bindLan: false, bindHost: '0.0.0.0' }, item[1]);
+      assert.ok(seen.stderr.indexOf('(' + item[1] + ')') !== -1, item[1] + ': ' + seen.stderr);
+      assert.strictEqual(seen.stderr.indexOf(secret), -1);
+    });
+  });
+  suite.ok('a symlinked file, an open data folder and an open file are ignored', function () {
+    var link = function (dir) {
+      fs.writeFileSync(path.join(dir, 'real.json'), JSON.stringify({ v: 1, bindLan: true, bindHost: '0.0.0.0', lanConfirmed: true }));
+      fs.symlinkSync(path.join(dir, 'real.json'), path.join(dir, store.FILE_NAME));
+    };
+    var openFolder = function (dir) { saveChoice(STORED_LAN)(dir); fs.chmodSync(dir, 0o777); };
+    var openFile = function (dir) { saveChoice(STORED_LAN)(dir); fs.chmodSync(path.join(dir, store.FILE_NAME), 0o666); };
+    [[link, 'symlink'], [openFolder, 'folder-open'], [openFile, 'file-open']].forEach(function (item) {
+      var seen = storedState({}, item[0]);
+      assert.strictEqual(seen.bindLan, false, item[1]);
+      assert.ok(seen.stderr.indexOf('(' + item[1] + ')') !== -1, item[1] + ': ' + seen.stderr);
+    });
+  });
+}
+
 function main() {
   var mode = process.argv[2];
   if (mode === 'state') {
@@ -225,11 +441,17 @@ function main() {
   }
   if (mode === 'control') return runControl();
   if (mode === 'launch') return runLaunch();
+  if (mode === 'route') return runRoute();
   var suite = harness.makeSuite('main listener bind host');
   validatorChecks(suite);
   stateChecks(suite);
   controlChecks(suite);
   launchChecks(suite);
+  storedStateChecks(suite);
+  storedRefusalChecks(suite);
+  routeChecks(suite);
+  routeLanChecks(suite);
+  routeFailureChecks(suite);
   var sum = suite.summary();
   console.log(sum.passed + ' passed, ' + sum.failed + ' failed');
   process.exit(sum.failed ? 1 : 0);

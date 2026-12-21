@@ -33,6 +33,12 @@ function makeStorage(initial) {
   };
 }
 
+// The /__tweaks/status answer a test gave (an object, null, or a function returning one); the default is bound to loopback with nothing pending
+function statusOf(options) {
+  var status = typeof options.status === 'function' ? options.status() : options.status;
+  return status === undefined ? { bound: '127.0.0.1', bindChoice: { next: '127.0.0.1', restartNeeded: false } } : status;
+}
+
 function makeSandbox(options) {
   var nodes = [];
   var windowListeners = {};
@@ -55,7 +61,7 @@ function makeSandbox(options) {
     },
     notify: function (text, ms) { page.notices.push({ text: text, ms: ms }); },
     hideNotice: function () { page.hidden += 1; },
-    fetchJson: function () { return Promise.resolve(options.status === undefined ? { bound: '127.0.0.1' } : options.status); }
+    fetchJson: function () { return Promise.resolve(statusOf(options)); }
   };
   page.window = win;
   page.key = function (code) {
@@ -89,7 +95,7 @@ function load(page, files) {
 }
 
 // Loads the settings scripts and opens the panel once the service status answered (a promise of the page);
-// options.status is the /__tweaks/status answer (default: bound to loopback, null: unreachable); rows are found by their label text.
+// options.status is the /__tweaks/status answer, or a function returning it (default: bound to loopback with nothing pending, null: unreachable); rows are found by their label text.
 function openSettings(options) {
   var page = load(makeSandbox(options), ['webos-settings-network.js', 'webos-settings.js']);
   return page.window.__stremioSettings.toggle().then(function () {

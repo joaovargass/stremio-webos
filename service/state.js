@@ -8,6 +8,8 @@ var embedSubs = require('./embedsubs');
 var secureLink = require('./securelink');
 var serviceLog = require('./servicelog');
 var bindHost = require('./bind-host');
+var bindStore = require('./bind-choice-store');
+var dataDir = require('./data-dir').dataDir;
 
 var DEFAULT_TWEAKS = {
     servers: {
@@ -44,11 +46,25 @@ function mergeDefaults(base, over) {
     return out;
 }
 
+// Which bind keys the operator set in the BOMBAFLIX_TWEAKS overlay; those win over the stored viewer choice
+var operatorBind = { bindLan: false, bindHost: false };
+var WEB_ROOT = path.join(__dirname, 'www');
+// Layers behind the next start's listen address: `base` (tweaks.json plus operator) and the stored viewer choice
+var bindChoice = { defaults: null, base: null, stored: null, operator: operatorBind, dir: null, webRoot: WEB_ROOT };
+
+function noteOperatorBind(overlay) {
+    var servers = overlay.servers;
+    ['bindLan', 'bindHost'].forEach(function(key) {
+        operatorBind[key] = !!servers && typeof servers === 'object' && Object.prototype.hasOwnProperty.call(servers, key);
+    });
+}
+
 function mergeOverlay(tweaks, overlay) {
     if (!overlay || typeof overlay !== 'object' || Array.isArray(overlay)) {
         console.error('[service] BOMBAFLIX_TWEAKS overlay is not an object, so the base config is kept');
         return tweaks;
     }
+    noteOperatorBind(overlay);
     return mergeDefaults(tweaks, overlay);
 }
 
@@ -63,15 +79,31 @@ function overlayFromEnv(tweaks) {
     }
 }
 
-function loadTweaks() {
-    var parsed;
+function baseTweaks() {
     try {
-        parsed = JSON.parse(fs.readFileSync(path.join(__dirname, 'tweaks.json'), 'utf8'));
+        return mergeDefaults(DEFAULT_TWEAKS, JSON.parse(fs.readFileSync(path.join(__dirname, 'tweaks.json'), 'utf8')));
     } catch (err) {
         console.error('[service] Could not read tweaks.json, so only the TV server is used: ' + err.message);
-        return overlayFromEnv(DEFAULT_TWEAKS);
+        return DEFAULT_TWEAKS;
     }
-    var tweaks = overlayFromEnv(mergeDefaults(DEFAULT_TWEAKS, parsed));
+}
+
+function bindValues(servers) {
+    return { bindLan: servers.bindLan, bindHost: servers.bindHost };
+}
+
+// The stored viewer choice replaces the tweaks.json default for each key the operator did not set
+function applyStoredBind(tweaks) {
+    bindChoice.base = bindValues(tweaks.servers);
+    bindChoice.dir = dataDir();
+    bindChoice.stored = bindStore.load(bindChoice.dir, WEB_ROOT);
+    tweaks.servers = Object.assign({}, tweaks.servers, bindStore.effective(bindChoice.base, operatorBind, bindChoice.stored));
+}
+
+function loadTweaks() {
+    var base = baseTweaks();
+    bindChoice.defaults = bindValues(base.servers || {});
+    var tweaks = overlayFromEnv(base);
     if (!tweaks.servers || typeof tweaks.servers !== 'object' || Array.isArray(tweaks.servers)) tweaks.servers = DEFAULT_TWEAKS.servers;
     if (!Array.isArray(tweaks.servers.candidates) || !tweaks.servers.candidates.length) tweaks.servers.candidates = DEFAULT_TWEAKS.servers.candidates.slice();
     if (!tweaks.servers.secureLink) tweaks.servers.secureLink = {};
@@ -82,6 +114,7 @@ function loadTweaks() {
         console.error('[service] ' + bindHost.REFUSED);
         tweaks.servers.bindHost = '127.0.0.1';
     }
+    applyStoredBind(tweaks);
     if (!tweaks.servers.lanPair) tweaks.servers.lanPair = { idleDays: 0 };
     if (!tweaks.servers.phonePair) tweaks.servers.phonePair = DEFAULT_TWEAKS.servers.phonePair;
     if (!Array.isArray(tweaks.servers.publicOrigins)) tweaks.servers.publicOrigins = [];
@@ -158,6 +191,8 @@ state.HLS_START_PATH = /^\/hlsv2\/([^/?]+)\/[^/?]+\/(?:init\.mp4|segment(\d+)\.m
 state.ready = false;
 // The address the main listener actually bound to, set by launch.js once it listens; null before that
 state.boundHost = null;
+// The layers that decide the listen address of the next start (see bind-choice-store.js)
+state.bindChoice = bindChoice;
 state.pendingMessages = [];
 
 state.proxyUrl = loadProxyUrl(tweaks);

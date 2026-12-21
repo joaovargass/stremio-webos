@@ -73,7 +73,7 @@ function dispatchStatus(req, res) {
     if (url.parse(req.url, true).query.health) {
         return afterLoopback(req, res, function() { return diagnostics.serveStatus(req.url, res); });
     }
-    return diagnostics.serveStatus(req.url, res);
+    return diagnostics.serveStatus(req.url, res, lanPair.trustedLocal(req));
 }
 
 function dispatchLanPairWindow(req, res) {

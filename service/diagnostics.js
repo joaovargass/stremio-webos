@@ -5,6 +5,8 @@ var url = require('url');
 var state = require('./state');
 var routing = require('./routing');
 var subsyncRoutes = require('./subsync-routes');
+var bindHost = require('./bind-host');
+var bindStore = require('./bind-choice-store');
 
 function serveDeviceInfo(res) {
     res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -37,7 +39,15 @@ function withoutCredentials(parsed) {
     return parsed ? Object.assign({}, parsed, { auth: null }) : parsed;
 }
 
-function serveStatus(reqUrl, res) {
+// Where the next start would listen, from the stored viewer choice; shown to a trusted loopback caller only
+function bindChoiceStatus() {
+    var choice = state.bindChoice;
+    var next = bindStore.effective(choice.base, choice.operator, choice.stored);
+    var wanted = bindHost.listenHost(next, state.proxyUrl.hostname);
+    return { next: wanted, restartNeeded: state.boundHost !== null && !bindHost.sameBinding(state.boundHost, wanted) };
+}
+
+function serveStatus(reqUrl, res, trustedLocal) {
     // Everything is built before the 200 is written, so a failure cannot leave a half-written answer
     var transcoder = routing.pickTranscoder(state.upstream);
     var subsync = subsyncRoutes.subsyncServer(state.upstream);
@@ -57,6 +67,7 @@ function serveStatus(reqUrl, res) {
             return all;
         }, {})
     };
+    if (trustedLocal) status.bindChoice = bindChoiceStatus();
     if (url.parse(reqUrl, true).query.health) status.health = processHealth();
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(status));

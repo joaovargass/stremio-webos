@@ -86,19 +86,29 @@ function confirmChecks(suite) {
         assert.strictEqual(page.sent, 0);
       });
     }],
-    ['a second OK inside the window saves On, tells the service and says restart is needed while the listener is on loopback', function () {
-      return open().then(function (page) {
+    ['a second OK inside the window saves On, tells the service and, once the service reports a restart is needed, says so', function () {
+      var service = { next: '127.0.0.1', restartNeeded: false };
+      return open({}, { status: function () { return { bound: '127.0.0.1', bindChoice: service }; } }).then(function (page) {
         fake.press(page, LAN);
         page.now += 3000;
         var lan = fake.press(page, LAN);
         assert.strictEqual(fake.savedOverrides(page)['servers.bindLan'], true);
         assert.strictEqual(page.window.STREMIO_TWEAKS.servers.bindLan, true);
         assert.strictEqual(page.sent, 1);
-        assert.strictEqual(lan.value.textContent, said('settings.bind.pending', { now: 'choice.off', next: 'choice.on' }));
-        assert.ok(has(lan.value, 'twk-good'), 'the service is still on loopback, so the row is not red');
-        assert.deepStrictEqual(page.notices[page.notices.length - 1], { text: said('settings.bind.saved', { host: '127.0.0.1' }), ms: 8000 });
+        service.next = '0.0.0.0';
+        service.restartNeeded = true;
+        return new Promise(function (resolve) { setImmediate(resolve); }).then(function () {
+          assert.strictEqual(lan.value.textContent, said('settings.bind.pending', { now: 'choice.off', next: 'choice.on' }));
+          assert.ok(has(lan.value, 'twk-good'), 'the service is still on loopback, so the row is not red');
+          assert.deepStrictEqual(page.notices[page.notices.length - 1], { text: said('settings.bind.saved', { host: '127.0.0.1' }), ms: 8000 });
+        });
       });
-    }],
+    }]
+  ]);
+}
+
+function confirmWindowChecks(suite) {
+  return sequence(suite, [
     ['a second OK after the window only warns again', function () {
       return open().then(function (page) {
         fake.press(page, LAN);
@@ -132,23 +142,30 @@ function confirmChecks(suite) {
 
 function actualChecks(suite) {
   return sequence(suite, [
-    ['the rows read the bound address, not the stored value: saved On but bound to loopback', function () {
-      return open({ bindLan: true }).then(function (page) {
+    ['the rows read the service flag, not the page choice: stored On but still bound to loopback', function () {
+      var status = { bound: '127.0.0.1', bindChoice: { next: '0.0.0.0', restartNeeded: true } };
+      return open({ bindLan: true }, { status: status }).then(function (page) {
         var lan = fake.row(page, LAN);
         assert.strictEqual(lan.value.textContent, said('settings.bind.pending', { now: 'choice.off', next: 'choice.on' }));
         assert.ok(has(lan.value, 'twk-good'));
         assert.strictEqual(fake.row(page, HOST).value.textContent, said('settings.bind.pending', { now: '127.0.0.1', next: '0.0.0.0' }));
       });
     }],
-    ['bound to 0.0.0.0 while the saved choice is Off: shown On in the warning colour, restart needed for Off', function () {
-      return open({}, { status: { bound: '0.0.0.0' } }).then(function (page) {
+    ['without the flag a saved choice is not called pending, even when it differs from the bound address', function () {
+      return open({ bindLan: true }, { status: { bound: '127.0.0.1' } }).then(function (page) {
+        assert.strictEqual(fake.row(page, LAN).value.textContent, 'choice.off');
+      });
+    }],
+    ['bound to 0.0.0.0 while the stored choice is Off: shown On in the warning colour, restart needed for Off', function () {
+      var status = { bound: '0.0.0.0', bindChoice: { next: '127.0.0.1', restartNeeded: true } };
+      return open({}, { status: status }).then(function (page) {
         var lan = fake.row(page, LAN);
         assert.strictEqual(lan.value.textContent, said('settings.bind.pending', { now: 'choice.on', next: 'choice.off' }));
         assert.ok(has(lan.value, 'twk-bad'));
       });
     }],
     ['bound to 0.0.0.0 and saved On with 0.0.0.0: On, warning colour, nothing pending', function () {
-      return open({ bindLan: true }, { status: { bound: '0.0.0.0' } }).then(function (page) {
+      return open({ bindLan: true }, { status: { bound: '0.0.0.0', bindChoice: { next: '0.0.0.0', restartNeeded: false } } }).then(function (page) {
         var lan = fake.row(page, LAN);
         assert.strictEqual(lan.value.textContent, 'choice.on');
         assert.ok(has(lan.value, 'twk-bad'));
@@ -159,7 +176,12 @@ function actualChecks(suite) {
       return open({ coreUrl: 'http://localhost:8080/' }).then(function (page) {
         assert.strictEqual(fake.row(page, LAN).value.textContent, 'choice.off');
       });
-    }],
+    }]
+  ]);
+}
+
+function unknownChecks(suite) {
+  return sequence(suite, [
     ['an unreachable service marks both rows as unknown and keeps the stored value visible', function () {
       return open({}, { status: null }).then(function (page) {
         assert.strictEqual(fake.row(page, LAN).value.textContent, said('settings.bind.unknown', { value: 'choice.off' }));
@@ -188,13 +210,44 @@ function hostChecks(suite) {
         assert.strictEqual(page.sent, 3);
       });
     }],
-    ['a change that leaves the listener as it is still says where it listens', function () {
-      return open({ bindLan: true }, { status: { bound: '0.0.0.0' } }).then(function (page) {
+    ['a change the service will apply after a restart says where it listens now', function () {
+      var status = { bound: '0.0.0.0', bindChoice: { next: '127.0.0.1', restartNeeded: true } };
+      return open({ bindLan: true }, { status: status }).then(function (page) {
         fake.press(page, HOST);
-        assert.strictEqual(page.notices.length, 1);
-        assert.deepStrictEqual(page.notices[0].text, said('settings.bind.saved', { host: '0.0.0.0' }));
+        return new Promise(function (resolve) { setImmediate(resolve); }).then(function () {
+          assert.strictEqual(page.notices.length, 1);
+          assert.deepStrictEqual(page.notices[0].text, said('settings.bind.saved', { host: '0.0.0.0' }));
+        });
+      });
+    }]
+  ]);
+}
+
+function hostNoticeChecks(suite) {
+  return sequence(suite, [
+    ['a choice the service did not keep for its next start is said plainly with what it will use', function () {
+      var status = { bound: '127.0.0.1', bindChoice: { next: '127.0.0.1', restartNeeded: false } };
+      return open({ bindLan: true, bindHostChoices: ['0.0.0.0', '10.0.0.5'] }, { status: status }).then(function (page) {
+        fake.press(page, HOST);
+        return new Promise(function (resolve) { setImmediate(resolve); }).then(function () {
+          assert.strictEqual(page.notices.length, 1);
+          assert.deepStrictEqual(page.notices[0].text, said('settings.bind.notstored', { next: '127.0.0.1' }));
+        });
       });
     }],
+    ['a change with nothing to restart stays silent', function () {
+      return open().then(function (page) {
+        fake.press(page, HOST);
+        return new Promise(function (resolve) { setImmediate(resolve); }).then(function () {
+          assert.strictEqual(page.notices.length, 0);
+        });
+      });
+    }]
+  ]);
+}
+
+function hostListChecks(suite) {
+  return sequence(suite, [
     ['invalid entries of the choice list are dropped; an empty list falls back to the defaults', function () {
       var junk = ['localhost', '', 'example.com', '1.2.3', '256.1.1.1', '010.0.0.1', '::', 12, null, '10.0.0.5'];
       return open({ bindHostChoices: junk }).then(function (page) {
@@ -253,6 +306,11 @@ function overrideChecks(suite) {
     assert.strictEqual(run.posts[0]['servers.bindLan'], true);
     assert.strictEqual(run.posts[0]['servers.bindHost'], '192.168.1.20');
   });
+  suite.ok('a saved On is posted with the confirmation marker; Off and an unsaved choice carry none', function () {
+    assert.strictEqual(runIndexScript({ 'servers.bindLan': true }).posts[0]['servers.bindLanConfirmed'], true);
+    assert.strictEqual(runIndexScript({ 'servers.bindLan': false }).posts[0]['servers.bindLanConfirmed'], undefined);
+    assert.strictEqual(runIndexScript(null).posts[0]['servers.bindLanConfirmed'], undefined);
+  });
 }
 
 function fakeRequest(body) {
@@ -294,9 +352,16 @@ function lastJson(text) {
   return JSON.parse(lines[lines.length - 1]);
 }
 
+// Every child process keeps its state files in its own temporary folder, never in the service folder
 function child(args, env) {
-  var out = cp.spawnSync(process.execPath, [__filename].concat(args), { env: Object.assign({}, process.env, { BOMBAFLIX_TWEAKS: '' }, env), encoding: 'utf8', timeout: 30000 });
-  return { stdout: out.stdout || '', stderr: out.stderr || '' };
+  var data = fs.mkdtempSync(path.join(os.tmpdir(), 'bind-rows-'));
+  try {
+    var out = cp.spawnSync(process.execPath, [__filename].concat(args), { env: Object.assign({}, process.env, { BOMBAFLIX_TWEAKS: '', APP_PATH: data }, env), encoding: 'utf8', timeout: 30000 });
+    return { stdout: out.stdout || '', stderr: out.stderr || '' };
+  } finally {
+    fs.readdirSync(data).forEach(function (name) { fs.unlinkSync(path.join(data, name)); });
+    fs.rmdirSync(data);
+  }
 }
 
 function serve(body) {
@@ -371,7 +436,7 @@ function textChecks(suite) {
     ['webos-i18n.js', 'webos-i18n-pt.js'].forEach(function (name) {
       var text = fs.readFileSync(path.join(SERVICE, name), 'utf8');
       ['settings.servers.bindLan', 'settings.servers.bindHost', 'settings.servers.bindLan.warn', 'settings.bind.pending',
-        'settings.bind.unknown', 'settings.bind.chosen', 'settings.bind.saved'].forEach(function (key) {
+        'settings.bind.unknown', 'settings.bind.chosen', 'settings.bind.saved', 'settings.bind.notstored'].forEach(function (key) {
         assert.ok(text.indexOf("'" + key + "'") !== -1, name + ' lacks ' + key);
       });
     });
@@ -395,7 +460,9 @@ function main() {
   if (mode === 'status') return runStatus();
   if (mode === 'bound') return require('../launch');
   var suite = harness.makeSuite('settings bind rows');
-  rowChecks(suite).then(function () { return confirmChecks(suite); }).then(function () { return actualChecks(suite); }).then(function () { return hostChecks(suite); }).then(function () {
+  [rowChecks, confirmChecks, confirmWindowChecks, actualChecks, unknownChecks, hostChecks, hostNoticeChecks, hostListChecks].reduce(function (chain, group) {
+    return chain.then(function () { return group(suite); });
+  }, Promise.resolve()).then(function () {
     overrideChecks(suite);
     serviceChecks(suite);
     boundChecks(suite);

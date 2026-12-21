@@ -1,9 +1,10 @@
 // Settings rows for the service listener: servers.bindLan (network access, off by default, needs a
 // second OK after a warning) and servers.bindHost (the address used when network access is on).
 // Loaded before webos-settings.js. The rows show the address the service ACTUALLY listens on, read
-// from /__tweaks/status, and mark a saved choice that differs from it as "restart needed": the
-// listener binds once when the service starts and is never rebound by a setting. The service
-// validates both keys again (bind-host.js); this file only keeps the viewer from saving a value the
+// from /__tweaks/status, and show "restart needed" when the service reports (bindChoice.restartNeeded)
+// that the choice it stored for its next start differs from that address: the listener binds once when
+// the service starts and is never rebound by a setting. The service validates both keys again
+// (bind-host.js) and keeps the choice itself; this file only keeps the viewer from saving a value the
 // service would refuse. No listener is created here.
 (function () {
     var LAN_KEY = 'servers.bindLan';
@@ -16,6 +17,9 @@
     var armedAt = 0;
     // The address the service reported as bound, null until the status answers
     var actual = null;
+    // The service's answer about its next start ({ next, restartNeeded }); null until the status answers or when it has none
+    var upcoming = null;
+    var repaint = function () {};
 
     function servers() {
         var tweaks = window.STREMIO_TWEAKS = window.STREMIO_TWEAKS || {};
@@ -81,7 +85,11 @@
     }
 
     function restartNeeded() {
-        return actual !== null && !sameHost(actual, wantedHost());
+        return actual !== null && !!upcoming && upcoming.restartNeeded === true;
+    }
+
+    function nextHost() {
+        return upcoming && typeof upcoming.next === 'string' ? upcoming.next : wantedHost();
     }
 
     function stateText(host, t) {
@@ -89,15 +97,15 @@
     }
 
     function lanText(entry, t) {
-        // The row shows what the listener does now; a saved choice that differs is marked, never shown as if active
+        // The row shows what the listener does now; a stored choice that differs is marked, never shown as if active
         if (actual === null) return t('settings.bind.unknown', { value: t(entry.on ? 'choice.on' : 'choice.off') });
         var now = stateText(actual, t);
-        return restartNeeded() ? t('settings.bind.pending', { now: now, next: stateText(wantedHost(), t) }) : now;
+        return restartNeeded() ? t('settings.bind.pending', { now: now, next: stateText(nextHost(), t) }) : now;
     }
 
     function hostText(entry, t) {
         if (actual === null) return t('settings.bind.unknown', { value: entry.on });
-        if (restartNeeded()) return t('settings.bind.pending', { now: actual, next: wantedHost() });
+        if (restartNeeded()) return t('settings.bind.pending', { now: actual, next: nextHost() });
         return sameHost(actual, entry.on) ? actual : t('settings.bind.chosen', { now: actual, chosen: entry.on });
     }
 
@@ -115,10 +123,13 @@
     }
 
     function refresh(done) {
-        // Ask the service where it listens; a failed answer leaves the rows marked as unknown
-        window.__twkShared.fetchJson('/__tweaks/status').then(function (status) {
+        // Ask the service where it listens and what its next start will use; a failed answer leaves the rows marked as unknown
+        repaint = done || repaint;
+        return window.__twkShared.fetchJson('/__tweaks/status').then(function (status) {
             actual = status && typeof status.bound === 'string' ? status.bound : null;
-            done();
+            var choice = status && status.bindChoice;
+            upcoming = choice && typeof choice === 'object' ? choice : null;
+            repaint();
         });
     }
 
@@ -141,13 +152,21 @@
         return true;
     }
 
+    function announce() {
+        // Says what the service will do at its next start with the choice the viewer just made
+        var t = window.__twkI18n.t;
+        if (upcoming && typeof upcoming.next === 'string' && !sameHost(upcoming.next, wantedHost())) {
+            window.__twkShared.notify(t('settings.bind.notstored', { next: upcoming.next }), confirmMs());
+        } else if (restartNeeded()) {
+            window.__twkShared.notify(t('settings.bind.saved', { host: actual }), confirmMs());
+        }
+    }
+
     function onChanged(event) {
-        // After a bind choice the service keeps listening where it does; the notice says so and names where it listens now
+        // After a bind choice the service stores it and keeps listening where it does; ask it again once its answer to the post arrived
         var key = event && event.detail && event.detail.key;
         if (key !== LAN_KEY && key !== HOST_KEY) return;
-        if (actual !== null && !restartNeeded()) return;
-        var where = actual === null ? '?' : actual;
-        window.__twkShared.notify(window.__twkI18n.t('settings.bind.saved', { host: where }), confirmMs());
+        Promise.resolve(window.__twkLastServiceSend).then(function () { return refresh(); }).then(announce);
     }
 
     sanitize();

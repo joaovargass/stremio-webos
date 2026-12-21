@@ -60,6 +60,8 @@
                 ['servers.bindLan', 'servers.bindHost'].forEach(function(key) {
                     if (saved[key] !== undefined) body[key] = saved[key];
                 });
+                // A saved On exists only after the Settings warning and second OK, so it carries the confirmation the service stores with it
+                if (saved['servers.bindLan'] === true) body['servers.bindLanConfirmed'] = true;
                 return body;
             }
             window.__twkSendServiceOverrides = function() {
@@ -69,10 +71,15 @@
                 xhr.setRequestHeader('X-Lan-Pair', '1');
                 var lanToken = __twkLanDeviceToken();
                 if (lanToken) xhr.setRequestHeader('Authorization', 'Bearer ' + lanToken);
-                xhr.onreadystatechange = function() {
-                    if (xhr.readyState !== 4 || xhr.status !== 403) return;
-                    if (window.__twkLanPair && window.__twkLanPair.overridesStatus) window.__twkLanPair.overridesStatus(xhr.status, lanToken);
-                };
+                // Settings reads this promise to ask the service about its next start once the post was answered
+                window.__twkLastServiceSend = new Promise(function(resolve) {
+                    xhr.onreadystatechange = function() {
+                        if (xhr.readyState !== 4) return;
+                        resolve();
+                        if (xhr.status !== 403) return;
+                        if (window.__twkLanPair && window.__twkLanPair.overridesStatus) window.__twkLanPair.overridesStatus(xhr.status, lanToken);
+                    };
+                });
                 xhr.send(JSON.stringify(__twkWithSavedBind({
                     'servers.useLan': (tweaks.servers || {}).useLan !== false,
                     'readAhead.enabled': (tweaks.readAhead || {}).enabled !== false,

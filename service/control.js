@@ -3,6 +3,7 @@ var url = require('url');
 var state = require('./state');
 var net = require('./network-addresses');
 var bindHost = require('./bind-host');
+var bindStore = require('./bind-choice-store');
 
 function bodyLimit() {
     return (state.tweaks.servers || {}).bodyMaxBytes || 262144;
@@ -260,8 +261,57 @@ function applyLoopbackOverrides(overrides) {
     return invalid;
 }
 
+function storedOrDefault() {
+    var choice = state.bindChoice;
+    if (choice.stored) return choice.stored;
+    var defaults = choice.defaults || {};
+    return {
+        bindLan: false,
+        bindHost: bindHost.validBindHost(defaults.bindHost) ? defaults.bindHost : '127.0.0.1',
+        lanConfirmed: false
+    };
+}
+
+// What the viewer's posted bind keys would store: a LAN choice counts only with the Settings confirmation marker
+function bindChoiceFrom(overrides) {
+    var lan = overrides['servers.bindLan'];
+    var host = overrides['servers.bindHost'];
+    var hasLan = typeof lan === 'boolean';
+    var hasHost = bindHost.validBindHost(host);
+    if (!hasLan && !hasHost) return undefined;
+    var current = storedOrDefault();
+    var confirmed = overrides['servers.bindLanConfirmed'] === true;
+    var next = {
+        bindLan: hasLan ? lan : current.bindLan,
+        bindHost: hasHost ? host : current.bindHost,
+        lanConfirmed: hasLan ? lan && confirmed : current.lanConfirmed
+    };
+    return next.bindLan && !next.lanConfirmed ? null : next;
+}
+
+function sameChoice(a, b) {
+    return !!a && !!b && a.bindLan === b.bindLan && a.bindHost === b.bindHost && a.lanConfirmed === b.lanConfirmed;
+}
+
+// Keeps the viewer's network access choice for the next start. The running listener is never rebound.
+// Returns undefined when the request carried no bind key, else whether the choice is stored now.
+function persistBindChoice(overrides) {
+    var next = bindChoiceFrom(overrides);
+    if (next === undefined) return undefined;
+    if (next === null) return false;
+    if (sameChoice(next, state.bindChoice.stored)) return true;
+    try {
+        bindStore.write(state.bindChoice.dir, state.bindChoice.webRoot, next);
+    } catch (err) {
+        console.error('[service] The network access choice could not be saved (' + (err && err.reason ? err.reason : 'write') + '), so it applies until the service restarts');
+        return false;
+    }
+    state.bindChoice.stored = next;
+    return true;
+}
+
 function loopbackOverrideKeys() {
-    return ['servers.useLan', 'subtitles.allowHttp', 'devMode.keepAlive', 'servers.secure', 'servers.discover.enabled', 'debug.detail', 'servers.bindLan', 'servers.bindHost', 'servers.coreUrl', 'servers.publicOrigins', 'servers.lanPair'];
+    return ['servers.useLan', 'subtitles.allowHttp', 'devMode.keepAlive', 'servers.secure', 'servers.discover.enabled', 'debug.detail', 'servers.bindLan', 'servers.bindHost', 'servers.bindLanConfirmed', 'servers.coreUrl', 'servers.publicOrigins', 'servers.lanPair'];
 }
 
 function refusedLoopbackKeys(overrides) {
@@ -273,14 +323,19 @@ function serveOverrides(req, res) {
     readBody(req, res, function(overrides) {
         var refused = [];
         applyPlaybackOverrides(overrides);
-        if (lanPair.trustedLocal(req)) refused = applyLoopbackOverrides(overrides);
-        else refused = refusedLoopbackKeys(overrides);
+        var saved;
+        if (lanPair.trustedLocal(req)) {
+            refused = applyLoopbackOverrides(overrides);
+            saved = persistBindChoice(overrides);
+        } else {
+            refused = refusedLoopbackKeys(overrides);
+        }
         if (!net.lanAllowed()) {
             clearRoutes();
             require('./servers').selectUpstream();
         }
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ useLan: net.lanAllowed(), readAhead: state.readAhead.config.enabled, peerBoost: (state.tweaks.peerBoost || {}).enabled !== false, refused: refused }));
+        res.end(JSON.stringify({ useLan: net.lanAllowed(), readAhead: state.readAhead.config.enabled, peerBoost: (state.tweaks.peerBoost || {}).enabled !== false, refused: refused, bindSaved: saved }));
     });
 }
 
