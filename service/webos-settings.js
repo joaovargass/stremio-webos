@@ -75,6 +75,7 @@
             ['servers.discover.enabled'],
             ['servers.secure'],
             ['servers.pair', null, null, 'action'],
+            ['addons.syncTimeoutMs', [15000, 30000, 60000, 120000], 'addonsTimeout'],
             ['doctor.startOnLanWhenHeavy'],
             ['devMode.keepAlive']
         ] },

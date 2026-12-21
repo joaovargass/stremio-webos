@@ -71,6 +71,7 @@ service/              # webOS service
   webos-shared.js     # Loaded first of the tweaks: panel stack (Back closes the top panel), panel frame and button, notice toast, shared helpers (pageServerUrl uses the page origin off loopback)
   webos-lan-pair.js   # Non-loopback LAN pairing keypad and Authorization for /__tweaks (loopback TV: no-op)
   webos-guest-login.js # Guest login button on the account screen: a local session opens Home, search and details
+  webos-addons-sync.js # Add-ons Sync waits for AddonsPulledFromAPI on onCoreEvent, then success or failure (timeout: addons.syncTimeoutMs)
   webos-shell-bridge.js # Samsung shell postMessage key bridge and shell-ready ping; no-op when the page is not in an iframe
   webos-i18n.js       # Translation lookup and English dictionary; texts follow the Stremio interface language
   webos-i18n-pt.js    # Brazilian Portuguese dictionary entries registered into webos-i18n.js (load after it)
@@ -247,6 +248,10 @@ Lets `window.__stremioPickSubtitles` choose the subtitle track before the player
 ### webos-resume-position.patch
 
 The WebOsVideo `loadedmetadata` handler seeks to the position the player opened with. A reload by the tweaks (stall retry, HLS conversion, LAN reroute) sets `A.__twkResumeMs` first, so the player resumes where playback was instead of jumping back to an old library position.
+
+### webos-addons-sync-result.patch
+
+The add-ons screen Sync button dispatched `syncAddons` and toasted success in the same turn, so a failed or hanging pull still looked successful and `STREMIO_TV_ADDONS_SYNC_FAILED` never appeared. `dispatch` only posts the action to the worker and resolves when the message is delivered; the wasm call returns nothing, so that promise is not the pull result. The core reports the result as `AddonsPulledFromAPI` (or an `Error` whose source is that event) on `window.onCoreEvent`. The patch hands the press to `window.__twkAddonsSync` (`webos-addons-sync.js`), which waits for that event (or `addons.syncTimeoutMs`) and then shows success or failure.
 
 ### webos-sync-user-args.patch
 

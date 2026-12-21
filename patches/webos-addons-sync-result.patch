@@ -1,0 +1,15 @@
+--- addons.chunk.js
++++ addons.chunk.js
+@@ -36,10 +36,8 @@
+                 } = (0, d.B)(), e = (0, r.Y)(), {
+                     ctx: t
+                 } = (0, l.gK)(), c = () => {
+-                    t.syncAddons(), e.show({
+-                        title: n("STREMIO_TV_ADDONS_SYNC_ADDONS"),
+-                        message: n("STREMIO_TV_ADDONS_SYNC_SUCCESS")
+-                    })
++                    // Success and failure toasts wait for AddonsPulledFromAPI (webos-addons-sync.js)
++                    window.__twkAddonsSync(t, e, n)
+                 };
+                 return (0, a.a0)(o.YW, {
+                     get class() {

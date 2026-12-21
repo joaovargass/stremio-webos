@@ -95,6 +95,9 @@
         "enabled": true,
         "waitMs": 500
     },
+    "addons": {
+        "syncTimeoutMs": 30000
+    },
     "prewarm": {
         "enabled": true,
         "warmBytes": 4194304,
