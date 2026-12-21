@@ -1,8 +1,13 @@
 pattern	kind	purpose	owner	lifecycle	detail
 AGENTS.md	instruction file	Project rules and generated standing-context block	orchestrator	permanent	versioned copy in stremio-webos/tooling/agent-config
+.claude/rules/**	agent configuration	Claude Code path-scoped pointers to folder AGENTS.md and repository standards	path-scoped-rules unit	permanent	versioned copy in stremio-webos/tooling/agent-config
 .claude/**	agent configuration	Claude Code project hooks and settings	orchestrator	permanent	versioned copy in stremio-webos/tooling/agent-config
 .codex/**	agent configuration	Codex project hook file	orchestrator	permanent	versioned copy in stremio-webos/tooling/agent-config
 .cursor/hooks.json	agent configuration	Cursor project hooks for git main-branch and delete protections	unit	permanent	
+.cursor/rules/service-folder.mdc	agent configuration	Cursor path-scoped pointer to service folder AGENTS.md	path-scoped-rules unit	permanent	versioned copy in stremio-webos/tooling/agent-config
+.cursor/rules/samsung-folder.mdc	agent configuration	Cursor path-scoped pointer to samsung folder AGENTS.md	path-scoped-rules unit	permanent	versioned copy in stremio-webos/tooling/agent-config
+.cursor/rules/macapp-folder.mdc	agent configuration	Cursor path-scoped pointer to macapp folder AGENTS.md	path-scoped-rules unit	permanent	versioned copy in stremio-webos/tooling/agent-config
+.cursor/rules/repository-standards.mdc	agent configuration	Cursor path-scoped pointer to repository standards	path-scoped-rules unit	permanent	versioned copy in stremio-webos/tooling/agent-config
 .cursor/**	agent configuration	Cursor project rule	orchestrator	permanent	versioned copy in stremio-webos/tooling/agent-config
 .opencode/plugins/lg-tv-guard/runtime.ts	agent configuration	Shared state and on-change hook logging for the OpenCode guard plugin	unit	permanent	
 .opencode/plugins/lg-tv-guard/protect.ts	agent configuration	OpenCode shell deny for push to main and deletes outside scratch roots	unit	permanent	
@@ -1264,6 +1269,11 @@ tmp/stremio-webos25/harness/implementation/source-prompt-research.sh.bak	backup	
 tmp/stremio-webos25/harness/implementation/source-codex-hooks.json.bak	backup	Pre-edit source Codex hook config	unit	transient	
 tmp/stremio-webos25/harness/implementation/pairing-wiring-split-notes.md	notes	Worker notes for SAS-HYBRID-8 pairing product-wiring unit split	pairing-wiring-split unit	transient	Planning only; product files not edited
 tmp/stremio-webos25/harness/implementation/pairing-wiring-split.md	report	Implementation unit split for remaining SAS-HYBRID-8 pairing product-wiring gaps	pairing-wiring-split unit	transient	Units of at most 30 minutes; product files not edited
+tmp/stremio-webos25/harness/implementation/pairing-pw01-*.md	evidence	Pairing protocol primitives implementation notes and acceptance evidence	Pairing protocol primitives (PW-01)	permanent	
+tmp/stremio-webos25/harness/implementation/local-ci-checks-notes.md	notes	Working notes for the local CI file-kind checks unit	local-ci-checks worker	transient	
+tmp/stremio-webos25/harness/implementation/local-ci-checks-evidence.md	evidence	Results of wiring shellcheck ruff plutil xmllint json actionlint and macapp retry checks	local-ci-checks worker	consolidate	
+tmp/stremio-webos25/harness/implementation/path-rules-notes.md	note	Worker notes for path-scoped provider rules	path-scoped-rules unit	transient	
+tmp/stremio-webos25/harness/implementation/path-rules-evidence.md	evidence	Evidence for path-scoped provider rules	path-scoped-rules unit	transient	
 tmp/stremio-webos25/harness/**	harness data	Gate, TV batch, tests and run data (first match wins: earlier specific rows keep their own lifecycle)	orchestrator	transient	classified at the reorganization: used by the final plan or deleted
 tmp/stremio-webos25/shots/**	evidence	Screenshots of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
 tmp/stremio-webos25/videos/**	evidence	Videos of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
@@ -1312,3 +1322,4 @@ tmp/stremio-webos25/runs/reproducible-lg_ATT-002/evidence.log	evidence	ATT-002 s
 tmp/stremio-webos25/runs/reproducible-lg_ATT-002/evidence.log.sha256	evidence	ATT-002 evidence log digest	ATT-002	permanent	
 tmp/stremio-webos25/agent-config/model-tiers.json	config	Model tier catalogue with launch-time discovery	CFGP-029 implementation	permanent	
 tmp/stremio-webos25/runs/periodic-audit-*/process-list.tsv	audit-run	Read-only process lists with parent, owner, location and command for scheduled audits	orchestrator	transient	Keep until the corresponding process findings are verified and folded into the audit record
+.opencode/instructions/**	agent configuration	OpenCode thin pointers to folder AGENTS.md and repository standards	path-scoped-rules unit	permanent	versioned copy in stremio-webos/tooling/agent-config

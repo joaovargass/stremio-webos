@@ -1,0 +1,7 @@
+---
+description: Samsung shell folder rules
+globs: stremio-webos/samsung/**
+alwaysApply: false
+---
+
+Follow @stremio-webos/samsung/AGENTS.md.

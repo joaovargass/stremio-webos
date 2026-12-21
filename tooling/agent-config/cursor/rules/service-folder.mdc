@@ -1,0 +1,7 @@
+---
+description: Service folder rules for the Node host and webOS service
+globs: stremio-webos/service/**
+alwaysApply: false
+---
+
+Follow @stremio-webos/service/AGENTS.md. When the file is under `stremio-webos/service/www/`, also follow @stremio-webos/service/www/AGENTS.md.
