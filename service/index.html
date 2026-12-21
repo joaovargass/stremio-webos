@@ -4,7 +4,11 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>BombaFlix</title>
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#141414">
+    <link rel="apple-touch-icon" href="icon256.png">
     <script>window.__STREMIO_SERVER_URL__ = (function () {
+        if (location.protocol === 'https:') return location.origin;
         var host = location.hostname;
         if (host === '127.0.0.1' || host === 'localhost' || host === '[::1]' || host === '::1') return 'http://127.0.0.1:8080';
         return location.origin;

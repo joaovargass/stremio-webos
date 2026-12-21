@@ -242,7 +242,32 @@ function checkJavaScriptStrings(label, content) {
   }
 }
 
+function checkWebManifest(root) {
+  const manifestPath = "service/www/manifest.json";
+  const manifest = readJson(root, manifestPath);
+  if (!manifest) return;
+  checkBrandAsset(root, "service/manifest.json", manifestPath);
+  expectValue("Web app name", manifest.name, BRAND);
+  expectValue("Web app short name", manifest.short_name, BRAND);
+  for (const field of ["id", "start_url", "scope"]) {
+    expectValue(`Web app ${field}`, manifest[field], "/");
+  }
+  const icons = Array.isArray(manifest.icons) ? manifest.icons : [];
+  if (!icons.some(icon => icon.src === "/icon512.png")) failures.push("Missing 512px web icon");
+  for (const icon of icons) {
+    const match = /^\/icon(\d+)\.png$/.exec(icon.src);
+    if (!match) {
+      failures.push("Unexpected web icon path");
+      continue;
+    }
+    const size = Number(match[1]);
+    expectValue("Web icon size", icon.sizes, `${size}x${size}`);
+    checkPngDimensions(root, `service/www${icon.src}`, size, size);
+  }
+}
+
 function checkBuiltOutput(root) {
+  checkWebManifest(root);
   const www = path.join(root, "service", "www");
   const index = readText(root, "service/www/index.html");
   if (index !== null) checkHtmlTitle("service/www/index.html", index);

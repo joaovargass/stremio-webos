@@ -32,7 +32,7 @@ samsung/              # Tizen 5.0 TV web widget — local shell, remote client i
 macapp/               # macOS Tauri v2 shell — WKWebView loads the home-server Theater URL
   dist/index.html     # Local retry page when the Node host is not reachable (no network use)
   dist/retry.css      # Retry-page tokens (same names as app/index.html)
-  dist/retry.js       # Retry button; navigates to the configured http(s) origin
+  dist/retry.js       # The retry button signals the existing background probe
   src-tauri/          # Rust host, tauri.conf.json, Info.plist ATS loopback exceptions, empty remote capability
   AGENTS.md           # Folder rules for the Mac shell
 
@@ -63,7 +63,8 @@ service/              # webOS service
   embedsubs-matroska.js # Matroska head parsing and cue text for embedded subtitles (embedsubs.js)
   answercache.js      # Short-lived RAM copies of repeated server answers (subtitle hash, track list, HLS start)
   servicelog.js       # Service log rings per level (debug.ring), streaming server requests as sentences with the raw line kept
-  index.html          # Theater entry point (sets __STREMIO_SERVER_URL__ to the page origin off loopback, else 127.0.0.1:8080; loads tweaks.json + saved on/off choices)
+  index.html          # Theater entry point uses the page origin on HTTPS or off loopback and the TV server on loopback HTTP
+  manifest.json       # BombaFlix standalone web app metadata and local icons from brand/
   tweaks.json         # Defaults for every tweak, shared by launch.js and the frontend
   webos-shared.js     # Loaded first: panel stack (Back closes the top panel), panel frame and button, notice toast, shared helpers (pageServerUrl uses the page origin off loopback)
   webos-lan-pair.js   # Non-loopback LAN pairing keypad and Authorization for /__tweaks (loopback TV: no-op)
@@ -113,6 +114,7 @@ service/              # webOS service
 patches/              # Patches applied to Vidaa frontend files during build (alphabetical order)
 
 mac/                  # Optional dedicated streaming server for a Mac on the same LAN
+  Caddyfile.example   # Local HTTPS development proxy on 127.0.0.1 with Host and Origin checks
   install.sh          # Installs the patched server, the sync service and launchd agents (idempotent, restarts only changed agents)
   patch-server.py     # Makes server.js listen on STREMIO_PORT
   subsync.js          # Subtitle sync service (ffmpeg audio window + ffsubsync), port 11481

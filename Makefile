@@ -83,7 +83,7 @@ check-profiles:
 	@node tools/target-profiles/check_profiles.mjs --profile lg-chrome68
 	@node tools/target-profiles/check_profiles.mjs --profile lg-chrome120
 
-service/www/.build-$(VIDAA_REF).stamp: $(SERVER_STAMP) $(PATCH_DEPS) patches service/www-rule.md $(BRAND_DEPS) service/index.html tools/apply-palette.py tools/apply-brand.py tools/check-brand-build.cjs Makefile $(addprefix service/,$(TWEAKS))
+service/www/.build-$(VIDAA_REF).stamp: $(SERVER_STAMP) $(PATCH_DEPS) patches service/www-rule.md $(BRAND_DEPS) service/index.html service/manifest.json tools/apply-palette.py tools/apply-brand.py tools/check-brand-build.cjs Makefile $(addprefix service/,$(TWEAKS))
 	@echo "==> Downloading Vidaa frontend..."
 	@set -e; \
 	echo "VIDAA_SHA256=$(VIDAA_SHA256)"; \
@@ -113,6 +113,7 @@ service/www/.build-$(VIDAA_REF).stamp: $(SERVER_STAMP) $(PATCH_DEPS) patches ser
 		[ "$$found" = 1 ] || { echo "ERROR: Vidaa extract has no $$pat" >&2; exit 1; }; \
 	done; \
 	cp service/index.html "$$www/index.html"; \
+	cp service/manifest.json brand/icon*.png "$$www/"; \
 	for f in $(TWEAKS); do cp "service/$$f" "$$www/$$f" || exit 1; done; \
 	vflag=; \
 	if patch -v 2>&1 | grep -q Apple; then vflag="-V none"; fi; \

@@ -391,7 +391,7 @@
         cssUrl: cssUrl,
         isTextField: isTextField,
         pageServerUrl: function (fallback) {
-            // Non-loopback page origins use this origin; TV loopback keeps the given URL
+            if (location.protocol === 'https:') return location.origin;
             var host = location.hostname;
             return (host === '127.0.0.1' || host === 'localhost' || host === '[::1]' || host === '::1') ? fallback : location.origin;
         }
