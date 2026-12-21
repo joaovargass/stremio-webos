@@ -21,7 +21,7 @@ const correctness = {
 export default [
   {
     // service/server.js is downloaded at build time; service/mlkem.cjs is generated crypto glue.
-    ignores: ["node_modules/**", "service/www/**", "service/server.js", "service/bin/**", "service/mlkem.cjs"],
+    ignores: ["node_modules/**", "service/www/**", "service/server.js", "service/bin/**", "service/mlkem.cjs", "service/pairing/vendor/**"],
   },
   {
     // Browser scripts loaded by the TV page: Chrome 68 syntax only.

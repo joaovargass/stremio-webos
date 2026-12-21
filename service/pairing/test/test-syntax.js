@@ -80,9 +80,12 @@ function run() {
     path.join(root, 'phone-sha256.js'),
     path.join(root, 'phone-hash.js'),
     path.join(root, 'phone-flow.js'),
+    path.join(root, 'phone-crypto.js'),
     path.join(root, 'phone-ui.js'),
     path.join(root, 'test', 'test-http.js'),
     path.join(root, 'test', 'test-phone-page.js'),
+    path.join(root, 'test', 'test-phone-crypto.js'),
+    path.join(root, 'test', 'support', 'phone-browser.js'),
     path.join(root, 'test', 'test-syntax.js'),
     path.join(root, 'test', 'support', 'http-client.js'),
     path.join(root, 'test', 'support', 'http-fixture.js')
