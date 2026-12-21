@@ -1,7 +1,9 @@
 var fs = require('fs');
 var http = require('http');
+var os = require('os');
 var path = require('path');
 var state = require('./state');
+var util = require('./launch-util');
 
 var HAS_RM_SYNC = typeof fs.rmSync === 'function';
 
@@ -26,25 +28,39 @@ function rmTree(target) {
         return;
     }
     var stat;
-    try { stat = fs.statSync(target); } catch (err) { if (err.code === 'ENOENT') return; throw err; }
-    if (stat.isFile() || !stat.isDirectory()) return fs.unlinkSync(target);
+    // lstat: a symbolic link is removed itself, never followed into the folder it points to
+    try { stat = fs.lstatSync(target); } catch (err) { if (err.code === 'ENOENT') return; throw err; }
+    if (stat.isSymbolicLink() || !stat.isDirectory()) return fs.unlinkSync(target);
     fs.readdirSync(target).forEach(function(name) { rmTree(path.join(target, name)); });
     fs.rmdirSync(target);
 }
 
+function appRoot() {
+    // The plain Node host has no APP_PATH: its disposable cache then lives in the system temp folder
+    return process.env.APP_PATH || path.join(os.tmpdir(), 'stremio-webos');
+}
+
 function cacheRoot() {
-    return path.join(process.env.APP_PATH, 'stremio-cache');
+    return path.join(appRoot(), 'stremio-cache');
 }
 
 function ensureCacheDir(hash) {
+    if (!/^[0-9a-f]{40}$/i.test(String(hash))) return console.error('[torrents] Refused a cache folder name that is not a torrent hash');
     try { mkdirAll(path.join(cacheRoot(), hash)); } catch (err) { console.error('[torrents] Could not create the cache folder of ' + state.serviceLog.torrentName(hash) + ': ' + err.message); }
 }
 
+function folderTime(target) {
+    // Null for an entry removed since the listing (another prune, the torrent server)
+    try { return fs.statSync(target).mtimeMs; } catch (_) { return null; }
+}
+
 function pruneCache(keep) {
+    // An omitted or invalid count removes nothing: slice(undefined) would remove every folder
+    if (!Number.isInteger(keep) || keep < 1) return console.warn('[torrents] Cache pruning skipped: the number of folders to keep is not a positive whole number');
     var root = cacheRoot();
     var dirs = [];
     try {
-        dirs = fs.readdirSync(root).map(function(name) { return { name: name, at: fs.statSync(path.join(root, name)).mtimeMs }; });
+        dirs = fs.readdirSync(root).map(function(name) { return { name: name, at: folderTime(path.join(root, name)) }; }).filter(function(dir) { return dir.at !== null; });
     } catch (_) {
         return;
     }
@@ -53,13 +69,27 @@ function pruneCache(keep) {
     });
 }
 
+function readSettingsObject(file) {
+    // Anything that is not a JSON object (null, a number, an array) counts as no settings
+    var parsed = null;
+    try { parsed = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (_) {}
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+}
+
+function writeFileAtomic(file, text) {
+    // Written beside the target and renamed over it: a crash mid-write cannot leave a truncated file
+    var temp = file + '.' + process.pid + '.tmp';
+    fs.writeFileSync(temp, text);
+    fs.renameSync(temp, file);
+}
+
 function seedServerSettings() {
+    if (!process.env.APP_PATH) return console.log('[service] No APP_PATH: the streaming server settings file is not seeded');
     var file = path.join(process.env.APP_PATH, 'server-settings.json');
-    var settings = {};
-    try { settings = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (_) {}
+    var settings = readSettingsObject(file);
     if (settings.transcodeHardwareAccel === false) return;
     settings.transcodeHardwareAccel = false;
-    try { fs.writeFileSync(file, JSON.stringify(settings, null, 4)); } catch (err) { console.error('[service] Could not write the streaming server settings: ' + err.message); }
+    try { writeFileAtomic(file, JSON.stringify(settings, null, 4)); } catch (err) { console.error('[service] Could not write the streaming server settings: ' + err.message); }
 }
 
 function postServerSettings(changes, retry) {
@@ -81,7 +111,8 @@ function torrentProfileRetry(attempt, reason) {
 
 function settingsDiff(profile, values) {
     var changes = {};
-    Object.keys(profile).forEach(function(key) { if (values[key] !== profile[key]) changes[key] = profile[key]; });
+    // Compared as text: the server answers "1" where the profile holds 1, which is no change
+    Object.keys(profile).forEach(function(key) { if (String(values[key]) !== String(profile[key])) changes[key] = profile[key]; });
     return changes;
 }
 
@@ -103,17 +134,22 @@ function readServerSettings(res, profile, retry) {
     res.setEncoding('utf8');
     res.on('data', function(part) {
         size += part.length;
-        if (size <= cap) body += part;
+        if (size > cap) {
+            res.destroy();
+            return retry('settings answer too large');
+        }
+        body += part;
     });
     res.on('error', function() { retry('connection error'); });
-    res.on('end', function() { if (size > cap) return retry('settings answer too large'); patchFromSettingsBody(body, profile, retry); });
+    res.on('end', function() { patchFromSettingsBody(body, profile, retry); });
 }
 
 function applyTorrentProfile(attempt) {
     var profile = state.tweaks.torrentProfile;
     if (!profile) return;
     attempt = attempt || 1;
-    var retry = function(reason) { torrentProfileRetry(attempt, reason); };
+    // util.once: a request that fails and also times out schedules one follow-up, not two
+    var retry = util.once(function(reason) { torrentProfileRetry(attempt, reason); });
     var req = http.get({ hostname: '127.0.0.1', port: 11470, path: '/settings', timeout: 10000 }, function(res) {
         readServerSettings(res, profile, retry);
     });

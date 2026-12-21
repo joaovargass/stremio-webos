@@ -10,6 +10,7 @@ var http = require('http');
 var secure = require('./securechannel');
 
 var settings = { gatewayPort: 11483, ports: [11480, 11481, 11482], required: function() { return false; }, timeoutMs: 6000, missMs: 30000, pairCodeDigits: 10, pairFailLimit: 5, pairWindowFailLimit: 10 };
+var MAX_PAIRINGS = 16;
 var pairings = [];
 var routes = {};
 var misses = {};
@@ -28,9 +29,9 @@ function exportKeys() {
 function restore(saved) {
     // The keys live in memory; the page keeps the copy and hands it back whenever this service has none (it starts empty)
     if (pairings.length || !saved || !Array.isArray(saved.pairings)) return;
-    pairings = saved.pairings.filter(function(p) { return p && /^[0-9a-f]{64}$/.test(p.psk); }).map(function(p) {
+    pairings = saved.pairings.filter(function(p) { return p && /^[0-9a-f]{64}$/.test(p.psk); }).slice(0, MAX_PAIRINGS).map(function(p) {
         var psk = Buffer.from(p.psk, 'hex');
-        return { psk: psk, name: String(p.name || '').slice(0, 80), pairedAt: p.pairedAt, keyId: secure.keyIdOf(psk).toString('hex') };
+        return { psk: psk, name: String(p.name || '').slice(0, 80), pairedAt: typeof p.pairedAt === 'string' ? p.pairedAt.slice(0, 40) : '', keyId: secure.keyIdOf(psk).toString('hex') };
     });
     routes = {};
     misses = {};
@@ -99,16 +100,19 @@ function stopPairing() {
     pairing = null;
 }
 
+function uniformDigit(limit, modulus, offset) {
+    // Bytes at or above `limit` are redrawn, so every value below `modulus` is equally likely (limit is a multiple of modulus)
+    var byte = crypto.randomBytes(1)[0];
+    while (byte >= limit) byte = crypto.randomBytes(1)[0];
+    return (byte % modulus) + offset;
+}
+
 function randomPairCode() {
-    // Length is PAIR_CODE_DIGITS in securechannel.js, the same constant the gateway and pair.sh use
+    // Length is PAIR_CODE_DIGITS in securechannel.js, the same constant the gateway and pair.sh use.
+    // The first digit is 1 to 9 (243 = 9 x 27) and the rest 0 to 9 (250 = 10 x 25), so no digit is favoured
     var n = secure.PAIR_CODE_DIGITS;
-    var out = '';
-    while (out.length < n) {
-        var byte = crypto.randomBytes(1)[0];
-        if (byte >= 250) continue;
-        out += String(byte % 10);
-    }
-    if (out.charAt(0) === '0') out = '1' + out.slice(1);
+    var out = String(uniformDigit(243, 9, 1));
+    while (out.length < n) out += String(uniformDigit(250, 10, 0));
     return out;
 }
 
@@ -119,20 +123,36 @@ function notePairingFail(session, host) {
     if (session.totalFails >= session.windowFailLimit) stopPairing();
 }
 
+function logText(value) {
+    // The name comes from the computer: control characters would forge log lines
+    return String(value || '').replace(/[\u0000-\u001f\u007f]/g, '?').slice(0, 80);
+}
+
 function rememberPairing(channel) {
     var psk = channel.psk;
-    pairings = pairings.filter(function(p) { return p.name !== channel.serverName; }).concat([{ psk: psk, name: channel.serverName, pairedAt: new Date().toISOString(), keyId: secure.keyIdOf(psk).toString('hex') }]);
+    var name = String(channel.serverName || '').slice(0, 80);
+    pairings = pairings.filter(function(p) { return p.name !== name; }).concat([{ psk: psk, name: name, pairedAt: new Date().toISOString(), keyId: secure.keyIdOf(psk).toString('hex') }]).slice(-MAX_PAIRINGS);
     routes = {};
     misses = {};
     channel.destroy();
-    console.log('[secure] Paired with ' + (channel.serverName || 'a computer'));
+    console.log('[secure] Paired with ' + (logText(name) || 'a computer'));
     stopPairing();
 }
 
 function onPairChannel(session, host, err, channel, step) {
-    if (err || pairing !== session) {
-        if (err) notePairingFail(session, host);
+    if (err) {
+        notePairingFail(session, host);
         return step();
+    }
+    if (pairing !== session) {
+        // The window ended or restarted while this handshake was in flight: its channel and key are dropped, not kept
+        channel.destroy();
+        return step();
+    }
+    if (Date.now() > session.expiresAt) {
+        channel.destroy();
+        session.busy = false;
+        return stopPairing();
     }
     rememberPairing(channel);
     session.busy = false;

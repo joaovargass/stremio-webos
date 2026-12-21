@@ -32,15 +32,20 @@ function processHealth() {
     return { uptimeS: Math.round(process.uptime()), rssMb: Math.round(process.memoryUsage().rss / 1048576), fds: fds, handles: handles };
 }
 
+function withoutCredentials(parsed) {
+    // The status is served to paired devices: a user:password inside an upstream address never leaves the TV
+    return parsed ? Object.assign({}, parsed, { auth: null }) : parsed;
+}
+
 function serveStatus(reqUrl, res) {
-    res.writeHead(200, { 'Content-Type': 'application/json' });
+    // Everything is built before the 200 is written, so a failure cannot leave a half-written answer
     var transcoder = routing.pickTranscoder(state.upstream);
     var subsync = subsyncRoutes.subsyncServer(state.upstream);
     var status = {
-        upstream: url.format(state.upstream),
+        upstream: url.format(withoutCredentials(state.upstream)),
         candidates: state.serverStatus,
-        transcoder: transcoder ? url.format(transcoder) : null,
-        subsync: subsync ? url.format(subsync) : null,
+        transcoder: transcoder ? url.format(withoutCredentials(transcoder)) : null,
+        subsync: subsync ? url.format(withoutCredentials(subsync)) : null,
         fallback: routing.remoteFallback(),
         routes: state.routes,
         activeStreams: state.activeStreams,
@@ -52,6 +57,7 @@ function serveStatus(reqUrl, res) {
         }, {})
     };
     if (url.parse(reqUrl, true).query.health) status.health = processHealth();
+    res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(status));
 }
 

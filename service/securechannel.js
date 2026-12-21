@@ -222,8 +222,8 @@ function readExactly(raw, bytes, timeoutMs, callback) {
     raw.on('close', onClose);
 }
 
-function waitForRecord(channel, expected, timeoutMs, callback) {
-    // The first control record of a new channel
+// The first control record of a new channel; `rest` holds bytes that came with the handshake, read once the listener exists
+function waitForRecord(channel, expected, timeoutMs, callback, rest) {
     var done = false;
     var finish = function(err, type, body) {
         if (done) return;
@@ -241,13 +241,14 @@ function waitForRecord(channel, expected, timeoutMs, callback) {
     channel.on('control', onControl);
     channel.on('error', onError);
     channel.on('close', onClose);
+    if (rest && rest.length) channel.receive(rest);
 }
 
 function pairCodeOk(code) {
     return new RegExp('^\\d{' + PAIR_CODE_DIGITS + '}$').test(String(code || ''));
 }
 
-function completePairing(channel, timeoutMs, done) {
+function completePairing(channel, rest, timeoutMs, done) {
     channel.sendRecord(TYPE.PAIR);
     waitForRecord(channel, [TYPE.PAIRED], timeoutMs, function(waitErr, type, body) {
         if (waitErr) return done(waitErr);
@@ -255,14 +256,14 @@ function completePairing(channel, timeoutMs, done) {
         channel.psk = body.slice(0, 32);
         channel.serverName = body.slice(32).toString('utf8');
         done(null, channel);
-    });
+    }, rest);
 }
 
-function completeTargetConnect(channel, options, timeoutMs, done) {
+function completeTargetConnect(channel, rest, options, timeoutMs, done) {
     var port = Buffer.alloc(2);
     port.writeUInt16BE(options.target, 0);
     channel.sendRecord(TYPE.CONNECT, port);
-    waitForRecord(channel, [TYPE.OK], timeoutMs, function(waitErr) { done(waitErr, waitErr ? null : channel); });
+    waitForRecord(channel, [TYPE.OK], timeoutMs, function(waitErr) { done(waitErr, waitErr ? null : channel); }, rest);
 }
 
 function applyServerHello(raw, err, reply, rest, secret, hello, kem, ecdh, pairing, options, timeoutMs, done) {
@@ -277,9 +278,8 @@ function applyServerHello(raw, err, reply, rest, secret, hello, kem, ecdh, pairi
     }
     raw.setTimeout(0);
     var channel = new Channel(raw, keys.clientToServer, keys.serverToClient);
-    if (rest.length) channel.receive(rest);
-    if (pairing) return completePairing(channel, timeoutMs, done);
-    completeTargetConnect(channel, options, timeoutMs, done);
+    if (pairing) return completePairing(channel, rest, timeoutMs, done);
+    completeTargetConnect(channel, rest, options, timeoutMs, done);
 }
 
 function onClientConnected(raw, options, secret, pairing, timeoutMs, done) {
@@ -305,6 +305,8 @@ function connectDone(raw, state, callback, err, channel) {
 function connect(options, callback) {
     var timeoutMs = options.timeoutMs || HANDSHAKE_TIMEOUT_MS;
     var pairing = options.mode === 'pair';
+    var valid = pairing ? pairCodeOk(options.pairingCode) : Buffer.isBuffer(options.psk) && options.psk.length === 32 && Number.isInteger(options.target) && options.target > 0 && options.target < 65536;
+    if (!valid) return process.nextTick(callback, new Error('secure link options are invalid'));
     var secret = pairing ? Buffer.from(String(options.pairingCode), 'utf8') : options.psk;
     var raw = net.connect({ host: options.host, port: options.port });
     var state = { settled: false };
@@ -378,11 +380,10 @@ function onClientHello(raw, options, onReady, err, hello, rest) {
     raw.setTimeout(0);
     raw.write(built.reply);
     var channel = new Channel(raw, built.keys.serverToClient, built.keys.clientToServer);
-    if (rest.length) channel.receive(rest);
     var remote = raw.remoteAddress;
     waitForRecord(channel, mode === MODE_PAIR ? [TYPE.PAIR] : [TYPE.CONNECT], HANDSHAKE_TIMEOUT_MS, function(waitErr, type, body) {
         onAcceptRecord(channel, mode, options, remote, onReady, waitErr, type, body);
-    });
+    }, rest);
 }
 
 // Server side: take a TCP connection. options: lookupPsk(keyId Buffer) -> Buffer|null, pairingCode() -> string|null,

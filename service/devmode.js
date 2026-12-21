@@ -5,9 +5,23 @@ var fs = require('fs');
 var state = require('./state');
 var util = require('./launch-util');
 
+function settingsProblem(settings) {
+    // The timings come from tweaks.json. A missing one is reported, never replaced by a value written here: an undefined connect timer fires at once and fails every renewal
+    var missing = ['connectTimeoutMs', 'answerTimeoutMs', 'retryMs'].filter(function(key) { return !(Number(settings[key]) > 0); });
+    return missing.length ? missing.map(function(key) { return 'devMode.' + key; }).join(', ') + ' missing or not a positive number in tweaks.json' : null;
+}
+
+function resetTarget(settings, token) {
+    // Only an https address is used: https.get throws on any other protocol inside the DNS callback
+    var target = url.parse(settings.resetUrl + '?sessionToken=' + encodeURIComponent(token));
+    return target.protocol === 'https:' && target.hostname ? target : null;
+}
+
 function renewDevMode(attempt) {
     var settings = state.tweaks.devMode || {};
     if (settings.keepAlive === false) return;
+    var problem = settingsProblem(settings);
+    if (problem) return console.warn('[devmode] Cannot renew the Developer Mode session: ' + problem);
     var token = '';
     try { token = fs.readFileSync(settings.tokenPath, 'utf8').trim(); } catch (err) { return console.warn('[devmode] Cannot renew the Developer Mode session: its token is not readable (' + err.code + ')'); }
     if (!/^[0-9A-Za-z]+$/.test(token)) return console.warn('[devmode] Cannot renew the Developer Mode session: its token has an unexpected format');
@@ -15,9 +29,10 @@ function renewDevMode(attempt) {
     var retry = util.once(function(reason) {
         var again = attempt < (settings.retries || 0);
         console.warn('[devmode] Developer Mode renewal attempt ' + attempt + ' failed (' + reason + '), ' + (again ? 'trying again in ' + Math.round(settings.retryMs / 1000) + ' s' : 'next try at the next scheduled renewal'));
-        if (again) setTimeout(function() { renewDevMode(attempt + 1); }, settings.retryMs || 300000);
+        if (again) setTimeout(function() { renewDevMode(attempt + 1); }, settings.retryMs);
     });
-    var target = url.parse(settings.resetUrl + '?sessionToken=' + encodeURIComponent(token));
+    var target = resetTarget(settings, token);
+    if (!target) return console.warn('[devmode] Cannot renew the Developer Mode session: devMode.resetUrl is not an https address');
     dns.lookup(target.hostname, { all: true }, function(err, addresses) {
         if (err) return retry(err.code || err.message);
         renewThrough(target, addresses, settings, attempt, retry);
@@ -47,7 +62,7 @@ function renewThrough(target, addresses, settings, attempt, retry) {
         });
         res.on('end', function() {
             if (size > bodyCap) return retry('answer too large');
-            if (/"result"\s*:\s*"success"/.test(body)) return console.log('[devmode] Developer Mode session renewed through ' + address.address + (attempt > 1 ? ' on attempt ' + attempt : ''));
+            if (res.statusCode === 200 && /"result"\s*:\s*"success"/.test(body)) return console.log('[devmode] Developer Mode session renewed through ' + address.address + (attempt > 1 ? ' on attempt ' + attempt : ''));
             retry('HTTP ' + res.statusCode);
         });
         res.on('error', function(err) { retry(err.code || err.message); });
