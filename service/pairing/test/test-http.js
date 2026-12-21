@@ -20,15 +20,22 @@ function security(res) {
 }
 
 function getPage(suite) {
-  return suite.okAsync('GET /pair is a placeholder with security headers and no CORS', function () {
+  return suite.okAsync('GET /pair serves the phone page with security headers and no CORS', function () {
     return withHttp(function (server, service, addr) {
       return client.get(addr, { path: '/pair?t=deadbeef' }).then(function (res) {
         assert.strictEqual(res.status, 200);
         assert(String(res.headers['content-type']).indexOf('text/html') !== -1);
         var html = res.body.toString('utf8');
-        assert(html.indexOf('placeholder') !== -1);
-        assert(html.indexOf('<script') === -1);
-        assert.strictEqual(html, httpLib.PLACEHOLDER);
+        assert.strictEqual(html.indexOf('placeholder'), -1);
+        assert(html.indexOf('Open Pair a phone on the device first.') !== -1);
+        assert(html.indexOf('/pair?asset=js') !== -1);
+        security(res);
+        noCors(res);
+        return client.get(addr, { path: '/pair?asset=js' });
+      }).then(function (res) {
+        assert.strictEqual(res.status, 200);
+        assert(String(res.headers['content-type']).indexOf('javascript') !== -1);
+        assert(res.body.toString('utf8').indexOf('PairPhoneBytes') !== -1);
         security(res);
         noCors(res);
       });

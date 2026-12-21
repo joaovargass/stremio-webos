@@ -14,6 +14,34 @@ function pathnameOf(raw) {
   return path;
 }
 
+function queryValue(raw, name) {
+  var text = String(raw || '');
+  var q = text.indexOf('?');
+  var search;
+  var hash;
+  var parts;
+  var i;
+  var eq;
+  var key;
+  if (q === -1) return null;
+  search = text.slice(q + 1);
+  hash = search.indexOf('#');
+  if (hash !== -1) search = search.slice(0, hash);
+  parts = search.split('&');
+  for (i = 0; i < parts.length; i += 1) {
+    eq = parts[i].indexOf('=');
+    key = eq === -1 ? parts[i] : parts[i].slice(0, eq);
+    try {
+      if (decodeURIComponent(key) === name) {
+        return decodeURIComponent(eq === -1 ? '' : parts[i].slice(eq + 1));
+      }
+    } catch (err) {
+      return null;
+    }
+  }
+  return null;
+}
+
 function parseHex(value, byteLength) {
   if (typeof value !== 'string') return null;
   if (!/^[0-9a-fA-F]+$/.test(value)) return null;
@@ -97,6 +125,7 @@ function collectChunks(req, maxBody, resolve, reject) {
 
 module.exports = {
   pathnameOf: pathnameOf,
+  queryValue: queryValue,
   parseHex: parseHex,
   mergeHeaders: mergeHeaders,
   send: send,

@@ -75,7 +75,14 @@ function run() {
   var files = [
     path.join(root, 'http.js'),
     path.join(root, 'http-io.js'),
+    path.join(root, 'phone-serve.js'),
+    path.join(root, 'phone-bytes.js'),
+    path.join(root, 'phone-sha256.js'),
+    path.join(root, 'phone-hash.js'),
+    path.join(root, 'phone-flow.js'),
+    path.join(root, 'phone-ui.js'),
     path.join(root, 'test', 'test-http.js'),
+    path.join(root, 'test', 'test-phone-page.js'),
     path.join(root, 'test', 'test-syntax.js'),
     path.join(root, 'test', 'support', 'http-client.js'),
     path.join(root, 'test', 'support', 'http-fixture.js')

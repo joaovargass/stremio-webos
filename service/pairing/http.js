@@ -1,25 +1,17 @@
 'use strict';
 
 // HTTP/1.1 transport for SAS-HYBRID-8 (design Section 5). One message per
-// POST /pair. GET /pair is a placeholder page. Default bind is loopback.
+// POST /pair. GET /pair serves the phone page. Default bind is loopback.
 
 var http = require('http');
 var admission = require('./admission');
 var io = require('./http-io');
+var phonePage = require('./phone-serve');
 
 var SOCKET_IDLE_MS = 190000;
 var HOLD_MS = 60000;
 var OFFER_BYTES = 32;
 var SESSION_BYTES = 16;
-
-var PLACEHOLDER = [
-  '<!DOCTYPE html>',
-  '<html lang="en">',
-  '<head><meta charset="utf-8"><title>Pair a phone</title></head>',
-  '<body><p>Pairing page placeholder. The phone crypto page is not served here.</p></body>',
-  '</html>',
-  ''
-].join('\n');
 
 function PairingHttp(options) {
   if (!options || !options.service) throw new Error('PairingHttp needs a service');
@@ -118,7 +110,13 @@ PairingHttp.prototype.handleGet = function (req, res) {
     io.sendError(res, 403, 'origin');
     return;
   }
-  io.sendHtml(res, PLACEHOLDER);
+  if (phonePage.assetName(io.queryValue(req.url, 'asset')) === 'js') {
+    io.send(res, 200, phonePage.loadJs(), {
+      'Content-Type': 'application/javascript; charset=utf-8'
+    });
+    return;
+  }
+  io.sendHtml(res, phonePage.loadHtml());
 };
 
 PairingHttp.prototype.handlePost = function (req, res) {
@@ -297,6 +295,5 @@ PairingHttp.prototype.sendServiceResult = function (res, result) {
 module.exports = {
   PairingHttp: PairingHttp,
   SOCKET_IDLE_MS: SOCKET_IDLE_MS,
-  HOLD_MS: HOLD_MS,
-  PLACEHOLDER: PLACEHOLDER
+  HOLD_MS: HOLD_MS
 };
