@@ -56,5 +56,6 @@ function extraHostOk(req, normalized, bindLan) {
 }
 
 module.exports = {
-    extraHostOk: extraHostOk
+    extraHostOk: extraHostOk,
+    localHostNames: localHostNames
 };
