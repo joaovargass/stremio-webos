@@ -8,6 +8,7 @@ var crypto = require('crypto');
 var fs = require('fs');
 var path = require('path');
 var lockout = require('./lockout');
+var errors = require('./errors');
 
 function createQueue() {
   var tail = Promise.resolve();
@@ -36,6 +37,7 @@ function StateStore(options) {
   this.queue = createQueue();
   this.state = null;
   this.lockFd = null;
+  this.lockToken = null;
 }
 
 StateStore.prototype.open = function () {
@@ -52,22 +54,45 @@ StateStore.prototype.open = function () {
 StateStore.prototype.acquireLock = function () {
   var lockFile = this.file + '.lock';
   var attempt;
+  this.lockToken = String(process.pid) + ':' + this.random(16).toString('hex');
   for (attempt = 0; attempt < 2; attempt += 1) {
     try {
-      this.lockFd = fs.openSync(lockFile, 'wx', 0o600);
+      fs.mkdirSync(lockFile, 0o700);
+      this.lockFd = fs.openSync(path.join(lockFile, 'owner'), 'wx', 0o600);
+      fs.writeSync(this.lockFd, this.lockToken);
+      fs.fsyncSync(this.lockFd);
       break;
     } catch (err) {
       if (err.code !== 'EEXIST') throw err;
-      var holder = parseInt(fs.readFileSync(lockFile, 'utf8'), 10);
+      var ownerFile = path.join(lockFile, 'owner');
+      var owner;
+      try { owner = fs.readFileSync(ownerFile, 'utf8'); } catch (readErr) { owner = ''; }
+      if (!/^\d+:[0-9a-f]+$/i.test(owner)) {
+        throw new Error('pairing state lock is being initialized or is corrupt');
+      }
+      var holder = parseInt(owner, 10);
       if (isProcessAlive(holder)) {
         throw new Error('pairing state is locked by another process');
       }
-      fs.unlinkSync(lockFile); // stale lock from a dead process
+      // Rename the observed stale directory aside; only remove it if its owner
+      // record still matches the one observed. A new owner can then mkdir atomically.
+      var stale = lockFile + '.stale-' + this.random(8).toString('hex');
+      try {
+        fs.renameSync(lockFile, stale);
+        var moved = '';
+        try { moved = fs.readFileSync(path.join(stale, 'owner'), 'utf8'); } catch (ignore) {}
+        if (moved === owner) {
+          try { fs.unlinkSync(path.join(stale, 'owner')); } catch (ignoreUnlink) {}
+          fs.rmdirSync(stale);
+        } else {
+          try { fs.renameSync(stale, lockFile); } catch (ignoreRestore) {}
+        }
+      } catch (renameErr) {
+        if (renameErr.code !== 'ENOENT') throw renameErr;
+      }
     }
   }
   if (this.lockFd === null) throw new Error('could not acquire the pairing state lock');
-  fs.writeSync(this.lockFd, String(process.pid));
-  fs.fsyncSync(this.lockFd);
 };
 
 StateStore.prototype.releaseLock = function () {
@@ -75,7 +100,12 @@ StateStore.prototype.releaseLock = function () {
     fs.closeSync(this.lockFd);
     this.lockFd = null;
     try {
-      fs.unlinkSync(this.file + '.lock');
+      var lockDir = this.file + '.lock';
+      var ownerFile = path.join(lockDir, 'owner');
+      if (fs.readFileSync(ownerFile, 'utf8') === this.lockToken) {
+        fs.unlinkSync(ownerFile);
+        fs.rmdirSync(lockDir);
+      }
     } catch (err) {
       if (err.code !== 'ENOENT') throw err;
     }
@@ -88,20 +118,46 @@ StateStore.prototype.load = function () {
     this.persist(fresh);
     return fresh;
   }
-  var state = JSON.parse(fs.readFileSync(this.file, 'utf8'));
-  if (state.version !== lockout.STATE_VERSION) {
-    throw new Error('unsupported pairing state version');
-  }
-  if (typeof state.D_id !== 'string' || state.D_id.length !== 32) {
-    throw new Error('corrupt pairing state: D_id');
+  var state;
+  try {
+    state = JSON.parse(fs.readFileSync(this.file, 'utf8'));
+    validateState(state);
+  } catch (err) {
+    if (err && err.name === 'PairingError') throw err;
+    throw errors.PairingError('state', 'invalid persisted pairing state');
   }
   return state;
 };
 
+function validateState(s) {
+  function integer(v, min, max) { return Number.isSafeInteger(v) && v >= min && v <= max; }
+  function hex(v, length) { return typeof v === 'string' && v.length === length * 2 && /^[0-9a-f]+$/i.test(v); }
+  function exactKeys(value, keys) {
+    var actual = Object.keys(value).sort();
+    var expected = keys.slice().sort();
+    return actual.length === expected.length && actual.every(function (key, index) { return key === expected[index]; });
+  }
+  if (!s || typeof s !== 'object' || Array.isArray(s) || s.version !== lockout.STATE_VERSION ||
+      !exactKeys(s, ['version', 'consecutive_failures', 'lockout_level', 'lockout_until', 'bucket_tokens', 'bucket_refill_at', 'recent_np', 'paired', 'D_id']) ||
+      !integer(s.consecutive_failures, 0, lockout.FAILURES_PER_LEVEL - 1) ||
+      !integer(s.lockout_level, 0, lockout.MAX_LEVEL) || !integer(s.lockout_until, 0, Number.MAX_SAFE_INTEGER) ||
+      !integer(s.bucket_tokens, 0, lockout.BUCKET_CAPACITY) ||
+      !(s.bucket_refill_at === null || integer(s.bucket_refill_at, 0, Number.MAX_SAFE_INTEGER)) ||
+      !hex(s.D_id, 16) || !Array.isArray(s.recent_np) || s.recent_np.length > lockout.RECENT_NP_MAX || !Array.isArray(s.paired)) {
+    throw errors.PairingError('state', 'invalid persisted pairing state');
+  }
+  s.recent_np.forEach(function (n) {
+    if (!n || typeof n !== 'object' || Array.isArray(n) || !exactKeys(n, ['np', 'at']) || !hex(n.np, 16) || !integer(n.at, 0, Number.MAX_SAFE_INTEGER)) throw errors.PairingError('state', 'invalid persisted pairing state');
+  });
+  s.paired.forEach(function (p) {
+    if (!p || typeof p !== 'object' || Array.isArray(p) || !exactKeys(p, ['P_id', 'suite', 'paired_at']) || !hex(p.P_id, 16) || !integer(p.suite, 0, 65535) || !integer(p.paired_at, 0, Number.MAX_SAFE_INTEGER)) throw errors.PairingError('state', 'invalid persisted pairing state');
+  });
+}
+
 StateStore.prototype.persist = function (state) {
   var dir = path.dirname(this.file);
-  var tmp = this.file + '.tmp-' + process.pid;
-  var fd = fs.openSync(tmp, 'w', 0o600);
+  var tmp = this.file + '.tmp-' + process.pid + '-' + this.random(8).toString('hex');
+  var fd = fs.openSync(tmp, 'wx', 0o600);
   try {
     fs.writeSync(fd, JSON.stringify(state));
     fs.fsyncSync(fd);

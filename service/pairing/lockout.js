@@ -11,6 +11,11 @@ var FAILURES_PER_LEVEL = 5;
 var MAX_LEVEL = 3;
 var LOCKOUT_MS = [0, 10 * 60 * 1000, 30 * 60 * 1000, 2 * 60 * 60 * 1000];
 var RECENT_NP_MAX = 16;
+var monotonicLocks = new WeakMap();
+function monotonicNow() {
+  var time = process.hrtime();
+  return time[0] * 1000 + Math.floor(time[1] / 1000000);
+}
 
 function initialState(dId) {
   return {
@@ -30,22 +35,29 @@ function getDId(state) {
   return Buffer.from(state.D_id, 'hex');
 }
 
-function isLocked(state, now) {
-  var remaining = state.lockout_until - now;
+function isLocked(state, now, monotonic) {
+  var deadline = monotonicLocks.get(state);
+  var mono = typeof monotonic === 'function' ? monotonic : monotonicNow;
+  if (deadline === undefined) {
+    var wallRemaining = state.lockout_until - now;
+    if (wallRemaining > 0) {
+      deadline = mono() + wallRemaining;
+      monotonicLocks.set(state, deadline);
+    }
+  }
+  var remaining = deadline === undefined ? 0 : deadline - mono();
   if (remaining <= 0) return { locked: false, remainingMs: 0, level: state.lockout_level };
   return { locked: true, remainingMs: remaining, level: state.lockout_level };
 }
 
-function recordFailure(state, now) {
-  if (state.lockout_level >= MAX_LEVEL) {
-    state.consecutive_failures = 0;
-    return { level: state.lockout_level, until: state.lockout_until };
-  }
+function recordFailure(state, now, monotonic) {
   state.consecutive_failures += 1;
   if (state.consecutive_failures >= FAILURES_PER_LEVEL) {
     state.consecutive_failures = 0;
-    state.lockout_level += 1;
+    state.lockout_level = Math.min(MAX_LEVEL, state.lockout_level + 1);
     state.lockout_until = now + LOCKOUT_MS[state.lockout_level];
+    var mono = typeof monotonic === 'function' ? monotonic : monotonicNow;
+    monotonicLocks.set(state, mono() + LOCKOUT_MS[state.lockout_level]);
   }
   return { level: state.lockout_level, until: state.lockout_until };
 }
@@ -54,6 +66,7 @@ function recordSuccess(state) {
   state.consecutive_failures = 0;
   state.lockout_level = 0;
   state.lockout_until = 0;
+  monotonicLocks.delete(state);
 }
 
 function clearLockout(state) {

@@ -10,23 +10,24 @@ var harness = require('./support/harness');
 var MINUTE = 60 * 1000;
 
 function makeClock(start) {
-  var clock = { t: start };
+  var clock = { t: start, m: 0 };
   clock.now = function () { return clock.t; };
-  clock.advance = function (ms) { clock.t += ms; };
+  clock.monotonic = function () { return clock.m; };
+  clock.advance = function (ms) { clock.t += ms; clock.m += ms; };
   return clock;
 }
 
 function ladderChecks(suite, state, clock) {
   suite.ok('initial state: no lockout, five tokens', function () {
-    assert.strictEqual(lockout.isLocked(state, clock.now()).locked, false);
+    assert.strictEqual(lockout.isLocked(state, clock.now(), clock.monotonic).locked, false);
     assert.strictEqual(state.bucket_tokens, 5);
     assert.strictEqual(lockout.getDId(state).length, 16);
   });
 
   suite.ok('five failures lock level 1 for ten minutes', function () {
     var i;
-    for (i = 0; i < 5; i += 1) lockout.recordFailure(state, clock.now());
-    var locked = lockout.isLocked(state, clock.now());
+    for (i = 0; i < 5; i += 1) lockout.recordFailure(state, clock.now(), clock.monotonic);
+    var locked = lockout.isLocked(state, clock.now(), clock.monotonic);
     assert.strictEqual(locked.locked, true);
     assert.strictEqual(locked.level, 1);
     assert.strictEqual(locked.remainingMs, 10 * MINUTE);
@@ -34,10 +35,10 @@ function ladderChecks(suite, state, clock) {
 
   suite.ok('the next five failures lock level 2 for thirty minutes', function () {
     clock.advance(10 * MINUTE);
-    assert.strictEqual(lockout.isLocked(state, clock.now()).locked, false);
+    assert.strictEqual(lockout.isLocked(state, clock.now(), clock.monotonic).locked, false);
     var i;
-    for (i = 0; i < 5; i += 1) lockout.recordFailure(state, clock.now());
-    var locked = lockout.isLocked(state, clock.now());
+    for (i = 0; i < 5; i += 1) lockout.recordFailure(state, clock.now(), clock.monotonic);
+    var locked = lockout.isLocked(state, clock.now(), clock.monotonic);
     assert.strictEqual(locked.level, 2);
     assert.strictEqual(locked.remainingMs, 30 * MINUTE);
   });
@@ -45,10 +46,23 @@ function ladderChecks(suite, state, clock) {
   suite.ok('the third ladder step is two hours, then capped', function () {
     clock.advance(30 * MINUTE);
     var i;
-    for (i = 0; i < 5; i += 1) lockout.recordFailure(state, clock.now());
-    assert.strictEqual(lockout.isLocked(state, clock.now()).remainingMs, 2 * 60 * MINUTE);
-    for (i = 0; i < 5; i += 1) lockout.recordFailure(state, clock.now());
+    for (i = 0; i < 5; i += 1) lockout.recordFailure(state, clock.now(), clock.monotonic);
+    assert.strictEqual(lockout.isLocked(state, clock.now(), clock.monotonic).remainingMs, 2 * 60 * MINUTE);
+    for (i = 0; i < 5; i += 1) lockout.recordFailure(state, clock.now(), clock.monotonic);
     assert.strictEqual(state.lockout_level, 3);
+    assert.strictEqual(state.consecutive_failures, 0);
+    clock.advance(2 * 60 * MINUTE);
+    assert.strictEqual(lockout.isLocked(state, clock.now(), clock.monotonic).locked, false);
+    for (i = 0; i < 5; i += 1) lockout.recordFailure(state, clock.now(), clock.monotonic);
+    assert.strictEqual(lockout.isLocked(state, clock.now(), clock.monotonic).remainingMs, 2 * 60 * MINUTE);
+  });
+
+  suite.ok('forward wall clock jumps do not end a live lock early', function () {
+    var fresh = lockout.initialState(Buffer.alloc(16, 2));
+    var i;
+    for (i = 0; i < 5; i += 1) lockout.recordFailure(fresh, clock.now(), clock.monotonic);
+    clock.t += 24 * 60 * MINUTE;
+    assert.strictEqual(lockout.isLocked(fresh, clock.now(), clock.monotonic).locked, true);
   });
 }
 
@@ -57,15 +71,15 @@ function resetChecks(suite, state, clock) {
     lockout.recordSuccess(state);
     assert.strictEqual(state.lockout_level, 0);
     assert.strictEqual(state.lockout_until, 0);
-    assert.strictEqual(lockout.isLocked(state, clock.now()).locked, false);
+    assert.strictEqual(lockout.isLocked(state, clock.now(), clock.monotonic).locked, false);
   });
 
   suite.ok('the owner clear resets the ladder', function () {
     var i;
-    for (i = 0; i < 5; i += 1) lockout.recordFailure(state, clock.now());
+    for (i = 0; i < 5; i += 1) lockout.recordFailure(state, clock.now(), clock.monotonic);
     lockout.clearLockout(state);
     assert.strictEqual(state.lockout_level, 0);
-    assert.strictEqual(lockout.isLocked(state, clock.now()).locked, false);
+    assert.strictEqual(lockout.isLocked(state, clock.now(), clock.monotonic).locked, false);
   });
 }
 
@@ -119,36 +133,85 @@ function persistAndReboot(file, clock) {
   return first.run(function (state) {
     var i;
     for (i = 0; i < 5; i += 1) lockout.recordFailure(state, clock.now());
-  }).then(function () {
+  }).finally(function () {
     first.close();
+  }).then(function () {
     var reopened = new StateStore({ file: file, now: clock.now }).open();
     return reopened.snapshot().then(function (state) {
       assert.strictEqual(lockout.isLocked(state, clock.now()).locked, true);
       assert.strictEqual(state.lockout_level, 1);
+    }).finally(function () {
       reopened.close();
     });
   });
 }
 
-function storeChecks(suite) {
-  var dir = harness.tmpDir('state');
-  var file = path.join(dir, 'pairing-state.json');
-  var clock = makeClock(2000 * 1000);
+function withFixture(label, fn) {
+  var dir = harness.tmpDir(label);
+  return Promise.resolve().then(function () { return fn(dir); }).finally(function () {
+    harness.removeDir(dir);
+  });
+}
 
-  return suite.okAsync('state persists across a reboot', function () {
+function storeChecks(suite) {
+  var clock = makeClock(2000 * 1000);
+  var checks = suite.okAsync('state persists across a reboot', function () {
+    return withFixture('reboot', function (dir) {
+      var file = path.join(dir, 'pairing-state.json');
     assert.strictEqual(path.basename(file), 'pairing-state.json');
     assert.strictEqual(file.indexOf('lan-devices.json'), -1);
     assert.strictEqual(file.indexOf('APP_PATH'), -1);
     return persistAndReboot(file, clock);
+    });
+  }).then(function () {
+    return suite.okAsync('throwing jobs persist their state changes', function () {
+      return withFixture('throwing-job', function (dir) {
+        var store = new StateStore({ file: path.join(dir, 'pairing-state.json') }).open();
+        return store.run(function (state) { state.consecutive_failures = 2; throw new Error('job failed'); })
+          .then(function () { throw new Error('expected rejection'); }, function () {
+            store.close();
+            var reopened = new StateStore({ file: path.join(dir, 'pairing-state.json') }).open();
+            assert.strictEqual(reopened.state.consecutive_failures, 2);
+            reopened.close();
+          }).finally(function () { store.close(); });
+        });
+    });
+  }).then(function () {
+    return suite.okAsync('version, D_id and persisted fields fail closed with PairingError', function () {
+      return withFixture('invalid-state', function (dir) {
+      var file = path.join(dir, 'pairing-state.json');
+      var mutations = [
+        function (state) { state.version += 1; },
+        function (state) { state.D_id = 'not-hex'; },
+        function (state) { state.bucket_tokens = '5'; }
+      ];
+      mutations.forEach(function (mutate) {
+        var invalid = lockout.initialState(Buffer.alloc(16, 1));
+        mutate(invalid);
+        fs.writeFileSync(file, JSON.stringify(invalid));
+        var caught;
+        try { new StateStore({ file: file }).open(); } catch (err) { caught = err; }
+        assert.strictEqual(caught && caught.name, 'PairingError');
+        assert.strictEqual(caught && caught.message, 'invalid persisted pairing state');
+      });
+      });
+    });
   }).then(function () {
     return suite.okAsync('the state file is private JSON with no temp leftovers', function () {
+      return withFixture('private-json', function (dir) {
+      var file = path.join(dir, 'pairing-state.json');
+      var store = new StateStore({ file: file }).open();
+      store.close();
       var mode = fs.statSync(file).mode & parseInt('777', 8);
       assert.strictEqual(mode, parseInt('600', 8));
       JSON.parse(fs.readFileSync(file, 'utf8'));
       assert.deepStrictEqual(fs.readdirSync(dir), ['pairing-state.json']);
+      });
     });
   }).then(function () {
     return suite.okAsync('a second process is refused by the PID lock', function () {
+      return withFixture('pid-lock', function (dir) {
+      var file = path.join(dir, 'pairing-state.json');
       var held = new StateStore({ file: file }).open();
       harness.expectThrow(function () {
         new StateStore({ file: file }).open();
@@ -156,9 +219,48 @@ function storeChecks(suite) {
       held.close();
       var after = new StateStore({ file: file }).open();
       after.close();
+      });
+    });
+  }).then(function () {
+    return suite.okAsync('state updates use a separate temp file and atomic rename', function () {
+      return withFixture('atomic-write', function (dir) {
+        var file = path.join(dir, 'pairing-state.json');
+        var store = new StateStore({ file: file }).open();
+        var originalRename = fs.renameSync;
+        var observed = false;
+        fs.renameSync = function (source, target) {
+          if (target === file) {
+            observed = true;
+            assert.notStrictEqual(source, file);
+            assert.strictEqual(fs.existsSync(file), true);
+            assert.strictEqual(JSON.parse(fs.readFileSync(source, 'utf8')).version, lockout.STATE_VERSION);
+          }
+          return originalRename.call(fs, source, target);
+        };
+        return store.run(function (state) { state.consecutive_failures = 1; }).finally(function () {
+          fs.renameSync = originalRename;
+          store.close();
+          assert.strictEqual(observed, true);
+          assert.deepStrictEqual(fs.readdirSync(dir), ['pairing-state.json']);
+        });
+      });
+    });
+  }).then(function () {
+    return suite.okAsync('stale lock is cleaned and released by its new owner', function () {
+      return withFixture('stale-lock', function (dir) {
+        var file = path.join(dir, 'pairing-state.json');
+        var lockDir = file + '.lock';
+        fs.mkdirSync(lockDir);
+        fs.writeFileSync(path.join(lockDir, 'owner'), '99999999:dead');
+        var store = new StateStore({ file: file }).open();
+        store.close();
+        assert.strictEqual(fs.existsSync(lockDir), false);
+      });
     });
   }).then(function () {
     return suite.okAsync('one queue: concurrent jobs never lose an update', function () {
+      return withFixture('queue', function (dir) {
+      var file = path.join(dir, 'pairing-state.json');
       var queued = new StateStore({ file: file }).open();
       var counter = { value: 0 };
       var jobs = [];
@@ -174,10 +276,11 @@ function storeChecks(suite) {
       return Promise.all(jobs).then(function () {
         assert.strictEqual(counter.value, 10);
         queued.close();
-        harness.removeDir(dir);
+      }).finally(function () { queued.close(); });
       });
     });
   });
+  return checks;
 }
 
 function run() {
