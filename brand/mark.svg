@@ -1,1 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><g transform="translate(0 -10)"><path d="M350 60V210A150 150 0 1 1 200 60Z" fill="#e50914" stroke="#e50914" stroke-width="16" stroke-linejoin="round"/><path d="M174 160v110l88-55z" fill="#fff" stroke="#fff" stroke-width="22" stroke-linejoin="round"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="5.26 -11.23 512 512" role="img" aria-labelledby="title description">
+  <title id="title">BombaFlix bomb and fuse mark</title>
+  <desc id="description">A round red bomb body with an angled capsule cap, a sand fuse with a darker twist, and a warm ivory ignition spark.</desc>
+  <g id="body" fill="#C43C38"><circle cx="240.70" cy="264.31" r="132.96"/></g>
+  <g id="neck" fill="#C43C38"><rect x="271.35" y="139.25" width="111.69" height="77.12" rx="26.59" transform="rotate(-45.00 327.20 177.81)"/></g>
+  <g id="neck-seam" fill="none" stroke="#100D0C" stroke-linecap="round" stroke-width="4.65" opacity="0.5"><path d="M307.45 139.26 365.75 197.55"/></g>
+  <g id="fuse" fill="none" stroke="#E0C79F" stroke-linecap="round" stroke-linejoin="round" stroke-width="45.21"><path pathLength="1" d="M366.69 138.32 C398.60 135.66 433.17 122.36 425.19 69.18"/></g>
+  <g id="fuse-twist" fill="none" stroke="#755C3F" stroke-linecap="round" stroke-width="7.98"><path d="M395.24 114.42 L411.48 141.89 M407.41 100.85 L436.80 113.28"/></g>
+  <g id="spark" fill="#F8F0E7"><path d="M425.19 37.27 Q431.57 62.80 457.10 69.18 Q431.57 75.56 425.19 101.09 Q418.81 75.56 393.28 69.18 Q418.81 62.80 425.19 37.27Z"/></g>
+  <g id="highlight" display="none"/>
+</svg>

@@ -15,6 +15,7 @@
     var focusedControl = 0;
     var open = false;
     var updatePending = false;
+    var DRAW_MAX = ((window.STREMIO_TWEAKS || {}).debug || {}).readerLines || 120;
 
     function build() {
         // Create the panel once: shared frame with the follow button, then the counter and the scrolling list
@@ -30,7 +31,8 @@
         scroll.addEventListener('wheel', pauseFollowing);
         scroll.addEventListener('touchmove', pauseFollowing);
         scroll.addEventListener('scroll', function () {
-            if (!scroll.__twkProgrammaticScroll) pauseFollowing();
+            if (scroll.scrollTop + scroll.clientHeight >= scroll.scrollHeight - 2) return;
+            pauseFollowing();
         });
     }
 
@@ -63,10 +65,7 @@
     }
 
     function scrollToEnd() {
-        // Programmatic scrolls are marked so they do not count as the viewer scrolling
-        scroll.__twkProgrammaticScroll = true;
         scroll.scrollTop = scroll.scrollHeight;
-        requestAnimationFrame(function () { scroll.__twkProgrammaticScroll = false; });
     }
 
     function updateEntries(shown, detail) {
@@ -97,6 +96,7 @@
         var debug = window.__twkDebug;
         var detail = debug.detail();
         var shown = debug.lines.filter(function (line) { return debug.shows(line, detail); });
+        if (shown.length > DRAW_MAX) shown = shown.slice(-DRAW_MAX);
         updateEntries(shown, detail);
         counter.textContent = t('logview.count', { shown: shown.length, retained: debug.lines.length, limit: debug.limit });
         if (follow) scrollToEnd();
@@ -113,14 +113,16 @@
         // Open on top of the panel stack once the language is known; the panel below keeps its state for when the reader closes
         if (open) return Promise.resolve();
         open = true;
-        return window.__twkI18n.refresh().then(function () {
+        function reveal() {
             if (!open) return;
             if (!view) build();
             follow = true;
             updateControls();
             view.show(true, function () { focusControl(0); });
             render();
-        });
+            if (window.__twkDebug && window.__twkDebug.pollNow) window.__twkDebug.pollNow();
+        }
+        return window.__twkI18n.refresh().then(reveal, reveal);
     }
 
     function close() {
@@ -152,5 +154,5 @@
     window.addEventListener('twk-debug-line', scheduleRender);
     window.addEventListener('keydown', onKey, true);
 
-    window.__twkLogView = { open: openPanel, close: close };
+    window.__twkLogView = { open: openPanel, close: close, isOpen: function () { return open; } };
 })();

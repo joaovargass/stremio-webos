@@ -9,21 +9,35 @@
     var t = window.__twkI18n.t;
     var KEYS = { left: 37, up: 38, right: 39, down: 40, enter: 13, back: 461, escape: 27 };
     var YOUTUBE = 'https://www.youtube-nocookie.com/embed/';
+    var trailer = window.__twkHomeTrailer;
 
-    function readJson(key) {
-        // Page storage the core keeps, or nothing when it is unavailable
-        try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch (_e) { return null; }
+    function bindPageRefresh(screen) {
+        function onPageRefresh() {
+            if (screen.name === 'details' || screen.name === 'mylist') return;
+            loadPage(screen.name, screen.params, false).then(function (page) {
+                if (screen.alive) screen.setPage(page);
+            }).catch(function () {});
+        }
+        screen.onPageRefresh = onPageRefresh;
+        window.addEventListener('twk-recs-updated', onPageRefresh);
+        window.addEventListener('twk-profile-changed', onPageRefresh);
+    }
+
+    function continueEntry(item) {
+        return window.__twkRecs.metaOf(item.type, item._id).then(function (meta) {
+            return meta && meta.genres.length ? { meta: meta, progress: item.progress, link: (item.deepLinks || {}).player || (item.deepLinks || {}).metaDetailsStreams } : null;
+        });
+    }
+
+    function continueFromPreview(state, type) {
+        var items = ((state && state.items) || []).filter(function (item) { return /^tt\d+/.test(item._id) && (!type || item.type === type); });
+        return Promise.all(items.slice(0, 20).map(continueEntry));
     }
 
     function continueRow(type) {
         // Titles the viewer is in the middle of, with their progress and the link that resumes them
         return window.core.getState('continue_watching_preview').then(function (state) {
-            var items = ((state && state.items) || []).filter(function (item) { return /^tt\d+/.test(item._id) && (!type || item.type === type); });
-            return Promise.all(items.slice(0, 20).map(function (item) {
-                return window.__twkRecs.metaOf(item.type, item._id).then(function (meta) {
-                    return meta && meta.genres.length ? { meta: meta, progress: item.progress, link: (item.deepLinks || {}).player || (item.deepLinks || {}).metaDetailsStreams } : null;
-                });
-            }));
+            return continueFromPreview(state, type);
         }).then(function (entries) {
             var items = entries.filter(Boolean);
             return items.length ? { key: 'continue', title: t('netflix.continue'), items: items } : null;
@@ -35,7 +49,10 @@
         var library = window.__twkProfiles.library();
         var items = Object.keys(library.items || {}).map(function (key) { return library.items[key]; }).filter(function (item) {
             return item && !item.removed && !item.temp && /^tt\d+/.test(item._id);
-        }).sort(function (a, b) { return (Date.parse(b._mtime) || 0) - (Date.parse(a._mtime) || 0); });
+        }).sort(function (a, b) {
+            return shared.parseStoredMs(b._mtime) - shared.parseStoredMs(a._mtime)
+                || String(a._id || '').localeCompare(String(b._id || ''));
+        });
         return Promise.all(items.map(function (item) { return window.__twkRecs.metaOf(item.type, item._id); })).then(function (metas) {
             var entries = metas.filter(Boolean).map(function (meta) { return { meta: meta }; });
             var rows = [];
@@ -81,15 +98,14 @@
         this.row = 0;
         this.cols = {};
         this.page = { billboard: [], rows: [] };
+        this.heroMetaId = null;
         this.timers = {};
         this.alive = true;
         this.build(container);
         var self = this;
         var complete = false;
         // Browsing screens show the popular rows at once; the personal page replaces them when it is ready
-        if (name !== 'details' && name !== 'mylist') {
-            loadPage(name, params, true).then(function (page) { if (self.alive && !complete) self.setPage(page); }).catch(function () {});
-        }
+        if (name !== 'details' && name !== 'mylist') loadPage(name, params, true).then(function (page) { if (self.alive && !complete) self.setPage(page); }).catch(function () {});
         loadPage(name, params, false).then(function (page) {
             complete = true;
             if (self.alive) self.setPage(page);
@@ -103,17 +119,23 @@
         // Draw a page, keeping the viewer's place when it replaces a quicker one
         var self = this;
         var first = !this.page.rows.length && !this.page.billboard.length;
+        var kept = {};
+        this.page.rows.forEach(function (row, r) { if (self.cols[r] != null) kept[row.key] = self.cols[r]; });
+        trailer.clearSlideTimers(this.timers);
         this.page = page;
-        page.onButtons = function () { self.renderButtons(); self.paint(); };
+        page.onButtons = function () { if (!self.alive) return; self.renderButtons(); self.paint(); };
         this.renderButtons();
         this.rowsBox.textContent = '';
         this.renderRows();
-        // The rows changed, so positions inside them start over; the row the viewer was on stays
+        // A row that is still on the page keeps its column; the row the viewer was on stays
         this.cols = {};
+        page.rows.forEach(function (row, r) { if (kept[row.key] != null) self.cols[r] = Math.max(0, Math.min(kept[row.key], row.items.length - 1)); });
         this.row = Math.min(this.row, Math.max(0, page.rows.length - 1));
         if (first || this.mode === 'billboard' || !page.rows.length) {
             this.mode = page.billboard.length ? 'billboard' : 'rows';
-            this.showSlide(first ? 0 : Math.min(this.slide, page.billboard.length - 1));
+            if (first) this.slide = 0;
+            else if (page.billboard.length) this.slide = Math.min(this.slide, page.billboard.length - 1);
+            trailer.syncBillboardHero(this, first, element);
         }
         this.paint();
     };
@@ -136,6 +158,10 @@
         this.status = this.root.appendChild(element('div', 'twk-nf-status', t('netflix.loading')));
         this.rowsBox = this.root.appendChild(element('div', 'twk-nf-rows'));
         this.logo.addEventListener('error', function () { this.style.display = 'none'; });
+        var screen = this;
+        this.onProfilesOpen = function () { screen.focusChanged(false); };
+        window.addEventListener('twk-profiles-open', this.onProfilesOpen);
+        bindPageRefresh(screen);
     };
 
     Screen.prototype.renderButtons = function () {
@@ -146,10 +172,10 @@
             { icon: 'details', label: t('netflix.moreInfo'), run: function () { self.open(false); } }
         ]).concat(config.trailers !== false ? [{
             // The trailer has one control: mute or unmute, never play or pause
-            icon: trailerMuted() ? 'volume-mute' : 'volume-high',
+            icon: trailer.muted() ? 'volume-mute' : 'volume-high',
             label: '',
-            aria: t(trailerMuted() ? 'netflix.unmute' : 'netflix.mute'),
-            run: function () { setTrailerMuted(!trailerMuted()); self.sendTrailer(trailerMuted() ? 'mute' : 'unMute'); self.renderButtons(); self.paint(); }
+            aria: t(trailer.muted() ? 'netflix.unmute' : 'netflix.mute'),
+            run: function () { trailer.setMuted(!trailer.muted()); self.sendTrailer(trailer.muted() ? 'mute' : 'unMute'); self.renderButtons(); self.paint(); }
         }] : []);
         this.buttonBox.textContent = '';
         this.buttonNodes = this.actions.map(function (action, i) {
@@ -187,19 +213,18 @@
     };
 
     Screen.prototype.showSlide = function (index) {
-        // Put one billboard title on screen and plan its trailer
         var titles = this.page.billboard;
-        if (!titles.length) return this.showMeta(null);
-        this.slide = (index + titles.length) % titles.length;
-        this.stopTrailer();
-        this.showMeta(titles[this.slide]);
-        this.dots.textContent = '';
-        for (var i = 0; i < titles.length; i++) this.dots.appendChild(element('span', 'twk-nf-dot' + (i === this.slide ? ' twk-nf-dot-on' : '')));
-        this.planSlide();
+        if (!titles.length) {
+            this.heroMetaId = null;
+            return this.showMeta(null);
+        }
+        var next = (index + titles.length) % titles.length;
+        var slideChanged = next !== this.slide;
+        this.slide = next;
+        trailer.syncBillboardHero(this, slideChanged, element);
     };
 
     Screen.prototype.planSlide = function () {
-        // While the billboard has the focus its trailer starts after a pause, and the carousel moves on later
         var self = this;
         clearTimeout(this.timers.trailer);
         clearTimeout(this.timers.next);
@@ -210,68 +235,36 @@
         if (this.page.billboard.length > 1) this.timers.next = setTimeout(function () { self.showSlide(self.slide + 1); }, withTrailer ? config.trailerMaxMs || 60000 : config.slideMs || 15000);
     };
 
-    window.addEventListener('twk-profiles-open', function () {
-        Array.prototype.forEach.call(document.querySelectorAll('.twk-nf-trailer'), function (node) { node.classList.remove('twk-visible'); node.textContent = ''; });
-    });
-
-    function trailerMuted() {
-        // The choice survives restarts; without one the setting decides
-        var saved = null;
-        try { saved = localStorage.getItem('twk.trailer.muted'); } catch (_e) {}
-        return saved === null ? config.trailerSound === false : saved === '1';
-    }
-
-    function setTrailerMuted(muted) {
-        try { localStorage.setItem('twk.trailer.muted', muted ? '1' : '0'); } catch (_e) {}
-    }
-
     Screen.prototype.sendTrailer = function (command) {
-        // The embedded player takes commands as messages; only the sound is ever sent
         var frame = this.trailer.firstChild;
         if (frame && frame.contentWindow) frame.contentWindow.postMessage(JSON.stringify({ event: 'command', func: command, args: [] }), '*');
     };
 
     Screen.prototype.playTrailer = function (id) {
-        // Nothing plays behind the profile picker
         if (window.__twkProfiles.open()) return;
-        // The trailer starts muted, which browsers allow, stays hidden until the player reports it is playing (so no player
-        // button or poster ever shows), then takes the viewer's sound choice
-        var self = this;
+        // Trailer starts muted (browsers allow that) and stays hidden until the player reports it is playing
         var frame = document.createElement('iframe');
         frame.src = YOUTUBE + encodeURIComponent(id) + '?autoplay=1&mute=1&enablejsapi=1&origin=' + encodeURIComponent(location.origin) + '&controls=0&disablekb=1&fs=0&iv_load_policy=3&modestbranding=1&playsinline=1&rel=0&loop=1&playlist=' + encodeURIComponent(id);
         frame.setAttribute('allow', 'autoplay; encrypted-media');
         frame.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
         frame.setAttribute('frameborder', '0');
         frame.setAttribute('tabindex', '-1');
-        this.trailer.textContent = '';
+        // Dispose the previous embed's listener and fade timer before the new one replaces it
+        this.stopTrailer();
         this.trailer.appendChild(frame);
-        var trailer = this.trailer;
         frame.addEventListener('load', function () { frame.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }), '*'); });
-        var onMessage = function (e) {
-            if (e.source !== frame.contentWindow) return;
-            var data = null;
-            try { data = JSON.parse(e.data); } catch (_e) { return; }
-            var state = data && (data.event === 'onStateChange' ? data.info : data.info && data.info.playerState);
-            if (state !== 1) return;
-            window.removeEventListener('message', onMessage);
-            if (!trailerMuted()) self.sendTrailer('unMute');
-            self.timers.fade = setTimeout(function () { trailer.classList.add('twk-visible'); }, config.trailerFadeMs || 1500);
-        };
-        window.addEventListener('message', onMessage);
-        this.trailerListener = onMessage;
+        this.trailerListener = trailer.attachReadyListener(this, this.trailer, frame);
     };
 
     Screen.prototype.stopTrailer = function () {
-        // Remove the trailer at once, so its sound never outlives the billboard
         clearTimeout(this.timers.fade);
-        if (this.trailerListener) window.removeEventListener('message', this.trailerListener);
+        if (this.trailerListener) this.trailerListener();
         this.trailer.classList.remove('twk-visible');
         this.trailer.textContent = '';
     };
 
     Screen.prototype.showMeta = function (meta) {
-        // The large title area: art, logo or name, one line of facts and the synopsis
-        this.art.style.backgroundImage = meta && meta.background ? 'url("' + meta.background + '")' : '';
+        this.art.style.backgroundImage = meta && meta.background ? shared.cssUrl(meta.background) : '';
         this.logo.style.display = meta && meta.logo ? '' : 'none';
         if (meta && meta.logo) this.logo.src = meta.logo;
         this.titleText.textContent = meta && !meta.logo ? meta.name : '';
@@ -290,7 +283,10 @@
         clearTimeout(this.timers.trailer);
         clearTimeout(this.timers.next);
         clearTimeout(this.timers.meta);
-        this.timers.meta = setTimeout(function () { self.showMeta(self.focused().meta); }, config.metaSettleMs || 200);
+        this.timers.meta = setTimeout(function () {
+            var entry = self.focused();
+            if (entry) self.showMeta(entry.meta);
+        }, config.metaSettleMs || 200);
         this.paint();
     };
 
@@ -301,18 +297,21 @@
     };
 
     Screen.prototype.paint = function () {
-        // Mode, focus marks, row and track positions, and images near the focus
         var self = this;
+        var col = this.cols[this.row] || 0;
         this.root.classList.toggle('twk-nf-browsing', this.mode === 'rows');
         this.buttonNodes.forEach(function (node, i) { node.classList.toggle('twk-focus', self.mode === 'billboard' && self.button === i && self.active !== false); });
         this.rowsBox.style.setProperty('--twk-nf-row-n', this.mode === 'rows' ? this.row : 0);
+        if (this.focusTileNode) this.focusTileNode.classList.remove('twk-focus');
+        this.focusTileNode = this.mode === 'rows' && this.active !== false && this.rowNodes && this.rowNodes[this.row] && this.rowNodes[this.row].tiles[col];
+        if (this.focusTileNode) this.focusTileNode.classList.add('twk-focus');
         (this.rowNodes || []).forEach(function (node, r) {
-            var col = self.cols[r] || 0;
-            node.track.style.transform = 'translateX(calc(-' + col + ' * var(--twk-nf-tile-step)))';
-            node.tiles.forEach(function (tile, c) {
-                tile.classList.toggle('twk-focus', self.mode === 'rows' && r === self.row && c === col && self.active !== false);
-                if (Math.abs(r - self.row) <= 2 && c >= col - 1 && c <= col + 7) self.loadArt(tile, self.page.rows[r].items[c].meta, self.page.rows[r].rank);
-            });
+            var c = self.cols[r] || 0;
+            node.track.style.transform = 'translateX(calc(-' + c + ' * var(--twk-nf-tile-step)))';
+            if (Math.abs(r - self.row) > 2) return;
+            var start = Math.max(0, c - 1);
+            var end = Math.min(node.tiles.length - 1, c + 7);
+            for (var i = start; i <= end; i++) self.loadArt(node.tiles[i], self.page.rows[r].items[i].meta, self.page.rows[r].rank);
             if (!node.shown && Math.abs(r - self.row) <= 1) {
                 node.shown = true;
                 window.__twkRecs.noteShown(self.page.rows[r].items.slice(0, 6).map(function (entry) { return entry.meta.id; }));
@@ -325,7 +324,7 @@
         if (tile.__art) return;
         tile.__art = true;
         var url = portrait ? meta.poster : meta.background || meta.poster;
-        if (url) tile.querySelector('.twk-nf-tile-art').style.backgroundImage = 'url("' + url + '")';
+        if (url) tile.querySelector('.twk-nf-tile-art').style.backgroundImage = shared.cssUrl(url);
     };
 
     Screen.prototype.open = function (playNow) {
@@ -335,7 +334,7 @@
         if (entry.run) return entry.run();
         window.__twkRecs.noteOpened(entry.meta.id);
         if (entry.link) return window.__stremioDoctor.navigate(entry.link.replace(/^#/, ''));
-        window.__stremioDoctor.navigate('/detail/' + entry.meta.type + '/' + encodeURIComponent(entry.meta.id) + (playNow && entry.meta.type === 'movie' ? '/' + encodeURIComponent(entry.meta.id) : ''));
+        window.__stremioDoctor.navigate('/detail/' + encodeURIComponent(entry.meta.type) + '/' + encodeURIComponent(entry.meta.id) + (playNow && entry.meta.type === 'movie' ? '/' + encodeURIComponent(entry.meta.id) : ''));
     };
 
     Screen.prototype.onKey = function (code, repeat) {
@@ -361,13 +360,13 @@
     };
 
     Screen.prototype.setButton = function (index) {
-        // Move between Play and More info
+        // A pending row title must not replace the billboard hero once the focus is back on a button
+        clearTimeout(this.timers.meta);
         this.button = index;
         this.paint();
     };
 
     Screen.prototype.toBillboard = function () {
-        // Back to the top: the current billboard title again, with its trailer plan
         if (!this.page.billboard.length) return;
         this.mode = 'billboard';
         clearTimeout(this.timers.meta);
@@ -376,7 +375,6 @@
     };
 
     Screen.prototype.focusChanged = function (active) {
-        // The menu took or gave back the focus: the trailer stops while the menu is open
         this.active = active;
         if (!active) {
             this.stopTrailer();
@@ -392,6 +390,10 @@
         // Stop timers and the trailer; the layer removes the nodes
         var timers = this.timers;
         this.alive = false;
+        if (this.page) { this.page.dead = true; clearTimeout(this.page.pending); }
+        window.removeEventListener('twk-profiles-open', this.onProfilesOpen);
+        window.removeEventListener('twk-recs-updated', this.onPageRefresh);
+        window.removeEventListener('twk-profile-changed', this.onPageRefresh);
         Object.keys(timers).forEach(function (key) { clearTimeout(timers[key]); });
         this.stopTrailer();
     };

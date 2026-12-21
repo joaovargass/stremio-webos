@@ -1,0 +1,9 @@
+{
+  "private": true,
+  "devDependencies": {
+    "acorn": "8.19.2",
+    "eslint": "10.17.0",
+    "stylelint": "18.2.0",
+    "stylelint-declaration-strict-value": "1.13.0"
+  }
+}

@@ -9,14 +9,67 @@ Run: python3 -B -I purge_unregistered_scratch.py [--apply]
 from __future__ import annotations
 
 import argparse
+import datetime as dt
+import os
+import re
 import shutil
 import sys
 from pathlib import Path
 
 PROJECT = Path(__file__).resolve().parents[4]
 REGISTER = PROJECT / "tmp" / "stremio-webos25" / "harness" / "creation-register.md"
-SCRATCH_GLOB = "claude-*/-Users-indicium-tech-Desktop-Agents-General-10-2026-lg-tv/*/scratchpad"
 TRASH = Path.home() / ".Trash"
+SESSION_OK = re.compile(r"^[A-Za-z0-9._-]+$")
+HEADER_NAMES = {"path", "Name", "name", "---"}
+
+
+def _validate_session(session: str) -> str:
+    """Reject glob characters, slashes and parent-path tokens in a session id."""
+    if not SESSION_OK.fullmatch(session) or session in {".", ".."}:
+        raise SystemExit(
+            "rejected: --session must be a single session id with no glob, slash or parent path"
+        )
+    return session
+
+
+def _register_names(text: str) -> set[str]:
+    """Return exact path and basename cells from register table rows."""
+    names: set[str] = set()
+    for line in text.splitlines():
+        if not line.startswith("|"):
+            continue
+        cells = [cell.strip() for cell in line.split("|")]
+        if len(cells) < 3 or cells[1] in HEADER_NAMES or set(cells[1]) <= {"-"}:
+            continue
+        raw = cells[1]
+        names.add(raw)
+        names.add(Path(raw).name)
+    return names
+
+
+def _free_trash_path(name: str) -> Path:
+    """Return a Trash path that does not already exist."""
+    target = TRASH / name
+    if not os.path.lexists(str(target)):
+        return target
+    stamp = dt.datetime.now(dt.UTC).strftime("%Y%m%dT%H%M%S")
+    index = 0
+    while True:
+        suffix = stamp if index == 0 else f"{stamp}__{index}"
+        candidate = TRASH / f"{name}__{suffix}"
+        if not os.path.lexists(str(candidate)):
+            return candidate
+        index += 1
+
+
+def _scratch_items(session: str) -> list[tuple[Path, Path]]:
+    """List (scratchpad, item) pairs for one session under this project path."""
+    encoded = str(PROJECT).lstrip("/").replace("/", "-")
+    pad_glob = f"claude-*/{encoded}/{session}/scratchpad"
+    pairs = []
+    for pad in sorted(Path("/private/tmp").glob(pad_glob)):
+        pairs.extend((pad, item) for item in sorted(pad.iterdir()))
+    return pairs
 
 
 def run(apply: bool, session: str) -> int:
@@ -29,16 +82,20 @@ def run(apply: bool, session: str) -> int:
     Returns:
         Number of items moved or listed.
     """
-    register = REGISTER.read_text(errors="replace")
+    session = _validate_session(session)
+    register = REGISTER.read_text(errors="replace") if REGISTER.is_file() else ""
+    names = _register_names(register)
+    if apply and not names:
+        raise SystemExit("refused: creation register has no item rows")
     count = 0
-    for pad in sorted(Path("/private/tmp").glob(SCRATCH_GLOB.replace("*/scratchpad", f"{session}/scratchpad"))):
-        for item in sorted(pad.iterdir()):
-            # A name present anywhere in the register means the item is tracked and stays
-            if item.name in register:
-                continue
-            if apply:
-                shutil.move(str(item), str(TRASH / f"scratch__{pad.parent.name[:8]}__{item.name}"))
-            count += 1
+    for pad, item in _scratch_items(session):
+        # Keep only when the exact name or the registered path matches this item.
+        if item.name in names or str(item) in names:
+            continue
+        if apply:
+            dest = _free_trash_path(f"scratch__{pad.parent.name[:8]}__{item.name}")
+            shutil.move(str(item), str(dest))
+        count += 1
     print(f"{'moved' if apply else 'would move'}: {count}")
     return count
 

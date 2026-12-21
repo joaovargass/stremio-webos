@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "domains": [
+    {"id":"files","document":"files.md","default":"Document every path purpose and lifecycle.","extension_path":"Update files.md, registry.json and path registry checks."},
+    {"id":"naming","document":"naming.md","default":"Use descriptive names with one identifier.","extension_path":"Update naming.md, registry.json and naming checks."},
+    {"id":"sizes","document":"sizes.md","default":"Modules <=400 lines, tests <=600, functions <=50 non-empty lines.","extension_path":"Update sizes.md, registry.json and size gates."},
+    {"id":"evidence","document":"evidence.md","default":"Record command, exit code, output and evidence class.","extension_path":"Update evidence.md, registry.json and evidence validation."},
+    {"id":"security","document":"security.md","default":"Review routes, storage, egress, validation, authentication and secrets.","extension_path":"Update security.md, registry.json and security review checks."},
+    {"id":"ui-components","document":"ui-components.md","default":"Use shared tokens and accessible focus and remote behavior.","extension_path":"Update ui-components.md, registry.json and component checks."},
+    {"id":"motion","document":"motion.md","default":"Use named settings and user-controlled defaults.","extension_path":"Update motion.md, registry.json and motion checks."},
+    {"id":"provider-configs","document":"provider-configs.md","default":"Use documented provider-native locations and scopes.","extension_path":"Update provider-configs.md, registry.json and provider checks."},
+    {"id":"tmp-organization","document":"tmp-organization.md","default":"Register generated paths and lifecycle.","extension_path":"Update tmp-organization.md, registry.json and hygiene checks."}
+  ]
+}

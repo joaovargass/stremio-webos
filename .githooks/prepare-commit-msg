@@ -1,0 +1,14 @@
+#!/bin/sh
+
+# Scan staged content before Git writes the commit message or creates a commit.
+if ! command -v gitleaks >/dev/null 2>&1; then
+  printf '%s\n' 'gitleaks is required for this commit; install the approved scanner and retry.' >&2
+  exit 1
+fi
+
+if ! gitleaks git --staged --redact --no-banner --log-level error; then
+  printf '%s\n' 'Secret scan failed; commit blocked. Findings are redacted.' >&2
+  exit 1
+fi
+
+exit 0

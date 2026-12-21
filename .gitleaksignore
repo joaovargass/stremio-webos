@@ -1,0 +1,18 @@
+# Verified false positives: keyboard shortcut names and browser storage key names.
+# One gitleaks fingerprint per line.
+bba4b5383ba60e2f36dcbe6985bdc4f63aab1ca2:tooling/agent-config/t3/keybindings.json:generic-api-key:197
+bba4b5383ba60e2f36dcbe6985bdc4f63aab1ca2:tooling/agent-config/t3/keybindings.json:generic-api-key:292
+bba4b5383ba60e2f36dcbe6985bdc4f63aab1ca2:tooling/agent-config/t3/keybindings.json:generic-api-key:297
+ecb104505c954cab7735c9b3da989e7dc34eaa06:tooling/agent-config/t3/keybindings.json:generic-api-key:197
+ecb104505c954cab7735c9b3da989e7dc34eaa06:tooling/agent-config/t3/keybindings.json:generic-api-key:292
+ecb104505c954cab7735c9b3da989e7dc34eaa06:tooling/agent-config/t3/keybindings.json:generic-api-key:297
+3d274223295b45e07850e67af8f451138c8cca4e:tooling/agent-config/t3/keybindings.json:generic-api-key:197
+3d274223295b45e07850e67af8f451138c8cca4e:tooling/agent-config/t3/keybindings.json:generic-api-key:292
+3d274223295b45e07850e67af8f451138c8cca4e:tooling/agent-config/t3/keybindings.json:generic-api-key:297
+67d971600c4d8fee39cd95f66ef02aeb02b2632a:tools/test-sync-sources.cjs:generic-api-key:183
+cd4535bec3451797e3fcb248a58038a45aedd905:service/webos-chapters.js:generic-api-key:9
+ef114c225ad5a37894af1cbc7b40cabc7c6b15e4:service/webos-chapters.js:generic-api-key:9
+6691a599aa96a200cb225e44d18a2cea5ec1feb3:service/webos-chapters.js:generic-api-key:9
+8e13542e0339bc62dc1b537f6a5eb6e34a8a6c10:service/webos-chapters.js:generic-api-key:9
+bcb72d76714e72c25523b67ca12933b71baf9a01:service/webos-chapters.js:generic-api-key:9
+da054b14e74c16e45d3e681e98c194f65fb945ff:service/webos-chapters.js:generic-api-key:9

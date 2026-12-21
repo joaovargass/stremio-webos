@@ -25,8 +25,10 @@ function safeText(text) {
     // Credentials and personal data never reach the log; media paths stay, since they are what a diagnosis needs
     return String(text)
         .replace(/\b(https?:\/\/)([^/\s?#@]+(?::[^/@\s?#]*)?@)/gi, '$1[REDACTED]@')
-        .replace(/([?&](?:access_token|token|key|auth|password|profile|sessionToken|from)=)[^&\s]+/gi, '$1[REDACTED]')
+        .replace(/([?&](?:access_token|token|key|auth|password|profile|sessionToken|from|code)=)[^&\s]+/gi, '$1[REDACTED]')
         .replace(/\bBearer\s+[^\s]+/gi, 'Bearer [REDACTED]')
+        .replace(/"((?:token|password|secret|api[_-]?key|refresh_token|access_token))"\s*:\s*"[^"]*"/gi, '"$1":"[REDACTED]"')
+            .replace(/"code"\s*:\s*"\d{4,}"/gi, '"code":"[REDACTED]"')
         .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[EMAIL]');
 }
 

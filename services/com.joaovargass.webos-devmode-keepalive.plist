@@ -4,9 +4,9 @@
 <dict>
     <key>Label</key><string>com.joaovargass.webos-devmode-keepalive</string>
     <key>ProgramArguments</key>
-    <array><string>/bin/bash</string><string>/Users/indicium.tech/Library/Application Support/stremio-lan-server/devmode-keepalive.sh</string></array>
+    <array><string>/bin/bash</string><string>__DEST__/devmode-keepalive.sh</string></array>
     <key>StartCalendarInterval</key><dict><key>Hour</key><integer>4</integer><key>Minute</key><integer>0</integer></dict>
-    <key>StandardOutPath</key><string>/Users/indicium.tech/Library/Application Support/stremio-lan-server/devmode.log</string>
-    <key>StandardErrorPath</key><string>/Users/indicium.tech/Library/Application Support/stremio-lan-server/devmode.log</string>
+    <key>StandardOutPath</key><string>__DEST__/devmode.log</string>
+    <key>StandardErrorPath</key><string>__DEST__/devmode.log</string>
 </dict>
 </plist>

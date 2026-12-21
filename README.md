@@ -66,7 +66,7 @@ make clean     # Remove build artifacts
 On rooted TVs, you can register Stremio as an input source so it appears in the TV's input list and can auto-launch:
 
 ```sh
-luna-send-pub -n 1 'luna://com.webos.service.eim/addDevice' '{"appId":"io.strem.tv","pigImage":""}'
+luna-send-pub -n 1 'luna://com.webos.service.eim/addDevice' '{"appId":"com.joaovargass.stremiodbg","pigImage":""}'
 ```
 
 Run this via SSH on the TV.

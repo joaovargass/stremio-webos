@@ -1,0 +1,40 @@
+# Pinned ffsubsync 0.5.1 and transitive deps for pip install --require-hashes.
+# Hashes below were generated from wheels downloaded for CPython 3.14 on macOS arm64.
+# On other Python minor versions or Intel Macs, regenerate with:
+#   pip download ffsubsync==0.5.1 -d wheels && pip hash wheels/*
+# and merge additional --hash lines for platform-specific wheels (numpy, chardet, etc.).
+
+ffsubsync==0.5.1 \
+    --hash=sha256:a312ea5d3c7e3e15a13565b2327022e2568ed6f12104b3ecf940ec4566d9ab4e
+auditok==0.1.5 \
+    --hash=sha256:1cdb30f552cfed7120b3c1365faa7bca00cce3b0305b13188e9b62a649c58a0e
+chardet==7.7.0 \
+    --hash=sha256:4f67f20c9ad3f3024bf71d4aae1d25722b12da921ca9586f3cce7a4639695aa0
+charset-normalizer==3.5.3 \
+    --hash=sha256:8231365b03b702b516aad35c9515694177ac31c9dc6240326f07308a4c45c708
+faust-cchardet==3.2.0 \
+    --hash=sha256:7e463a390f7d538db4578f3b6b4f554665190a3b47c321804b91e509c8100145
+ffmpeg-python==0.2.0 \
+    --hash=sha256:ac441a0404e053f8b6a1113a77c0f452f1cfc62f6344a769475ffdc0f56c23c5
+future==1.0.0 \
+    --hash=sha256:929292d34f5872e70396626ef385ec22355a1fae8ad29e1a734c3e43f9fbc216
+markdown-it-py==4.4.0 \
+    --hash=sha256:54aabf22be5c222fb6267aa11bed4c616658c7cee1ba0dc9bd87a1e3258395ad
+mdurl==0.1.2 \
+    --hash=sha256:84008a41e51615a49fc9966191ff91509e3c40b939176e643fd50a5c2196b8f8
+numpy==2.5.5 \
+    --hash=sha256:229743571f901a082f031f511dc4f926b4b4a714075d98b1ff2af62d836365ac
+pygments==2.21.0 \
+    --hash=sha256:2363c69b61c4a97c838da3b130dcd6468f4848992b21a82f2a63ec34377137d9
+pysubs2==1.9.1 \
+    --hash=sha256:4210ebedc54e8272e741fc5888a1721f74056bbd91b7aac7cc90b6559cd055b4
+rich==15.0.0 \
+    --hash=sha256:33bd4ef74232fb73fe9279a257718407f169c09b78a87ad3d296f548e27de0bb
+srt==3.5.3 \
+    --hash=sha256:4884315043a4f0740fd1f878ed6caa376ac06d70e135f306a6dc44632eed0cc0
+tqdm==4.70.2 \
+    --hash=sha256:5420da0446299e28e4ffacbf567e78f76c304202c830ce2d8333284137ec592e
+typing_extensions==4.16.0 \
+    --hash=sha256:481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8
+webrtcvad-wheels==2.0.14.post1 \
+    --hash=sha256:e4074b41d4d8113ad4cef0a372c321468ed5469430ddb2190aa6aa94bf5aecc5

@@ -29,6 +29,34 @@
             "command": "python3 -B -I \"$CLAUDE_PROJECT_DIR/tmp/stremio-webos25/tools/hygiene/warn_file_creation.py\""
           }
         ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -B -I \"$CLAUDE_PROJECT_DIR/tmp/stremio-webos25/tools/guards/claude_delete_guard.py\""
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -B -I \"$CLAUDE_PROJECT_DIR/tmp/stremio-webos25/tools/guards/status_freshness_gate.py\""
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "mcp__t3-code__send_to_user",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -B -I \"$CLAUDE_PROJECT_DIR/tmp/stremio-webos25/tools/guards/status_freshness_gate.py\""
+          }
+        ]
       }
     ],
     "Stop": [
@@ -37,6 +65,14 @@
           {
             "type": "command",
             "command": "python3 -B -I \"$CLAUDE_PROJECT_DIR/tmp/stremio-webos25/tools/intake/intake_gate.py\" stop"
+          },
+          {
+            "type": "command",
+            "command": "python3 -B -I \"$CLAUDE_PROJECT_DIR/tmp/stremio-webos25/tools/guards/unit_finish_gate.py\""
+          },
+          {
+            "type": "command",
+            "command": "python3 -B -I \"$CLAUDE_PROJECT_DIR/tmp/stremio-webos25/tools/guards/status_freshness_gate.py\""
           }
         ]
       }
@@ -55,6 +91,14 @@
           {
             "type": "command",
             "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/prompt-research.sh"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -B -I \"$CLAUDE_PROJECT_DIR/tmp/stremio-webos25/tools/guards/status_freshness_gate.py\""
           }
         ]
       }

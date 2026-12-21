@@ -27,7 +27,30 @@ var TYPE = { DATA: 0x00, CONNECT: 0x01, PAIR: 0x02, OK: 0x80, PAIRED: 0x81, ERRO
 var X25519_SPKI_PREFIX = Buffer.from('302a300506032b656e032100', 'hex');
 var HANDSHAKE_TIMEOUT_MS = 8000;
 var KEM_REUSE_MS = 600000;
+var PAIR_CODE_DIGITS = 10;
+var PAIR_FAIL_LIMIT = 5;
+var PAIR_LOCK_MS = 300000;
 var kemCache = null;
+var pairFails = {};
+if (typeof crypto.hkdfSync !== 'function' || typeof crypto.diffieHellman !== 'function') console.warn('[secure] This Node build is missing hkdfSync or diffieHellman; the secure link cannot complete handshakes');
+
+function pairingPeerLocked(addr) {
+    var rec = pairFails[addr];
+    if (!rec) return false;
+    if (Date.now() > rec.until) {
+        delete pairFails[addr];
+        return false;
+    }
+    return rec.n >= PAIR_FAIL_LIMIT;
+}
+
+function notePairFail(addr) {
+    if (!addr) return;
+    var rec = pairFails[addr];
+    if (!rec || Date.now() > rec.until) rec = pairFails[addr] = { n: 0, until: Date.now() + PAIR_LOCK_MS };
+    rec.n++;
+    rec.until = Date.now() + PAIR_LOCK_MS;
+}
 
 function keyIdOf(psk) {
     // Names a pre-shared key on the wire without revealing it
@@ -81,7 +104,9 @@ function Channel(raw, sendKey, receiveKey) {
     raw.on('end', function() { self.push(null); });
     raw.on('error', function(err) { self.destroy(err); });
     raw.on('close', function() { self.destroy(); });
+    raw.on('timeout', function() { self.emit('timeout'); });
     raw.on('drain', function() { self.emit('rawdrain'); });
+    this.on('error', function() {});
 }
 
 Channel.prototype = Object.create(stream.Duplex.prototype);
@@ -151,6 +176,7 @@ Channel.prototype._final = function(callback) {
 };
 
 Channel.prototype._destroy = function(err, callback) {
+    this.raw.removeAllListeners('timeout');
     this.raw.destroy();
     callback(err);
 };
@@ -196,8 +222,8 @@ function readExactly(raw, bytes, timeoutMs, callback) {
     raw.on('close', onClose);
 }
 
-function waitForRecord(channel, expected, timeoutMs, callback) {
-    // The first control record of a new channel
+// The first control record of a new channel; `rest` holds bytes that came with the handshake, read once the listener exists
+function waitForRecord(channel, expected, timeoutMs, callback, rest) {
     var done = false;
     var finish = function(err, type, body) {
         if (done) return;
@@ -215,6 +241,63 @@ function waitForRecord(channel, expected, timeoutMs, callback) {
     channel.on('control', onControl);
     channel.on('error', onError);
     channel.on('close', onClose);
+    if (rest && rest.length) channel.receive(rest);
+}
+
+function pairCodeOk(code) {
+    return new RegExp('^\\d{' + PAIR_CODE_DIGITS + '}$').test(String(code || ''));
+}
+
+function completePairing(channel, rest, timeoutMs, done) {
+    channel.sendRecord(TYPE.PAIR);
+    waitForRecord(channel, [TYPE.PAIRED], timeoutMs, function(waitErr, type, body) {
+        if (waitErr) return done(waitErr);
+        if (!body || body.length < 32) return done(new Error('paired key missing'));
+        channel.psk = body.slice(0, 32);
+        channel.serverName = body.slice(32).toString('utf8');
+        done(null, channel);
+    }, rest);
+}
+
+function completeTargetConnect(channel, rest, options, timeoutMs, done) {
+    var port = Buffer.alloc(2);
+    port.writeUInt16BE(options.target, 0);
+    channel.sendRecord(TYPE.CONNECT, port);
+    waitForRecord(channel, [TYPE.OK], timeoutMs, function(waitErr) { done(waitErr, waitErr ? null : channel); }, rest);
+}
+
+function applyServerHello(raw, err, reply, rest, secret, hello, kem, ecdh, pairing, options, timeoutMs, done) {
+    if (err) return done(err);
+    if (!reply.slice(0, 4).equals(MAGIC)) return done(new Error('not a secure gateway'));
+    var keys;
+    try {
+        var kemSecret = mlkem.decapsulate(reply.slice(36, 36 + 1088), kem.secretKey);
+        keys = deriveKeys(secret, x25519Shared(ecdh.privateKey, reply.slice(4, 36)), kemSecret, Buffer.concat([hello, reply]));
+    } catch (e) {
+        return done(e);
+    }
+    raw.setTimeout(0);
+    var channel = new Channel(raw, keys.clientToServer, keys.serverToClient);
+    if (pairing) return completePairing(channel, rest, timeoutMs, done);
+    completeTargetConnect(channel, rest, options, timeoutMs, done);
+}
+
+function onClientConnected(raw, options, secret, pairing, timeoutMs, done) {
+    var kem = kemPair();
+    var ecdh = x25519Pair();
+    var clientNonce = crypto.randomBytes(32);
+    var hello = Buffer.concat([MAGIC, Buffer.from([pairing ? MODE_PAIR : MODE_NORMAL]), pairing ? Buffer.alloc(8) : keyIdOf(options.psk), ecdh.publicRaw, Buffer.from(kem.publicKey), clientNonce]);
+    raw.write(hello);
+    readExactly(raw, SERVER_HELLO_BYTES, timeoutMs, function(err, reply, rest) {
+        applyServerHello(raw, err, reply, rest, secret, hello, kem, ecdh, pairing, options, timeoutMs, done);
+    });
+}
+
+function connectDone(raw, state, callback, err, channel) {
+    if (state.settled) return;
+    state.settled = true;
+    if (err) raw.destroy();
+    callback(err, channel);
 }
 
 // Client side: connect to a gateway, prove the shared key, ask it to reach `target` (a port on the computer) and return the channel.
@@ -222,52 +305,85 @@ function waitForRecord(channel, expected, timeoutMs, callback) {
 function connect(options, callback) {
     var timeoutMs = options.timeoutMs || HANDSHAKE_TIMEOUT_MS;
     var pairing = options.mode === 'pair';
+    var valid = pairing ? pairCodeOk(options.pairingCode) : Buffer.isBuffer(options.psk) && options.psk.length === 32 && Number.isInteger(options.target) && options.target > 0 && options.target < 65536;
+    if (!valid) return process.nextTick(callback, new Error('secure link options are invalid'));
     var secret = pairing ? Buffer.from(String(options.pairingCode), 'utf8') : options.psk;
     var raw = net.connect({ host: options.host, port: options.port });
-    var settled = false;
-    var done = function(err, channel) {
-        if (settled) return;
-        settled = true;
-        if (err) raw.destroy();
-        callback(err, channel);
-    };
+    var state = { settled: false };
+    var done = function(err, channel) { connectDone(raw, state, callback, err, channel); };
     raw.setNoDelay(true);
     raw.on('error', function(err) { done(err); });
     raw.setTimeout(timeoutMs, function() { done(new Error('connection timed out')); });
-    raw.on('connect', function() {
-        var kem = kemPair();
-        var ecdh = x25519Pair();
-        var clientNonce = crypto.randomBytes(32);
-        var hello = Buffer.concat([MAGIC, Buffer.from([pairing ? MODE_PAIR : MODE_NORMAL]), pairing ? Buffer.alloc(8) : keyIdOf(options.psk), ecdh.publicRaw, Buffer.from(kem.publicKey), clientNonce]);
-        raw.write(hello);
-        readExactly(raw, SERVER_HELLO_BYTES, timeoutMs, function(err, reply, rest) {
-            if (err) return done(err);
-            if (!reply.slice(0, 4).equals(MAGIC)) return done(new Error('not a secure gateway'));
-            var keys;
-            try {
-                var kemSecret = mlkem.decapsulate(reply.slice(36, 36 + 1088), kem.secretKey);
-                keys = deriveKeys(secret, x25519Shared(ecdh.privateKey, reply.slice(4, 36)), kemSecret, Buffer.concat([hello, reply]));
-            } catch (e) {
-                return done(e);
-            }
-            raw.setTimeout(0);
-            var channel = new Channel(raw, keys.clientToServer, keys.serverToClient);
-            if (rest.length) channel.receive(rest);
-            if (pairing) {
-                channel.sendRecord(TYPE.PAIR);
-                return waitForRecord(channel, [TYPE.PAIRED], timeoutMs, function(waitErr, type, body) {
-                    if (waitErr) return done(waitErr);
-                    channel.psk = body.slice(0, 32);
-                    channel.serverName = body.slice(32).toString('utf8');
-                    done(null, channel);
-                });
-            }
-            var port = Buffer.alloc(2);
-            port.writeUInt16BE(options.target, 0);
-            channel.sendRecord(TYPE.CONNECT, port);
-            waitForRecord(channel, [TYPE.OK], timeoutMs, function(waitErr) { done(waitErr, waitErr ? null : channel); });
-        });
-    });
+    raw.on('connect', function() { onClientConnected(raw, options, secret, pairing, timeoutMs, done); });
+}
+
+function acceptSecretForHello(mode, keyId, options, remoteAddress) {
+    if (mode === MODE_PAIR && pairingPeerLocked(remoteAddress)) return null;
+    if (mode === MODE_NORMAL) return options.lookupPsk(keyId);
+    if (mode === MODE_PAIR) {
+        var code = options.pairingCode();
+        return code ? Buffer.from(String(code), 'utf8') : null;
+    }
+    return null;
+}
+
+function serverHelloReply(secret, hello) {
+    var clientEcdh = hello.slice(13, 45);
+    var clientKem = hello.slice(45, 45 + 1184);
+    var ecdh = x25519Pair();
+    var sealed = mlkem.encapsulate(clientKem, crypto.randomBytes(32));
+    var reply = Buffer.concat([MAGIC, ecdh.publicRaw, Buffer.from(sealed.cipherText), crypto.randomBytes(32)]);
+    var keys = deriveKeys(secret, x25519Shared(ecdh.privateKey, clientEcdh), sealed.sharedSecret, Buffer.concat([hello, reply]));
+    return { reply: reply, keys: keys };
+}
+
+function finishAcceptChannel(channel, mode, type, body, options, remoteAddress, onReady) {
+    if (type === TYPE.PAIR) {
+        var made = options.onPair(channel);
+        if (!made) return channel.destroy();
+        return channel.sendRecord(TYPE.PAIRED, Buffer.concat([made.psk, Buffer.from(made.name || '', 'utf8')]));
+    }
+    var port = body.length === 2 ? body.readUInt16BE(0) : 0;
+    if ((options.allowedPorts || []).indexOf(port) === -1) return channel.destroy();
+    channel.sendRecord(TYPE.OK);
+    onReady(channel, port);
+}
+
+function failPairHandshake(mode, remote, options) {
+    if (mode !== MODE_PAIR) return;
+    notePairFail(remote);
+    if (options.onPairFailed) options.onPairFailed();
+}
+
+function onAcceptRecord(channel, mode, options, remote, onReady, waitErr, type, body) {
+    // A wrong key makes the first record fail its authentication: the connection just ends
+    if (waitErr) {
+        failPairHandshake(mode, remote, options);
+        return channel.destroy();
+    }
+    finishAcceptChannel(channel, mode, type, body, options, remote, onReady);
+}
+
+function onClientHello(raw, options, onReady, err, hello, rest) {
+    // Every refusal closes without a reply, so a stranger learns nothing about what is paired
+    if (err || !hello.slice(0, 4).equals(MAGIC)) return raw.destroy();
+    var mode = hello[4];
+    var keyId = hello.slice(5, 13);
+    var secret = acceptSecretForHello(mode, keyId, options, raw.remoteAddress);
+    if (!secret) return raw.destroy();
+    var built;
+    try {
+        built = serverHelloReply(secret, hello);
+    } catch (_) {
+        return raw.destroy();
+    }
+    raw.setTimeout(0);
+    raw.write(built.reply);
+    var channel = new Channel(raw, built.keys.serverToClient, built.keys.clientToServer);
+    var remote = raw.remoteAddress;
+    waitForRecord(channel, mode === MODE_PAIR ? [TYPE.PAIR] : [TYPE.CONNECT], HANDSHAKE_TIMEOUT_MS, function(waitErr, type, body) {
+        onAcceptRecord(channel, mode, options, remote, onReady, waitErr, type, body);
+    }, rest);
 }
 
 // Server side: take a TCP connection. options: lookupPsk(keyId Buffer) -> Buffer|null, pairingCode() -> string|null,
@@ -277,47 +393,8 @@ function accept(raw, options, onReady) {
     raw.on('error', function() {});
     raw.setTimeout(HANDSHAKE_TIMEOUT_MS, function() { raw.destroy(); });
     readExactly(raw, CLIENT_HELLO_BYTES, HANDSHAKE_TIMEOUT_MS, function(err, hello, rest) {
-        // Every refusal closes without a reply, so a stranger learns nothing about what is paired
-        if (err || !hello.slice(0, 4).equals(MAGIC)) return raw.destroy();
-        var mode = hello[4];
-        var keyId = hello.slice(5, 13);
-        var secret = null;
-        if (mode === MODE_NORMAL) secret = options.lookupPsk(keyId);
-        else if (mode === MODE_PAIR) secret = (function() { var code = options.pairingCode(); return code ? Buffer.from(String(code), 'utf8') : null; })();
-        if (!secret) return raw.destroy();
-        var keys;
-        var reply;
-        try {
-            var clientEcdh = hello.slice(13, 45);
-            var clientKem = hello.slice(45, 45 + 1184);
-            var ecdh = x25519Pair();
-            var sealed = mlkem.encapsulate(clientKem, crypto.randomBytes(32));
-            reply = Buffer.concat([MAGIC, ecdh.publicRaw, Buffer.from(sealed.cipherText), crypto.randomBytes(32)]);
-            keys = deriveKeys(secret, x25519Shared(ecdh.privateKey, clientEcdh), sealed.sharedSecret, Buffer.concat([hello, reply]));
-        } catch (_) {
-            return raw.destroy();
-        }
-        raw.setTimeout(0);
-        raw.write(reply);
-        var channel = new Channel(raw, keys.serverToClient, keys.clientToServer);
-        if (rest.length) channel.receive(rest);
-        waitForRecord(channel, mode === MODE_PAIR ? [TYPE.PAIR] : [TYPE.CONNECT], HANDSHAKE_TIMEOUT_MS, function(waitErr, type, body) {
-            // A wrong key makes the first record fail its authentication: the connection just ends
-            if (waitErr) {
-                if (mode === MODE_PAIR && options.onPairFailed) options.onPairFailed();
-                return channel.destroy();
-            }
-            if (type === TYPE.PAIR) {
-                var made = options.onPair(channel);
-                if (!made) return channel.destroy();
-                return channel.sendRecord(TYPE.PAIRED, Buffer.concat([made.psk, Buffer.from(made.name || '', 'utf8')]));
-            }
-            var port = body.length === 2 ? body.readUInt16BE(0) : 0;
-            if ((options.allowedPorts || []).indexOf(port) === -1) return channel.destroy();
-            channel.sendRecord(TYPE.OK);
-            onReady(channel, port);
-        });
+        onClientHello(raw, options, onReady, err, hello, rest);
     });
 }
 
-module.exports = { connect: connect, accept: accept, keyIdOf: keyIdOf, Channel: Channel, TYPE: TYPE, MODE: { NORMAL: MODE_NORMAL, PAIR: MODE_PAIR } };
+module.exports = { connect: connect, accept: accept, keyIdOf: keyIdOf, Channel: Channel, TYPE: TYPE, MODE: { NORMAL: MODE_NORMAL, PAIR: MODE_PAIR }, PAIR_CODE_DIGITS: PAIR_CODE_DIGITS, pairCodeOk: pairCodeOk };

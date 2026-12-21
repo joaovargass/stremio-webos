@@ -6,5 +6,11 @@
     "keep": {
       "tokens": 15000
     }
-  }
+  },
+  "instructions": [
+    ".opencode/instructions/service-folder.md",
+    ".opencode/instructions/samsung-folder.md",
+    ".opencode/instructions/macapp-folder.md",
+    ".opencode/instructions/repository-standards.md"
+  ]
 }

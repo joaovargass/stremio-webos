@@ -24,6 +24,14 @@
     var ordered = { key: null, signature: null, subtitles: [] };
     var profile = { audio: null, subs: [], autoSelect: true };
 
+    function pruneOldest(map, max) {
+        var keys = Object.keys(map);
+        var extra = keys.length - max;
+        var i;
+        if (extra <= 0) return;
+        for (i = 0; i < extra; i++) delete map[keys[i]];
+    }
+
     function baseLang(lang) {
         // Reduce any language tag to "pt-br", "pt" or a two-letter code
         var value = String(lang || '').toLowerCase().trim();
@@ -136,7 +144,7 @@
         var path = player.selected.subtitlesPath;
         var stream = player.selected.stream || {};
         var hints = stream.behaviorHints || {};
-        var server = (window.__STREMIO_SERVER_URL__ || 'http://127.0.0.1:11470').replace(/\/$/, '');
+        var server = shared.pageServerUrl(window.__STREMIO_SERVER_URL__ || 'http://127.0.0.1:11470').replace(/\/$/, '');
         var media = stream.infoHash ? server + '/' + stream.infoHash + '/' + (stream.fileIdx || 0) : stream.url;
         var fetchJson = shared.fetchJson;
         // The hash needs file data, which a cold torrent may not have for minutes; past the limit the filename alone is used
@@ -194,7 +202,8 @@
             return true;
         });
         // Languages addons and OpenSubtitles offer for this video, once the OpenSubtitles lookup has answered
-        if (extraCache[key]) external = { key: key, langs: merged.map(function (track) { return baseLang(track.lang); }) };
+        // Tracks inside the file are not offered by an addon: they must not make a profile language count as offered
+        if (extraCache[key]) external = { key: key, langs: merged.filter(function (track) { return inStream.indexOf(track) === -1; }).map(function (track) { return baseLang(track.lang); }) };
         var hints = (state.selected && state.selected.stream && state.selected.stream.behaviorHints) || {};
         merged.forEach(function (track, i) {
             track.__order = i;
@@ -273,9 +282,10 @@
         var stream = location.hash;
         if (!firstPickAt[stream]) {
             firstPickAt[stream] = Date.now();
+            pruneOldest(firstPickAt, 40);
             pickLate(stream);
         }
-        var embeddedOnly = Date.now() - firstPickAt[stream] < (config.embeddedWaitMs || 0);
+        var embeddedOnly = Date.now() - firstPickAt[stream] < (config.embeddedWaitMs != null ? config.embeddedWaitMs : 25000);
         for (var i = 0; i < priority.length; i++) {
             var parts = priority[i].split(':');
             if (parts[0] !== 'embedded' && embeddedOnly) continue;
@@ -301,7 +311,7 @@
                 var pick = window.__stremioPickSubtitles([], state.subtitles || [], lastAudio);
                 if (pick && pick.extra) window.__stremioPlayerVideo.selectExtraSubtitlesTrack(pick.extra);
             }).catch(function () {});
-        }, (config.embeddedWaitMs || 0) + 500);
+        }, (config.embeddedWaitMs != null ? config.embeddedWaitMs : 25000) + 500);
     }
 
     shared.whenCoreReady(function (core) {

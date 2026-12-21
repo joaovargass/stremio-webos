@@ -25,6 +25,8 @@
     var fields = {};
     var sections = {};
     var timer = null;
+    var opening = false;
+    var openGen = 0;
     var busy = false;
     var serverInfo = {};
     var labels = [];
@@ -68,7 +70,7 @@
         fields.pieceMarker = track.appendChild(element('div', 'twk-pieces-marker'));
         fields.pieceTime = fields.pieceMarker.appendChild(element('span', 'twk-pieces-time'));
         var axis = box.appendChild(element('div', 'twk-pieces-axis'));
-        axis.appendChild(element('span', '', '0:00'));
+        axis.appendChild(element('span', '', t('diag.axisStart')));
         fields.pieceEnd = axis.appendChild(element('span', '', ''));
         var legend = box.appendChild(element('div', 'twk-pieces-legend'));
         LEGEND.forEach(function (entry) {
@@ -155,23 +157,27 @@
 
     function mbps(bytesPerSecond) {
         // Format a byte rate as megabits per second
-        return ((bytesPerSecond || 0) * 8 / 1e6).toFixed(1) + ' Mbps';
+        return t('diag.mbps', { value: ((bytesPerSecond || 0) * 8 / 1e6).toFixed(1) });
     }
 
     function megabytes(bytes) {
         // Format a byte count as megabytes or gigabytes
         var mb = (bytes || 0) / 1e6;
-        return mb >= 1000 ? (mb / 1000).toFixed(1) + ' GB' : mb.toFixed(0) + ' MB';
+        return mb >= 1000 ? t('diag.gb', { value: (mb / 1000).toFixed(1) }) : t('diag.mb', { value: mb.toFixed(0) });
     }
 
     function loadServerInfo(key, base) {
         // Fetch the server version once per upstream, through the same-origin base URL
         if (serverInfo[key]) return;
         serverInfo[key] = { version: '...' };
-        fetch(base + '/settings').then(function (resp) { return resp.json(); }).then(function (data) {
+        shared.fetchJson(base + '/settings').then(function (data) {
+            if (!data) {
+                serverInfo[key] = { unavailable: true };
+                return;
+            }
             var values = data.values || {};
             serverInfo[key] = { version: values.serverVersion, limit: values.btDownloadSpeedHardLimit, cache: values.cacheSize };
-        }).catch(function () { serverInfo[key] = { unavailable: true }; });
+        });
     }
 
     function learnedValue(key, present) {
@@ -226,6 +232,13 @@
         // Fill the torrent section and compare speed with the needed bitrate
         if (!stats) {
             setText('peers', t('diag.noData'));
+            setText('sources', '-');
+            setText('speed', '-');
+            setBar('speedBar', 0);
+            setText('needed', '-');
+            setText('transfer', '-');
+            setText('progress', '-');
+            setBar('progressBar', 0);
             return;
         }
         var needed = stats.streamLen && video.duration ? stats.streamLen / video.duration : 0;
@@ -283,7 +296,7 @@
         setText('player', player.toFixed(0) + ' s');
         if (!ra || !ra.enabled) return setText('ram', t('diag.off'));
         var ramText = ra.active ? (doctor.ramBufferS || 0).toFixed(0) + ' s · ' + megabytes(ra.aheadBytes) : t('diag.idle');
-        setText('ram', t('diag.memoryLimit', { value: ramText, limit: ra.budgetMb }));
+        setText('ram', t('diag.memoryLimit', { value: ramText, limit: ra.budgetMb || '?' }));
     }
 
     function render() {
@@ -314,22 +327,33 @@
             if (torrent) renderTorrent(results[0], video);
             renderPieces(torrent ? results[2] : null, video);
             renderPlayback(video);
+        }).catch(function () {
+            busy = false;
+            if (fields.health) setText('health', t('diag.unavailable'), 'warn');
         });
     }
 
     function open() {
         // Show the panel with its slide-in transition and start polling
-        return window.__twkI18n.refresh().then(function () {
+        if (opening || timer) return Promise.resolve();
+        opening = true;
+        var gen = ++openGen;
+        function reveal() {
+            if (!opening || gen !== openGen) return;
             if (!view) createPanel();
             refreshLabels();
             render();
             view.show();
+            if (timer) clearInterval(timer);
             timer = setInterval(render, config.refreshMs);
-        });
+        }
+        return window.__twkI18n.refresh().then(reveal, reveal);
     }
 
     function close() {
         // Stop polling and slide the panel out
+        opening = false;
+        openGen++;
         if (timer) clearInterval(timer);
         timer = null;
         if (view) view.hide();
@@ -345,7 +369,7 @@
     window.addEventListener('historyChange', onRouteChange);
 
     window.__stremioDiag = {
-        toggle: function () { return timer ? close() : open(); },
+        toggle: function () { return (timer || opening) ? close() : open(); },
         close: close
     };
 })();

@@ -31,7 +31,7 @@
         // Which of the replaced screens a route shows, with its parameters, or null for a Stremio screen the layer leaves alone
         var route = String(hash || '').split('?')[0];
         var details = /^#\/detail\/(movie|series)\/([^/]+)$/.exec(route);
-        if (details) return { name: 'details', params: { type: details[1], id: decodeURIComponent(details[2]) }, key: 'details:' + details[2] };
+        if (details) return { name: 'details', params: { type: details[1], id: shared.safeDecode(details[2]) }, key: 'details:' + details[2] };
         var name = /^#\/?(home)?$/.test(route) ? 'home' : /^#\/discover\/series/.test(route) ? 'series' : /^#\/discover\/movie/.test(route) ? 'movie' : /^#\/library/.test(route) ? 'mylist' : /^#\/search/.test(route) ? 'search' : null;
         return name ? { name: name, params: {}, key: name } : null;
     }
@@ -55,7 +55,6 @@
             entry.appendChild(icon(item.id));
             item.label = entry.appendChild(element('span', 'twk-nf-menu-label'));
             item.node = entry;
-            entry.addEventListener('mouseenter', function () { setMenuFocus(i, true); });
             entry.addEventListener('click', function (e) { e.stopPropagation(); choose(i); });
         });
         content = root.appendChild(element('main', 'twk-nf-content'));
@@ -132,7 +131,12 @@
         if (!screen || window.__twkPanels.current()) return;
         var code = e.keyCode;
         if ([KEYS.left, KEYS.up, KEYS.right, KEYS.down, KEYS.enter, KEYS.back, KEYS.escape].indexOf(code) === -1) return;
-        if (menuOpen && (code === KEYS.back || code === KEYS.escape)) return;
+        if (menuOpen && (code === KEYS.back || code === KEYS.escape)) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            setMenuOpen(false);
+            return;
+        }
         e.preventDefault();
         e.stopImmediatePropagation();
         if (menuOpen) return menuKey(code, e.repeat);
@@ -148,13 +152,14 @@
     }
 
     shared.whenCoreReady(function () {
-        window.__twkI18n.refresh().then(function () {
+        function startLayer() {
             window.addEventListener('keydown', onKey, true);
             window.addEventListener('historyChange', onRoute);
             window.addEventListener('hashchange', onRoute);
             window.addEventListener('twk-setting-changed', function (e) { if (e.detail.key === 'netflix.enabled') onRoute(); });
             onRoute();
-        });
+        }
+        window.__twkI18n.refresh().then(startLayer, startLayer);
     });
 
     window.__twkLayer = { screenOf: screenOf, refresh: onRoute };

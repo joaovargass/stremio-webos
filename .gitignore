@@ -1,7 +1,14 @@
 *.ipk
 service/server.js
+service/server-settings.json
+service/.server-*.stamp
 service/www/
 service/bin/
-.claude/
 __pycache__/
 .DS_Store
+node_modules/
+build/samsung/
+/dist/
+macapp/src-tauri/target/
+macapp/src-tauri/gen/
+.tmp/

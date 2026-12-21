@@ -1,0 +1,7 @@
+---
+description: Repository standards for named file kinds
+globs: stremio-webos/docs/standards/**
+alwaysApply: false
+---
+
+Follow the documents under `stremio-webos/docs/standards/`. Start with @stremio-webos/docs/standards/registry.json and then the named document for the file kind.

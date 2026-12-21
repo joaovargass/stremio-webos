@@ -1,0 +1,7 @@
+---
+description: Mac app shell folder rules
+globs: stremio-webos/macapp/**
+alwaysApply: false
+---
+
+Follow @stremio-webos/macapp/AGENTS.md.

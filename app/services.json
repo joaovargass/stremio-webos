@@ -1,1 +1,8 @@
-[{"name":"com.joaovargass.stremiodbg.server","description":"Stremio Server"}]
+{
+  "services": [
+    {
+      "name": "com.joaovargass.stremiodbg.server",
+      "description": "BombaFlix Server"
+    }
+  ]
+}

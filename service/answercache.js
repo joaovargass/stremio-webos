@@ -8,8 +8,9 @@
 // copied; identical requests that arrive meanwhile wait for it, later ones get the copy.
 
 function AnswerCache(config) {
-    this.config = config;
-    this.entries = {};
+    this.config = config || {};
+    // No prototype: a key such as "constructor" or "__proto__" is an entry name, never a built-in member
+    this.entries = Object.create(null);
     this.bytes = 0;
 }
 
@@ -42,11 +43,31 @@ AnswerCache.prototype.reply = function(res, entry) {
     res.end(entry.body);
 };
 
+AnswerCache.prototype.clearDeadline = function(entry) {
+    if (!entry || !entry.deadline) return;
+    clearTimeout(entry.deadline);
+    entry.deadline = null;
+};
+
+AnswerCache.prototype.armDeadline = function(key, entry, refetch) {
+    // An in-flight answer that never finishes must not leave waiters hanging
+    var self = this;
+    if (!entry || entry.deadline) return;
+    entry.deadline = setTimeout(function() {
+        if (self.entries[key] !== entry || !entry.waiters) return;
+        self.clearDeadline(entry);
+        delete self.entries[key];
+        entry.waiters.forEach(function(waiter) { if (!waiter.destroyed && !waiter.headersSent) refetch(waiter); });
+        entry.waiters = [];
+    }, this.config.waitMs || 30000);
+};
+
 AnswerCache.prototype.serve = function(key, res) {
     // Answer from memory or join the identical request in flight; false when the caller must fetch it
     var entry = this.entries[key];
     if (!entry) return false;
     if (entry.waiters) {
+        if (entry.waiters.length >= (this.config.maxWaiters || 8)) return false;
         entry.waiters.push(res);
         return true;
     }
@@ -58,33 +79,64 @@ AnswerCache.prototype.serve = function(key, res) {
     return true;
 };
 
-AnswerCache.prototype.begin = function(key, group) {
+AnswerCache.prototype.begin = function(key, group, refetch) {
     // Mark the request as in flight before its answer arrives, so identical ones wait for it
-    this.entries[key] = { waiters: [], group: group, started: false };
+    var existing = this.entries[key];
+    if (existing && existing.waiters) return existing;
+    var entry = { waiters: [], group: group, started: false };
+    this.entries[key] = entry;
+    if (typeof refetch === 'function') this.armDeadline(key, entry, refetch);
+    return entry;
 };
 
 AnswerCache.prototype.abandon = function(key, refetch) {
     // A request that failed before any answer sends its waiters to fetch their own
     var entry = this.entries[key];
     if (!entry || !entry.waiters || entry.started) return;
+    this.clearDeadline(entry);
     delete this.entries[key];
     entry.waiters.forEach(function(waiter) { if (!waiter.destroyed && !waiter.headersSent) refetch(waiter); });
+};
+
+AnswerCache.prototype.finishCapture = function(key, entry, stored, refetch) {
+    // Keep the copy only when this capture still owns the slot; a newer in-flight entry keeps its waiters
+    this.clearDeadline(entry);
+    var owns = this.entries[key] === entry;
+    if (owns) delete this.entries[key];
+    if (!stored) {
+        if (owns) entry.waiters.forEach(function(waiter) { if (!waiter.destroyed && !waiter.headersSent) refetch(waiter); });
+        return;
+    }
+    if (this.entries[key] === undefined) {
+        this.entries[key] = stored;
+        this.bytes += stored.body.length;
+        this.evict(entry.group);
+    }
+    if (owns) entry.waiters.forEach(function(waiter) { this.reply(waiter, stored); }, this);
 };
 
 AnswerCache.prototype.capture = function(key, proxyRes, res, refetch) {
     // Stream the upstream answer to the first caller, copy it, then keep it and hand it to the callers that waited
     var self = this;
-    var entry = this.entries[key] && this.entries[key].waiters ? this.entries[key] : { waiters: [], group: null };
-    this.entries[key] = entry;
+    var current = this.entries[key];
+    var entry = current && current.waiters ? current : { waiters: [], group: current ? current.group : null };
+    if (this.entries[key] === undefined || this.entries[key] === entry) this.entries[key] = entry;
     var chunks = [];
     var size = 0;
     var complete = false;
     entry.started = true;
+    this.armDeadline(key, entry, refetch);
     if (!res.destroyed) res.writeHead(proxyRes.statusCode, proxyRes.headers);
     // A first caller that hangs up stops receiving, while the copy keeps filling for the others
     proxyRes.on('data', function(chunk) {
         size += chunk.length;
-        if (!res.destroyed) res.write(chunk);
+        if (!res.destroyed) {
+            var more = res.write(chunk);
+            if (!more) {
+                proxyRes.pause();
+                res.once('drain', function() { proxyRes.resume(); });
+            }
+        }
         // An answer larger than one entry may hold is only streamed, never copied
         if (size <= self.config.maxEntryBytes) chunks.push(chunk);
     });
@@ -93,16 +145,12 @@ AnswerCache.prototype.capture = function(key, proxyRes, res, refetch) {
         if (!res.destroyed) res.end();
     });
     proxyRes.on('close', function() {
-        delete self.entries[key];
         // An answer cut short upstream can only drop the first caller's connection
         if (!complete && !res.destroyed) res.destroy();
+        // Range and Accept-Encoding belong in the caller key, so an encoded body can be stored and replayed
         var keep = complete && (proxyRes.statusCode === 200 || proxyRes.statusCode === 206) && size <= self.config.maxEntryBytes;
-        if (!keep) return entry.waiters.forEach(function(waiter) { if (!waiter.destroyed && !waiter.headersSent) refetch(waiter); });
-        var stored = { at: Date.now(), group: entry.group, status: proxyRes.statusCode, headers: proxyRes.headers, body: Buffer.concat(chunks) };
-        self.entries[key] = stored;
-        self.bytes += stored.body.length;
-        self.evict(entry.group);
-        entry.waiters.forEach(function(waiter) { self.reply(waiter, stored); });
+        var stored = keep ? { at: Date.now(), group: entry.group, status: proxyRes.statusCode, headers: proxyRes.headers, body: Buffer.concat(chunks) } : null;
+        self.finishCapture(key, entry, stored, refetch);
     });
 };
 

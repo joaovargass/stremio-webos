@@ -1,13 +1,44 @@
 {
   "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -B -I \"__LG_TV_HOME__/Desktop/Agents General/10-2026/lg-tv/tmp/stremio-webos25/tools/guards/git_guard_host.py\" codex",
+            "timeout": 10,
+            "statusMessage": "Checking git main-branch and history rules"
+          },
+          {
+            "type": "command",
+            "command": "python3 -B -I \"__LG_TV_HOME__/Desktop/Agents General/llm-agents-suite/.claude/hooks/destructive_guard.py\" codex",
+            "timeout": 10,
+            "statusMessage": "Checking delete and discard rules"
+          }
+        ]
+      }
+    ],
     "UserPromptSubmit": [
       {
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -B -I \"/Users/indicium.tech/Desktop/Agents General/10-2026/lg-tv/tmp/stremio-webos25/tools/agent-hooks/emit_standing_context.py\" --provider codex",
+            "command": "python3 -B -I \"__LG_TV_HOME__/Desktop/Agents General/10-2026/lg-tv/tmp/stremio-webos25/tools/agent-hooks/emit_standing_context.py\" --provider codex --prompt-input",
             "timeout": 10,
             "statusMessage": "Loading the project standing context"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -B -I \"__LG_TV_HOME__/Desktop/Agents General/10-2026/lg-tv/tmp/stremio-webos25/tools/guards/unit_finish_gate.py\"",
+            "timeout": 10,
+            "statusMessage": "Checking that the delegated task is finished"
           }
         ]
       }

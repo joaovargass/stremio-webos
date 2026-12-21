@@ -20,7 +20,8 @@
         this.shell = shell;
         this.query = '';
         this.zone = 'keys';
-        this.key = 0;
+        // Index of the focused keyboard key; never named `key`, which the layer sets to the route key of the screen
+        this.cursor = 0;
         this.result = 0;
         this.items = [];
         this.alive = true;
@@ -40,8 +41,8 @@
             var label = letter === 'space' ? t('netflix.space') : letter === 'delete' ? '' : letter.toUpperCase();
             var node = keys.appendChild(element('div', 'twk-nf-key' + (letter.length > 1 ? ' twk-nf-key-wide' : ''), label));
             if (letter === 'delete') node.appendChild(shared.icon('backspace', 'twk-nf-key-icon'));
-            node.addEventListener('mouseenter', function () { self.zone = 'keys'; self.key = i; self.paint(); });
-            node.addEventListener('click', function (e) { e.stopPropagation(); self.key = i; self.press(); });
+            node.addEventListener('mouseenter', function () { self.zone = 'keys'; self.cursor = i; self.paint(); });
+            node.addEventListener('click', function (e) { e.stopPropagation(); self.cursor = i; self.press(); });
             return node;
         });
         var right = this.root.appendChild(element('div', 'twk-nf-results'));
@@ -54,6 +55,7 @@
         // Before any letter: the viewer's top picks, the popular titles while those are being built
         var self = this;
         var generation = ++this.generation;
+        this.stale = false;
         this.show(t('netflix.searchSuggestions'), []);
         window.__twkRecs.quickPage('home').then(function (page) {
             if (generation === self.generation && !self.items.length) self.show(t('netflix.searchSuggestions'), page.billboard.concat(page.rows.length ? page.rows[0].items.map(function (e) { return e.meta; }) : []));
@@ -64,6 +66,35 @@
         }).catch(function () {});
     };
 
+    function searchNameRank(query, meta) {
+        var name = normalized(meta.name);
+        var wanted = normalized(query);
+        return name === wanted ? 0 : name.indexOf(wanted) === 0 ? 1 : 2;
+    }
+
+    function orderSearchResults(query, ranked) {
+        return ranked.map(function (meta, i) { return { meta: meta, order: i }; }).sort(function (a, b) {
+            return searchNameRank(query, a.meta) - searchNameRank(query, b.meta) || a.order - b.order || String(a.meta.id || '').localeCompare(String(b.meta.id || ''));
+        }).map(function (e) { return e.meta; });
+    }
+
+    function catalogsForQuery(query) {
+        var recs = window.__twkRecs;
+        return Promise.all(['movie', 'series'].map(function (type) {
+            return recs.catalog(type, 'top', 'search=' + encodeURIComponent(query));
+        })).then(function (lists) {
+            return recs.rankResults([].concat.apply([], lists)).then(function (ranked) {
+                return orderSearchResults(query, ranked);
+            });
+        });
+    }
+
+    function applySearchResults(screen, query, generation, results) {
+        if (generation !== screen.generation) return;
+        screen.stale = false;
+        screen.show(results.length ? t('netflix.resultsFor', { query: query }) : t('netflix.noResults', { query: query }), results.slice(0, 40));
+    }
+
     SearchScreen.prototype.search = function () {
         // Results of both types for the query, matches of the name first, then the viewer's taste
         var self = this;
@@ -71,21 +102,16 @@
         var generation = ++this.generation;
         clearTimeout(this.timer);
         if (!query) return this.suggest();
+        // The tiles still belong to the previous query until the new answer arrives, so OK must not open them
+        this.stale = true;
         this.show(t('netflix.searching', { query: query }), this.items);
         this.timer = setTimeout(function () {
-            var recs = window.__twkRecs;
-            Promise.all(['movie', 'series'].map(function (type) { return recs.catalog(type, 'top', 'search=' + encodeURIComponent(query)); })).then(function (lists) {
-                var metas = [].concat.apply([], lists);
-                return recs.rankResults(metas).then(function (ranked) {
-                    var wanted = normalized(query);
-                    var rank = function (meta) { var name = normalized(meta.name); return name === wanted ? 0 : name.indexOf(wanted) === 0 ? 1 : 2; };
-                    return ranked.map(function (meta, i) { return { meta: meta, order: i }; }).sort(function (a, b) { return rank(a.meta) - rank(b.meta) || a.order - b.order; }).map(function (e) { return e.meta; });
-                });
-            }).then(function (results) {
-                if (generation !== self.generation) return;
-                self.show(results.length ? t('netflix.resultsFor', { query: query }) : t('netflix.noResults', { query: query }), results.slice(0, 40));
+            catalogsForQuery(query).then(function (results) {
+                applySearchResults(self, query, generation, results);
             }).catch(function () {
-                if (generation === self.generation) self.show(t('netflix.loadFailed'), []);
+                if (generation !== self.generation) return;
+                self.stale = false;
+                self.show(t('netflix.loadFailed'), []);
             });
         }, SEARCH_DELAY_MS);
     };
@@ -100,7 +126,7 @@
         this.tiles = this.items.map(function (meta, i) {
             var tile = self.grid.appendChild(element('div', 'twk-nf-tile'));
             var art = tile.appendChild(element('div', 'twk-nf-tile-art'));
-            if (i < GRID_COLUMNS * 4 && (meta.background || meta.poster)) art.style.backgroundImage = 'url("' + (meta.background || meta.poster) + '")';
+            if (i < GRID_COLUMNS * 4 && (meta.background || meta.poster)) art.style.backgroundImage = shared.cssUrl(meta.background || meta.poster);
             tile.appendChild(element('div', 'twk-nf-tile-name', meta.name));
             tile.addEventListener('mouseenter', function () { self.zone = 'results'; self.result = i; self.paint(); });
             tile.addEventListener('click', function (e) { e.stopPropagation(); self.result = i; self.open(); });
@@ -115,7 +141,7 @@
         var self = this;
         this.queryLine.textContent = this.query || t('netflix.searchPrompt');
         this.queryLine.classList.toggle('twk-faint', !this.query);
-        this.keyNodes.forEach(function (node, i) { node.classList.toggle('twk-focus', self.active !== false && self.zone === 'keys' && i === self.key); });
+        this.keyNodes.forEach(function (node, i) { node.classList.toggle('twk-focus', self.active !== false && self.zone === 'keys' && i === self.cursor); });
         (this.tiles || []).forEach(function (tile, i) { tile.classList.toggle('twk-focus', self.active !== false && self.zone === 'results' && i === self.result); });
         var row = Math.floor(this.result / GRID_COLUMNS);
         this.grid.style.transform = 'translateY(calc(-' + Math.max(0, row - 1) + ' * var(--twk-nf-search-row)))';
@@ -123,7 +149,7 @@
 
     SearchScreen.prototype.press = function () {
         // Type the focused key, delete a letter or add a space, then search again
-        var letter = LETTERS.concat(['space', 'delete'])[this.key];
+        var letter = LETTERS.concat(['space', 'delete'])[this.cursor];
         if (letter === 'delete') this.query = this.query.slice(0, -1);
         else this.query += letter === 'space' ? ' ' : letter;
         this.paint();
@@ -133,9 +159,9 @@
     SearchScreen.prototype.open = function () {
         // A result opens its title details
         var meta = this.items[this.result];
-        if (!meta) return;
+        if (!meta || this.stale) return;
         window.__twkRecs.noteOpened(meta.id);
-        window.__stremioDoctor.navigate('/detail/' + meta.type + '/' + encodeURIComponent(meta.id));
+        window.__stremioDoctor.navigate('/detail/' + encodeURIComponent(meta.type) + '/' + encodeURIComponent(meta.id));
     };
 
     SearchScreen.prototype.onKey = function (code, repeat) {
@@ -147,19 +173,19 @@
         if (code === KEYS.left) { if (col === 0) this.zone = 'keys'; else this.result--; }
         else if (code === KEYS.right && col < GRID_COLUMNS - 1 && this.result < this.items.length - 1) this.result++;
         else if (code === KEYS.up && this.result >= GRID_COLUMNS) this.result -= GRID_COLUMNS;
-        else if (code === KEYS.down && this.result + GRID_COLUMNS < this.items.length) this.result += GRID_COLUMNS;
+        else if (code === KEYS.down && Math.floor(this.result / GRID_COLUMNS) < Math.floor((this.items.length - 1) / GRID_COLUMNS)) this.result = Math.min(this.result + GRID_COLUMNS, this.items.length - 1);
         else if (code === KEYS.enter && !repeat) return this.open();
         this.paint();
     };
 
     SearchScreen.prototype.keyboardKey = function (code, repeat, keys) {
         // Arrows walk the six-column keyboard; the wide Space and Delete keys share the last row
-        var col = this.key < LETTERS.length ? this.key % COLUMNS : (this.key - LETTERS.length) * 3;
-        if (code === KEYS.enter) return this.press();
-        if (code === KEYS.left) { if (col === 0) return this.shell.openMenu(); this.key = this.key < LETTERS.length ? this.key - 1 : LETTERS.length; }
-        else if (code === KEYS.right) { if (this.key === keys - 1 || (this.key < LETTERS.length && col === COLUMNS - 1)) { if (this.items.length) this.zone = 'results'; } else this.key++; }
-        else if (code === KEYS.up) { if (this.key >= LETTERS.length) this.key = LETTERS.length - COLUMNS + col; else if (this.key >= COLUMNS) this.key -= COLUMNS; }
-        else if (code === KEYS.down) { if (this.key < LETTERS.length - COLUMNS) this.key += COLUMNS; else if (this.key < LETTERS.length) this.key = LETTERS.length + (col < 3 ? 0 : 1); }
+        var col = this.cursor < LETTERS.length ? this.cursor % COLUMNS : (this.cursor - LETTERS.length) * 3;
+        if (code === KEYS.enter && !repeat) return this.press();
+        if (code === KEYS.left) { if (col === 0) return this.shell.openMenu(); this.cursor = this.cursor < LETTERS.length ? this.cursor - 1 : LETTERS.length; }
+        else if (code === KEYS.right) { if (this.cursor === keys - 1 || (this.cursor < LETTERS.length && col === COLUMNS - 1)) { if (this.items.length) this.zone = 'results'; } else this.cursor++; }
+        else if (code === KEYS.up) { if (this.cursor >= LETTERS.length) this.cursor = LETTERS.length - COLUMNS + col; else if (this.cursor >= COLUMNS) this.cursor -= COLUMNS; }
+        else if (code === KEYS.down) { if (this.cursor < LETTERS.length - COLUMNS) this.cursor += COLUMNS; else if (this.cursor < LETTERS.length) this.cursor = LETTERS.length + (col < 3 ? 0 : 1); }
         this.paint();
     };
 

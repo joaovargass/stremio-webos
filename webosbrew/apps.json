@@ -7,12 +7,12 @@
   },
   "packages": [
     {
-      "id": "io.strem.tv",
-      "title": "Stremio",
-      "iconUri": "https://raw.githubusercontent.com/kieranbrown/stremio-webos/main/app/icon.png",
-      "manifestUrl": "https://github.com/kieranbrown/stremio-webos/releases/latest/download/manifest.json",
+      "id": "com.joaovargass.stremiodbg",
+      "title": "BombaFlix",
+      "iconUri": "https://raw.githubusercontent.com/joaovargass/stremio-webos/main/app/icon.png",
+      "manifestUrl": "https://github.com/joaovargass/stremio-webos/releases/latest/download/manifest.json",
       "pool": "main",
-      "shortDescription": "Stremio for webOS with working audio track selection."
+      "shortDescription": "BombaFlix for webOS with working audio track selection (debug package id)."
     }
   ]
 }

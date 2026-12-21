@@ -1,0 +1,111 @@
+# Loopback HTTPS same-origin reverse proxy for the web/PWA target.
+# A public domain with DNS-01 (Let's Encrypt) is a later owner step.
+#
+# Listen, peer, and Host are 127.0.0.1 plus HTTPS_PORT. There is no bind,
+# hostname, or remote-access override. A catch-all on the same loopback port
+# rejects any other Host. Admin, HTTP redirects, and local CA trust-store
+# install stay off. No credentials belong in this file.
+#
+# Environment (defaults in braces):
+#   HTTPS_PORT      8443
+#   SERVICE_PORT    8080
+#   STREAMING_PORT  11470
+#
+# Origin is classified before any Host or Origin rewrite. Unmatched requests
+# including foreign Origin, null Origin, and mutations with no Origin receive
+# 403. Duplicate Host or Origin values fail closed when the joined header
+# contains a comma. Same-origin GET/HEAD with no Origin (top-level navigation)
+# may proceed.
+#
+# After the HTTPS Origin and Host match, Host and Origin are rewritten to
+# the service listen port so www and streaming succeed. Forwarded headers
+# stay on those requests so lan-pair.js never grants loopback trust through
+# this proxy. All /__tweaks (including /__tweaks/forget and trailing slashes)
+# and /device-info stay off the proxy. GET navigation without Origin cannot
+# reach those paths.
+{
+	admin off
+	skip_install_trust
+	auto_https disable_redirects
+	persist_config off
+	default_sni 127.0.0.1
+	servers {
+		protocols h1 h2
+	}
+}
+
+https://127.0.0.1:{$HTTPS_PORT:8443} {
+	bind 127.0.0.1
+	tls internal
+
+	@dup_origin `{http.request.header.Origin}.contains(",")`
+	@dup_host `{http.request.header.Host}.contains(",")`
+	@local_only {
+		path /__tweaks /__tweaks/* /device-info /device-info/*
+	}
+	@health {
+		path /__tweaks/status /__tweaks/status*
+		query health=* health=
+	}
+	@allow_same_origin {
+		remote_ip 127.0.0.1
+		header Host 127.0.0.1:{$HTTPS_PORT:8443}
+		header Origin https://127.0.0.1:{$HTTPS_PORT:8443}
+		not method TRACE CONNECT
+	}
+	@allow_get_nav {
+		remote_ip 127.0.0.1
+		header Host 127.0.0.1:{$HTTPS_PORT:8443}
+		header !Origin
+		method GET HEAD
+		not path /__tweaks /__tweaks/* /device-info /device-info/*
+	}
+
+	route {
+		handle @dup_origin {
+			respond "{\"error\":\"forbidden\"}" 403
+		}
+		handle @dup_host {
+			respond "{\"error\":\"forbidden\"}" 403
+		}
+		handle @local_only {
+			respond "{\"error\":\"forbidden\"}" 403
+		}
+		handle @health {
+			respond "{\"error\":\"forbidden\"}" 403
+		}
+		handle @allow_same_origin {
+			handle_path /streaming/* {
+				reverse_proxy 127.0.0.1:{$STREAMING_PORT:11470}
+			}
+			reverse_proxy 127.0.0.1:{$SERVICE_PORT:8080} {
+				header_up Host 127.0.0.1:{$SERVICE_PORT:8080}
+				header_up Origin http://127.0.0.1:{$SERVICE_PORT:8080}
+				header_up X-Forwarded-For {remote_host}
+				header_up X-Forwarded-Proto {scheme}
+				header_up X-Forwarded-Host {host}
+			}
+		}
+		handle @allow_get_nav {
+			handle_path /streaming/* {
+				reverse_proxy 127.0.0.1:{$STREAMING_PORT:11470}
+			}
+			reverse_proxy 127.0.0.1:{$SERVICE_PORT:8080} {
+				header_up Host 127.0.0.1:{$SERVICE_PORT:8080}
+				header_up -Origin
+				header_up X-Forwarded-For {remote_host}
+				header_up X-Forwarded-Proto {scheme}
+				header_up X-Forwarded-Host {host}
+			}
+		}
+		handle {
+			respond "{\"error\":\"forbidden\"}" 403
+		}
+	}
+}
+
+:{$HTTPS_PORT:8443} {
+	bind 127.0.0.1
+	tls internal
+	respond "{\"error\":\"forbidden\"}" 403
+}

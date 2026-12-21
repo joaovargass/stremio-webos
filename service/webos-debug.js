@@ -16,7 +16,11 @@
     var SCREENS = [[/^#\/player/, 'Player'], [/^#\/detail\/series\/[^/]+\/[^/]+/, 'Episode'], [/^#\/detail/, 'Title page'], [/^#\/discover/, 'Discover'], [/^#\/library/, 'Library'], [/^#\/search/, 'Search'], [/^#\/settings/, 'Stremio settings'], [/^#\/addons/, 'Addons'], [/^#\/login/, 'Login'], [/^#\/?(home)?$/, 'Home']];
     var CAUSES = [[/webos-doctor/, 'the playback doctor'], [/webos-sources/, 'the source picker'], [/webos-subs/, 'the subtitle tweak'], [/webos-settings/, 'the tweak settings'], [/login\.chunk/, 'the login screen'], [/<anonymous>/, 'a script outside the app']];
     var ring = config.ring || {};
-    var RING_LIMITS = [ring.important || 200, ring.normal || 300, ring.verbose || 400];
+    var RING_LIMITS = [
+        ring.important == null ? 200 : ring.important,
+        ring.normal == null ? 300 : ring.normal,
+        ring.verbose == null ? 400 : ring.verbose
+    ];
     var detailName = DETAIL[config.detail] !== undefined ? config.detail : 'detailed';
     var detail = DETAIL[detailName];
     var lines = [];
@@ -25,6 +29,7 @@
     var serviceSeq = 0;
     var pendingActivation = null;
     var pending = false;
+    var pollTimer = 0;
 
     function rankOf(line) {
         // Detail rank of a line's level; an unknown level counts as the most detailed
@@ -39,8 +44,14 @@
         lines.push(line);
         // Each level has its own share of the ring, so a burst of detail lines never drops a warning
         if (++held[rank] > RING_LIMITS[rank]) {
-            lines.splice(lines.findIndex(function (old) { return rankOf(old) === rank; }), 1);
-            held[rank]--;
+            var idx = lines.findIndex(function (old) { return rankOf(old) === rank; });
+            if (idx >= 0) {
+                lines.splice(idx, 1);
+                held[rank]--;
+            } else {
+                held = [0, 0, 0];
+                lines.forEach(function (old) { held[rankOf(old)]++; });
+            }
         }
         window.dispatchEvent(new CustomEvent('twk-debug-line', { detail: line }));
         if (!shows(line) || pending) return;
@@ -52,9 +63,35 @@
         // Credentials and personal data never reach the log, the same rules the service applies to its own lines
         return String(text)
             .replace(/\b(https?:\/\/)([^/\s?#@]+(?::[^/@\s?#]*)?@)/gi, '$1[REDACTED]@')
-            .replace(/([?&](?:access_token|token|key|auth|password|profile|sessionToken|from)=)[^&\s]+/gi, '$1[REDACTED]')
+            .replace(
+                /([?&](?:access_token|token|key|auth|password|profile|sessionToken|from|api[_-]?key|apikey|code|sig|signature|secret|session|refresh_token)=)[^&\s#]+/gi,
+                '$1[REDACTED]'
+            )
             .replace(/\bBearer\s+[^\s]+/gi, 'Bearer [REDACTED]')
+            .replace(/\bAuthorization:\s*Basic\s+\S+/gi, 'Authorization: Basic [REDACTED]')
+            .replace(/\bCookie:\s*[^\n]+/gi, 'Cookie: [REDACTED]')
+            .replace(/"((?:token|password|secret|api[_-]?key|refresh_token|access_token))"\s*:\s*"[^"]*"/gi, '"$1":"[REDACTED]"')
+            .replace(/"code"\s*:\s*"\d{4,}"/gi, '"code":"[REDACTED]"')
             .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[EMAIL]');
+    }
+
+    function isSecretControl(node) {
+        // Pairing keys, password fields, and anything marked secret never contribute their value to a log line
+        if (!node || !node.matches) return false;
+        if (node.matches('input[type="password"],[data-twk-secret]')) return true;
+        return !!(node.closest && node.closest('[data-twk-secret],.twk-lan-pair-keys'));
+    }
+
+    function secretControlName(node, panelName) {
+        var suffix = panelName ? ' (' + panelName + ')' : '';
+        if (node.matches && node.matches('input[type="password"]')) return 'password field' + suffix;
+        return 'pairing key' + suffix;
+    }
+
+    function keyName(code, secret) {
+        // Named remote keys stay; a typed character on a secret control is only "typed key"
+        if (secret && KEY_NAMES[code] === undefined) return 'typed key';
+        return KEY_NAMES[code] || 'key ' + code;
     }
 
     function controlLabel(node) {
@@ -62,13 +99,13 @@
         var current = node;
         while (current && current !== document.body) {
             if (current.matches && current.matches('button,a,[role="button"],[role="link"],input,select,[data-nav-id],[nav-id],.twk-item')) {
+                var panel = current.closest && current.closest('.twk-panel');
+                var panelName = panel && panel.getAttribute('aria-label');
+                if (isSecretControl(current)) return secretControlName(current, panelName);
                 var label = current.getAttribute('aria-label') || current.getAttribute('title') || current.getAttribute('data-testid') || current.id;
                 if (!label && current.matches('button,a,[role="button"],[role="link"],.twk-item')) label = current.textContent;
                 if (!label && current.hasAttribute('nav-id')) label = 'control ' + current.getAttribute('nav-id');
                 label = safeText(label || current.tagName.toLowerCase()).replace(/\s+/g, ' ').trim();
-                // Controls of a tweak panel name the panel too, since several panels share the same Close button
-                var panel = current.closest && current.closest('.twk-panel');
-                var panelName = panel && panel.getAttribute('aria-label');
                 return (label.slice(0, 100) || current.tagName.toLowerCase()) + (panelName ? ' (' + panelName + ')' : '');
             }
             current = current.parentElement;
@@ -98,7 +135,7 @@
         return lines.filter(function (line) { return shows(line); })
             .map(function (line, i) { return { line: line, i: i }; })
             .sort(function (a, b) { return a.line.at - b.line.at || a.i - b.i; })
-            .slice(-(config.lines || 10))
+            .slice(-(config.lines > 0 ? config.lines : 10))
             .map(function (entry) { return entry.line; });
     }
 
@@ -149,12 +186,32 @@
         add(line.area, line.level === 'log' ? 'info' : line.level, line.text, line.at, line.raw);
     }
 
+    function pollDelay() {
+        // Fast while the overlay or the reader is open; slow (or skip the fetch) when both are hidden
+        var fast = config.pollMs > 0 ? config.pollMs : 1000;
+        if (config.overlay) return fast;
+        if (window.__twkLogView && window.__twkLogView.isOpen()) return fast;
+        return config.pollHiddenMs > 0 ? config.pollHiddenMs : 15000;
+    }
+
+    function schedulePoll(ms) {
+        clearTimeout(pollTimer);
+        pollTimer = setTimeout(pollService, ms);
+    }
+
     function pollService() {
         // Request all levels to retain a complete client-side audit ring; the overlay filters its own view
+        var delay = pollDelay();
+        var fast = config.pollMs > 0 ? config.pollMs : 1000;
+        if (delay !== fast) {
+            schedulePoll(delay);
+            return;
+        }
         fetch('/__tweaks/logs?since=' + serviceSeq + '&detail=everything').then(function (r) { return r.json(); }).then(function (body) {
+            if (!body || !Array.isArray(body.lines)) return;
             body.lines.forEach(serviceLine);
-            serviceSeq = body.last;
-        }).catch(function () {}).then(function () { setTimeout(pollService, config.pollMs || 1000); });
+            if (typeof body.last === 'number') serviceSeq = body.last;
+        }).catch(function () {}).then(function () { schedulePoll(pollDelay()); });
     }
 
     function screenName(hash) {
@@ -185,6 +242,7 @@
             box.remove();
             box = null;
         }
+        if (key === 'debug.overlay' && e.detail.value) schedulePoll(0);
         paint();
     }
 
@@ -196,7 +254,7 @@
 
     function onKeyDown(e) {
         // Every key is low-level evidence; OK and the colour and media keys also log what they activated, once settled
-        var name = KEY_NAMES[e.keyCode] || 'key ' + e.keyCode;
+        var name = keyName(e.keyCode, isSecretControl(document.activeElement));
         add('keys', 'verbose', name);
         if (e.repeat || [13, 403, 404, 405, 406, 415, 19, 413].indexOf(e.keyCode) === -1) return;
         var target = document.activeElement;
@@ -245,7 +303,7 @@
     }
 
     // Test scripts read every line, whatever the detail setting shows; the log viewer draws them with the same row
-    window.__twkDebug = { lines: lines, limit: RING_LIMITS[0] + RING_LIMITS[1] + RING_LIMITS[2], action: add, row: row, shows: shows, detail: function () { return detailName; } };
+    window.__twkDebug = { lines: lines, limit: RING_LIMITS[0] + RING_LIMITS[1] + RING_LIMITS[2], action: add, row: row, shows: shows, detail: function () { return detailName; }, pollNow: function () { schedulePoll(0); } };
     wrapConsole();
     window.addEventListener('keydown', onKeyDown, true);
     window.addEventListener('click', onClick, true);

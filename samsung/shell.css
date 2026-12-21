@@ -1,0 +1,150 @@
+/* Samsung Tizen 5.0 shell. Token names match the BombaFlix start page. */
+
+:root {
+    --twk-font: 'PlusJakartaSans', -apple-system, BlinkMacSystemFont, sans-serif;
+    --twk-text: #ffffff;
+    --twk-muted: rgba(255, 255, 255, 0.6);
+    --twk-accent: #e50914;
+    --twk-surface-solid: #141414;
+    --twk-well: rgba(0, 0, 0, 0.2);
+    --twk-line: #2e2e2e;
+    --twk-text-m: 1.75vh;
+    --twk-text-l: 2vh;
+    --twk-text-xl: 2.4vh;
+    --twk-weight-bold: 700;
+    --twk-space-s: 0.6vh;
+    --twk-space-m: 1vh;
+    --twk-space-l: 1.6vh;
+    --twk-space-xl: 2.2vh;
+    --twk-inset-s: 1vw;
+    --twk-inset-m: 1.6vw;
+    --twk-inset-l: 2vw;
+    --twk-control: 4.4vh;
+    --twk-focus-ring: 0.25vh;
+    --twk-radius-s: 1vh;
+    --twk-width-s: 34vw;
+    --twk-target-min: 76px;
+    --shell-key-size: 6.4vh;
+    --shell-key-gap: 0.8vh;
+    --shell-pad-width: 28vw;
+    --shell-url-min: 4.8vh;
+}
+
+html,
+body {
+    margin: 0;
+    height: 100%;
+    background: var(--twk-surface-solid);
+    color: var(--twk-text);
+    font-family: var(--twk-font);
+}
+
+body {
+    overflow: hidden;
+}
+
+.shell {
+    min-height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: var(--twk-space-xl) var(--twk-inset-l);
+    box-sizing: border-box;
+    text-align: center;
+}
+
+.status {
+    color: var(--twk-muted);
+    font-size: var(--twk-text-xl);
+}
+
+.retry {
+    width: var(--twk-width-s);
+    max-width: 100%;
+}
+
+.retry-title {
+    font-size: var(--twk-text-xl);
+    font-weight: var(--twk-weight-bold);
+    margin-bottom: var(--twk-space-m);
+}
+
+.retry-text {
+    color: var(--twk-muted);
+    font-size: var(--twk-text-m);
+    margin-bottom: var(--twk-space-l);
+}
+
+.url-field {
+    min-height: var(--shell-url-min);
+    margin-bottom: var(--twk-space-l);
+    padding: var(--twk-space-s) var(--twk-inset-s);
+    background: var(--twk-well);
+    border: var(--twk-focus-ring) solid var(--twk-line);
+    border-radius: var(--twk-radius-s);
+    font-size: var(--twk-text-l);
+    word-break: break-all;
+}
+
+.keypad {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: var(--shell-pad-width);
+    margin: 0 auto var(--twk-space-l);
+}
+
+.key-row {
+    display: flex;
+    justify-content: center;
+    margin-bottom: var(--shell-key-gap);
+}
+
+.key {
+    min-width: var(--shell-key-size);
+    min-height: var(--twk-target-min);
+    height: var(--shell-key-size);
+    margin-right: var(--shell-key-gap);
+    padding: 0 var(--twk-inset-s);
+    font: inherit;
+    font-size: var(--twk-text-l);
+    color: var(--twk-text);
+    background: var(--twk-well);
+    border: 0;
+    border-radius: var(--twk-radius-s);
+    outline: var(--twk-focus-ring) solid transparent;
+}
+
+.key:last-child {
+    margin-right: 0;
+}
+
+.key:focus {
+    outline-color: var(--twk-text);
+}
+
+.key-retry {
+    background: var(--twk-accent);
+}
+
+.countdown {
+    color: var(--twk-muted);
+    font-size: var(--twk-text-m);
+}
+
+.client {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    background: var(--twk-surface-solid);
+}
+
+.is-hidden {
+    display: none;
+}

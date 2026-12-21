@@ -6,18 +6,29 @@
 (function () {
     var config = (window.STREMIO_TWEAKS || {}).settings || {};
     var shared = window.__twkShared;
+    // A failed network module leaves the bind rows out and every other row working
+    var no = function () { return false; };
+    var net = window.__twkSettingsNet || { exposes: no, holdUnconfirmed: no, disarm: no, hostOptions: function () { return []; },
+        visible: function (key) { return key.indexOf('servers.bind') !== 0; }, refresh: function () { return Promise.resolve(); },
+        good: function (entry) { return !!entry.on; },
+        shown: function (entry, text) { return entry.choices ? text('choice.' + entry.choices + '.' + entry.on) : text(entry.on ? 'choice.on' : 'choice.off'); } };
     var element = shared.element;
     var t = window.__twkI18n.t;
     var STORAGE_KEY = 'twk.overrides';
     var PAIRING_KEY = 'twk.pairings';
     var KEYS = { up: 38, down: 40, left: 37, right: 39, enter: 13, back: 461, escape: 27 };
-    var QUALITY = ['best', '2160p', '1080p', '720p'];
+    var DEFAULT_QUALITY = ['best', '2160p', '1080p', '720p'];
+    function qualityOptions() {
+        var list = ((window.STREMIO_TWEAKS || {}).simple || {}).qualities;
+        return Array.isArray(list) && list.length ? list.slice() : DEFAULT_QUALITY;
+    }
     var DETAIL = ['essential', 'detailed', 'everything'];
     var WIDTHS = ['narrow', 'wide', 'full'];
     var POSITIONS = ['bottomLeft', 'topLeft', 'topRight', 'bottomRight'];
     var GROUPS = [
         { title: 'settings.netflix', column: 0, items: [
             ['profiles.open', null, null, 'action'],
+            ['login.exitGuest', null, null, 'action'],
             ['netflix.enabled'],
             ['netflix.trailers'],
             ['netflix.trailerSound'],
@@ -25,7 +36,7 @@
         ] },
         { title: 'settings.simple', column: 0, items: [
             ['simple.enabled'],
-            ['simple.quality', QUALITY, 'quality'],
+            ['simple.quality', null, 'quality'],
             ['restart.enabled'],
             ['simple.directOpen'],
             ['simple.autoPlayEpisodes']
@@ -43,6 +54,8 @@
             ['doctor.autoSwitch'],
             ['stallRetry.enabled'],
             ['hlsFallback.enabled'],
+            ['hlsFallback.onMissingAudio'],
+            ['doctor.learnTvSpeed'], ['doctor.learnLanSpeed'],
             ['doctor.prewarmNext'],
             ['doctor.prewarmOnLan'],
             ['doctor.convertFrozen']
@@ -55,21 +68,27 @@
             ['subtitles.netflixStyle'],
             ['subtitles.autoSync'],
             ['subtitles.syncOnTv'],
+            ['subtitles.embedded.enabled'],
             ['subtitles.convert'],
             ['subtitles.allowHttp']
         ] },
         { title: 'settings.network', column: 0, items: [
             ['readAhead.enabled'],
             ['answerCache.enabled'],
+            ['answerCache.hlsStart.singleGroup'],
             ['servers.useLan'],
+            ['servers.discover.enabled'],
+            ['servers.secure'],
+            ['servers.bindLan'],
+            ['servers.bindHost', null, 'bindHost'],
             ['servers.pair', null, null, 'action'],
+            ['settings.bindConfirmMs', [4000, 8000, 15000, 30000], 'confirmMs'],
+            ['addons.syncTimeoutMs', [15000, 30000, 60000, 120000], 'addonsTimeout'],
             ['doctor.startOnLanWhenHeavy'],
             ['devMode.keepAlive']
         ] },
         { title: 'settings.hints', column: 0, items: [
-            ['sources.loadingHint'],
-            ['restart.resumeHint'],
-            ['hints.firstRunToast']
+            ['sources.loadingHint'], ['restart.resumeHint'], ['hints.firstRunToast']
         ] },
         { title: 'settings.debug', column: 1, items: [
             ['debug.overlay'],
@@ -90,15 +109,30 @@
 
     function readOverrides() {
         // Saved choices, empty when storage is unavailable
-        try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}'); } catch (_e) { return {}; }
+        try {
+            var value = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+            if (value && typeof value === 'object' && !Array.isArray(value)) return value;
+            return {};
+        } catch (_e) { return {}; }
+    }
+
+    function tweakValue(key) {
+        var parts = key.split('.');
+        var node = window.STREMIO_TWEAKS || {};
+        for (var i = 0; i < parts.length; i++) {
+            if (!node || typeof node !== 'object') return undefined;
+            node = node[parts[i]];
+        }
+        return node;
     }
 
     function current(key, options) {
         // Effective value: tweaks.json with the saved choices already applied by index.html
-        var parts = key.split('.');
-        var section = (window.STREMIO_TWEAKS || {})[parts[0]] || {};
-        if (options) return options.indexOf(section[parts[1]]) !== -1 ? section[parts[1]] : options[0];
-        return section[parts[1]] !== false;
+        if (options) {
+            var val = tweakValue(key);
+            return options.indexOf(val) !== -1 ? val : options[0];
+        }
+        return net.exposes(key) ? tweakValue(key) === true : tweakValue(key) !== false;
     }
 
     function createPanel() {
@@ -109,7 +143,11 @@
             GROUPS.filter(function (group) { return group.column === column; }).forEach(function (group) {
                 var box = holder.appendChild(element('div', 'twk-section'));
                 groupTitles.push({ node: box.appendChild(element('div', 'twk-section-title')), key: group.title });
-                group.items.forEach(function (item) { addRow(box, item, column); });
+                group.items.forEach(function (item) {
+                    if (item[0] === 'login.exitGuest' && !(window.__twkGuest && window.__twkGuest.active && window.__twkGuest.active())) return;
+                    if (!net.visible(item[0])) return;
+                    addRow(box, item, column);
+                });
             });
         });
         view.root.addEventListener('scroll', markMore);
@@ -129,7 +167,7 @@
             row: row,
             label: row.appendChild(element('span', 'twk-item-label')),
             value: row.appendChild(element('span', 'twk-item-value')),
-            options: item[1] || null,
+            options: item[0] === 'simple.quality' ? qualityOptions() : item[0] === 'servers.bindHost' ? net.hostOptions() : (item[1] || null),
             choices: item[2] || null,
             action: item[3] === 'action',
             column: column
@@ -147,13 +185,13 @@
         view.label(t('settings.title'), t('settings.keys'));
         groupTitles.forEach(function (entry) { entry.node.textContent = t(entry.key); });
         rows.forEach(function (entry, i) {
-            entry.label.textContent = t('settings.' + entry.key);
+            entry.label.textContent = t(entry.key === 'login.exitGuest' ? entry.key : 'settings.' + entry.key);
             if (entry.action || entry.options) {
-                entry.value.textContent = entry.key === 'servers.pair' ? pairLabel() : entry.action ? t('settings.open') : t('choice.' + entry.choices + '.' + entry.on);
+                entry.value.textContent = entry.key === 'servers.pair' ? pairLabel() : entry.action ? t('settings.open') : net.shown(entry, t);
                 entry.value.className = 'twk-item-value twk-good';
             } else {
-                entry.value.textContent = t(entry.on ? 'choice.on' : 'choice.off');
-                entry.value.className = 'twk-item-value ' + (entry.on ? 'twk-good' : 'twk-bad');
+                entry.value.textContent = net.shown(entry, t);
+                entry.value.className = 'twk-item-value ' + (net.good(entry) ? 'twk-good' : 'twk-bad');
             }
             entry.row.classList.toggle('twk-focus', i === focus);
         });
@@ -166,29 +204,38 @@
         return pairState.paired.length ? t('settings.pair.paired', { name: pairState.paired[0].name || '-' }) : t('settings.pair.none');
     }
 
+    function jsonPost(body) {
+        // A JSON body needs its Content-Type: the service parses it only when the header says so
+        return { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Lan-Pair': '1' }, body: body };
+    }
+
     function syncPairKeys() {
         // The service keeps the pairing keys in memory, so the page holds the copy and hands it back when the service has none
         var saved = null;
         try { saved = JSON.parse(localStorage.getItem(PAIRING_KEY) || 'null'); } catch (_e) {}
-        var options = saved && saved.pairings && saved.pairings.length ? { method: 'POST', body: JSON.stringify(saved) } : {};
-        return fetch('/__tweaks/pair/keys', options).then(function (r) { return r.json(); }).then(function (keys) {
-            if (keys.pairings && keys.pairings.length) { try { localStorage.setItem(PAIRING_KEY, JSON.stringify(keys)); } catch (_e) {} }
+        var options = { method: 'POST', body: JSON.stringify(saved && saved.pairings ? saved : { pairings: [] }) };
+        return fetch('/__tweaks/pair/keys', jsonPost(options.body)).then(function (r) { return r.json(); }).then(function (keys) {
+            if (keys && keys.pairings && keys.pairings.length) { try { localStorage.setItem(PAIRING_KEY, JSON.stringify(keys)); } catch (_e) {} }
         }, function () {});
     }
 
     function pairRequest(action) {
         // Read the pairing state from the service, or send it a change, then repaint the row
         var wasPairing = !!(pairState && pairState.pairing);
-        return fetch('/__tweaks/pair', action ? { method: 'POST', body: JSON.stringify({ action: action }) } : {}).then(function (r) { return r.json(); }).then(function (state) {
-            pairState = state;
-            if (wasPairing && !state.pairing && state.paired.length) {
-                syncPairKeys();
-                shared.notify(t('settings.pair.done', { name: state.paired[0].name || '-' }), 4000);
+        return fetch('/__tweaks/pair', action ? jsonPost(JSON.stringify({ action: action })) : {}).then(function (r) { return r.json(); }).then(function (state) {
+            // A restarting service or an error page answers with something else: the row keeps its state and the poll goes on
+            var valid = !!state && Array.isArray(state.paired);
+            if (valid) {
+                pairState = state;
+                if (wasPairing && !state.pairing && state.paired.length) {
+                    syncPairKeys();
+                    shared.notify(t('settings.pair.done', { name: state.paired[0].name || '-' }), 4000);
+                }
+                if (view) paint();
             }
-            if (view) paint();
             // While a code is shown the state is read again until the computer has taken it
             clearTimeout(pairTimer);
-            if (open && state.pairing) pairTimer = setTimeout(function () { pairRequest(); }, 2000);
+            if (open && (valid ? state.pairing : wasPairing)) pairTimer = setTimeout(function () { pairRequest(); }, 2000);
         }, function () {});
     }
 
@@ -213,6 +260,10 @@
         // Flip the focused switch, or move a choice row to its next value, and save it on the TV
         var entry = rows[focus];
         if (entry.key === 'profiles.open') return window.__twkProfiles.show();
+        if (entry.key === 'login.exitGuest') {
+            if (window.__twkGuest && window.__twkGuest.exit) window.__twkGuest.exit();
+            return;
+        }
         if (entry.key === 'servers.pair') return pairRequest(pairState && pairState.pairing ? 'stop' : 'start');
         if (entry.action) {
             if (!window.__twkLogView) return;
@@ -220,6 +271,7 @@
             window.__twkLogView.open();
             return;
         }
+        if (net.holdUnconfirmed(entry)) return;
         set(entry.key, entry.options ? entry.options[(entry.options.indexOf(entry.on) + 1) % entry.options.length] : !entry.on);
     }
 
@@ -251,8 +303,12 @@
         // Every module reads its section of the live settings when it acts, so writing there applies the choice at once
         var parts = key.split('.');
         var tweaks = window.STREMIO_TWEAKS = window.STREMIO_TWEAKS || {};
-        tweaks[parts[0]] = tweaks[parts[0]] || {};
-        tweaks[parts[0]][parts[1]] = value;
+        var node = tweaks;
+        for (var i = 0; i < parts.length - 1; i++) {
+            node[parts[i]] = node[parts[i]] || {};
+            node = node[parts[i]];
+        }
+        node[parts[parts.length - 1]] = value;
         // The service keeps its own copy of the switches it uses
         if (window.__twkSendServiceOverrides) window.__twkSendServiceOverrides();
         // Modules with something already on screen redraw it for the new value
@@ -261,23 +317,61 @@
 
     function show() {
         // Open the panel on top of any screen
-        return window.__twkI18n.refresh().then(function () {
+        function reveal() {
             if (!view) createPanel();
             open = true;
             pairRequest();
+            net.refresh(paint);
             paint();
             view.show();
             // The panel has its size only once it is on screen
             requestAnimationFrame(markMore);
-        });
+        }
+        return window.__twkI18n.refresh().then(reveal, reveal);
     }
 
     function hide() {
         // Close the panel; the choices already apply
         if (!open) return;
         open = false;
+        net.disarm();
         clearTimeout(pairTimer);
         view.hide();
+    }
+
+    function fireHoldOrShow() {
+        holdTimer = null;
+        if (((window.STREMIO_TWEAKS || {}).debug || {}).overlay) moveLog();
+        else show();
+    }
+
+    function onHotkeyWhileClosed(e) {
+        // A short press opens the panel when the key comes up; a hold moves the on-screen log instead
+        if (e.type === 'keyup') {
+            if (holdTimer) show();
+            clearTimeout(holdTimer);
+            holdTimer = null;
+            return;
+        }
+        if (e.repeat || holdTimer) return;
+        holdTimer = setTimeout(fireHoldOrShow, config.holdMs || 600);
+    }
+
+    function onOpenSettingsKey(e, code) {
+        if (e.type === 'keyup') return;
+        if (window.__twkPanels.current() !== 'settings') return;
+        if ([KEYS.up, KEYS.down, KEYS.left, KEYS.right, KEYS.enter, KEYS.back, KEYS.escape, config.hotkey].indexOf(code) === -1) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (code === KEYS.up || code === KEYS.down) focus = sameColumn(code === KEYS.down ? 1 : -1);
+        else if (code === KEYS.left || code === KEYS.right) focus = otherColumn(code === KEYS.right ? 1 : 0);
+        else if (code === KEYS.enter) {
+            if (!e.repeat) toggleFocused();
+            return;
+        }
+        else return hide();
+        paint();
+        rows[focus].row.scrollIntoView({ block: 'nearest' });
     }
 
     function onKey(e) {
@@ -287,31 +381,10 @@
             if (code !== config.hotkey) return;
             e.preventDefault();
             e.stopPropagation();
-            // A short press opens the panel when the key comes up; a hold moves the on-screen log instead
-            if (e.type === 'keyup') {
-                if (holdTimer) show();
-                clearTimeout(holdTimer);
-                holdTimer = null;
-            } else if (!e.repeat && !holdTimer) {
-                holdTimer = setTimeout(function () {
-                    holdTimer = null;
-                    if (((window.STREMIO_TWEAKS || {}).debug || {}).overlay) moveLog();
-                    else show();
-                }, config.holdMs || 600);
-            }
+            onHotkeyWhileClosed(e);
             return;
         }
-        if (e.type === 'keyup') return;
-        if (window.__twkPanels.current() !== 'settings') return;
-        if ([KEYS.up, KEYS.down, KEYS.left, KEYS.right, KEYS.enter, KEYS.back, KEYS.escape, config.hotkey].indexOf(code) === -1) return;
-        e.preventDefault();
-        e.stopPropagation();
-        if (code === KEYS.up || code === KEYS.down) focus = sameColumn(code === KEYS.down ? 1 : -1);
-        else if (code === KEYS.left || code === KEYS.right) focus = otherColumn(code === KEYS.right ? 1 : 0);
-        else if (code === KEYS.enter) return toggleFocused();
-        else return hide();
-        paint();
-        rows[focus].row.scrollIntoView({ block: 'nearest' });
+        onOpenSettingsKey(e, code);
     }
 
     // The service starts empty and may restart while the app stays open, so the copy is offered again every half minute

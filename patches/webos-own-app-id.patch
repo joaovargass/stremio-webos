@@ -1,24 +1,32 @@
 --- main.js
 +++ main.js
-@@ -310,7 +310,8 @@
-                     void 0 !== globalThis.tizen && alert(e), void 0 !== globalThis.webOS && globalThis.webOS.service.request("luna://com.webos.notification", {
+@@ -307,10 +307,12 @@
+                     "peacock.tv": "Peacock"
+                 },
+                 x = e => {
+-                    void 0 !== globalThis.tizen && alert(e), void 0 !== globalThis.webOS && globalThis.webOS.service.request("luna://com.webos.notification", {
++                    // Luna exists only where the PalmServiceBridge does; webOSTV.js defines the webOS object on every engine
++                    void 0 !== globalThis.tizen && alert(e), void 0 !== globalThis.webOS && window.PalmServiceBridge && globalThis.webOS.service.request("luna://com.webos.notification", {
                          method: "createToast",
                          parameters: {
 -                            sourceId: "io.strem.tv",
 +                            // Toasts are posted under this app's own id
-+                            sourceId: "com.joaovargass.stremiodbg",
++                            sourceId: "__WEBOS_APP_ID__",
                              message: e
                          },
                          onSuccess: () => {},
 --- service.js
 +++ service.js
-@@ -554,7 +554,8 @@
+@@ -553,8 +553,10 @@
+                                 n = new globalThis.tizen.ApplicationControl("http://tizen.org/appcontrol/operation/pick", null, "", null, []);
                              globalThis.tizen.application.launchAppControl(n, t, (() => r(t)), (r => e(t, r)))
                          }
-                         if (globalThis.webOS) {
+-                        if (globalThis.webOS) {
 -                            const t = "luna://io.strem.tv.server/";
++                        // Luna exists only where the PalmServiceBridge does; webOSTV.js defines the webOS object on every engine
++                        if (globalThis.webOS && window.PalmServiceBridge) {
 +                            // Start this app's own service; webOS denies starting the service of another app
-+                            const t = "luna://com.joaovargass.stremiodbg.server/";
++                            const t = "luna://__WEBOS_APP_ID__.server/";
                              globalThis.webOS.service.request(t, {
                                  method: "start",
                                  parameters: {},

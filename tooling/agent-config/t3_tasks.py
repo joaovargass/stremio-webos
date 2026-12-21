@@ -8,8 +8,35 @@ result is a stable JSON text that the sync script keeps in the repository.
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
+import sys
 from pathlib import Path
+
+_FALLBACK_PYTHON = "/opt/homebrew/bin/python3.15"
+_MIN_PYTHON = (3, 11)
+
+
+def _ensure_modern_python() -> None:
+    """Re-run this module under the Homebrew Python when this one is older than 3.11."""
+    if sys.version_info[:2] >= _MIN_PYTHON:
+        return
+    # The export must never die with a feature traceback under the system 3.9 interpreter.
+    if not os.path.isfile(_FALLBACK_PYTHON):
+        print("needs Python 3.11 or newer", file=sys.stderr)
+        raise SystemExit(2)
+    # Carry the no-bytecode and isolation flags over, so the re-exec behaves the same.
+    flags = []
+    if sys.flags.dont_write_bytecode:
+        flags.append("-B")
+    if sys.flags.isolated:
+        flags.append("-I")
+    if sys.flags.ignore_environment:
+        flags.append("-E")
+    os.execv(_FALLBACK_PYTHON, [_FALLBACK_PYTHON, *flags, sys.argv[0], *sys.argv[1:]])
+
+
+_ensure_modern_python()
 
 STATE_DB = Path.home() / ".t3" / "userdata" / "statev2.sqlite"
 

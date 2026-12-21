@@ -1,0 +1,19 @@
+{
+  "id": "/",
+  "name": "BombaFlix",
+  "short_name": "BombaFlix",
+  "description": "BombaFlix streaming app, served from your own home server.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#141414",
+  "theme_color": "#141414",
+  "icons": [
+    { "src": "/icon80.png", "sizes": "80x80", "type": "image/png" },
+    { "src": "/icon130.png", "sizes": "130x130", "type": "image/png" },
+    { "src": "/icon256.png", "sizes": "256x256", "type": "image/png" },
+    { "src": "/icon400.png", "sizes": "400x400", "type": "image/png" },
+    { "src": "/icon512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

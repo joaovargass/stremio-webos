@@ -10,8 +10,10 @@
     var shared = window.__twkShared;
     var t = window.__twkI18n.t;
     var retryConfig = config.stallRetry || { maxRetries: 10, retryDelayMs: 3000 };
-    var hlsConfig = config.hlsFallback || { enabled: false };
-    var state = { url: null, retries: 0, hlsUrl: null, forced: false, attempt: 0, retryTimer: null };
+    var hlsSection = config.hlsFallback || {};
+    var hlsConfig = hlsSection;
+    if (hlsSection.enabled === undefined) hlsSection.enabled = true;
+    var state = { url: null, retries: 0, hlsUrl: null, forced: false, attempt: 0, retryTimer: null, switchTimer: null, audioTimer: null, reloadPending: false };
     var playerActive = shared.onPlayer();
     var playerVideoId = currentVideoId();
     var statusNotice = null;
@@ -27,11 +29,18 @@
         return state.attempt === attempt && playerVideoId === currentVideoId() && video.isConnected && shared.onPlayer() && video.getAttribute('src') === src;
     }
 
+    function clearTimer(name) {
+        if (state[name] !== null) clearTimeout(state[name]);
+        state[name] = null;
+    }
+
     function invalidateAttempt() {
         // Start a new attempt: pending retry timers and replies of the previous one are dropped
         state.attempt++;
-        if (state.retryTimer !== null) clearTimeout(state.retryTimer);
-        state.retryTimer = null;
+        clearTimer('retryTimer');
+        clearTimer('switchTimer');
+        clearTimer('audioTimer');
+        state.reloadPending = false;
     }
 
     function requestPlay(video, src, attempt) {
@@ -96,17 +105,23 @@
     function reload(video, url, resumeAt, expectedSrc, delayMs, trackRetry) {
         // Load a URL into the element and seek back once metadata is known
         var attempt = state.attempt;
+        if (trackRetry) state.reloadPending = true;
         var timer = setTimeout(function () {
             if (trackRetry && state.retryTimer === timer) state.retryTimer = null;
             // Skip the reload when the player was unloaded or moved on meanwhile
-            if (!isCurrentAttempt(video, expectedSrc, attempt)) return;
+            if (!isCurrentAttempt(video, expectedSrc, attempt)) {
+                if (trackRetry) state.reloadPending = false;
+                return;
+            }
             // The player seeks to this position itself when the new source reports its metadata
             video.__twkResumeMs = Math.max(0, Math.round((resumeAt || 0) * 1000));
             video.src = url;
             try { video.load(); } catch (error) {
+                if (trackRetry) state.reloadPending = false;
                 console.warn('[stall-retry] the player could not load the source:', error && error.message || 'unknown error');
                 return showOverlay(t('retry.playFailed'));
             }
+            if (trackRetry) state.reloadPending = false;
             requestPlay(video, url, attempt);
         }, delayMs);
         if (trackRetry) state.retryTimer = timer;
@@ -142,7 +157,9 @@
     function confirmSwitch(video, url, resumeAt) {
         // The TV pipeline can ignore a new source while the old one plays; one more load makes the conversion take over
         var attempt = state.attempt;
-        setTimeout(function () {
+        clearTimer('switchTimer');
+        state.switchTimer = setTimeout(function () {
+            state.switchTimer = null;
             if (!isCurrentAttempt(video, url, attempt) || video.currentSrc === url) return;
             console.warn('[stall-retry] the player kept the previous source after the switch, loading the conversion again');
             video.__twkResumeMs = Math.max(0, Math.round((resumeAt || 0) * 1000));
@@ -212,7 +229,9 @@
         var src = video.getAttribute('src');
         if (!hlsConfig.enabled || !hlsConfig.onMissingAudio || !src || src === state.hlsUrl || video.__audioChecked === src) return;
         video.__audioChecked = src;
-        setTimeout(function () {
+        clearTimer('audioTimer');
+        state.audioTimer = setTimeout(function () {
+            state.audioTimer = null;
             if (video.getAttribute('src') !== src || !video.audioTracks || video.audioTracks.length > 0) return;
             // Without a converter the silent source cannot be fixed, so another source is the only cure
             if (!canConvert()) {
@@ -308,9 +327,9 @@
         var starved = match !== null && (code !== 3 ? video.readyState === 0 || played : starving(match));
         console.warn('[stall-retry] code', code, 'ready', video.readyState, 'hls', onHls, 'resumeAt', resumeAt, stream.url);
         // A starved torrent is retried as is, also when already on HLS
-        if (starved && retryConfig.enabled !== false && state.retries < retryConfig.maxRetries) {
-            // An error repeated while a reload is already scheduled is the same stall, not a new attempt
-            if (state.retryTimer !== null) return true;
+            if (starved && retryConfig.enabled !== false && state.retries < retryConfig.maxRetries) {
+            // An error repeated while a reload is already scheduled or still loading is the same stall, not a new attempt
+            if (state.retryTimer !== null || state.reloadPending) return true;
             state.retries++;
             retryStalled(video, stream, match, resumeAt);
             return true;

@@ -1,0 +1,73 @@
+/* Same tokens as app/index.html; this page cannot load webos-ui.css. */
+
+:root {
+    --twk-font: 'PlusJakartaSans', -apple-system, BlinkMacSystemFont, sans-serif;
+    --twk-text: #ffffff;
+    --twk-muted: rgba(255, 255, 255, 0.6);
+    --twk-accent: #e50914;
+    --twk-surface-solid: #141414;
+    --twk-text-m: 1.75vh;
+    --twk-text-l: 2vh;
+    --twk-text-xl: 2.4vh;
+    --twk-weight-bold: 700;
+    --twk-space-m: 1vh;
+    --twk-space-xl: 2.2vh;
+    --twk-inset-l: 2vw;
+    --twk-control: 4.4vh;
+    --twk-focus-ring: 0.25vh;
+    --twk-radius-s: 1vh;
+}
+
+html,
+body {
+    margin: 0;
+    height: 100%;
+}
+
+body {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--twk-surface-solid);
+    color: var(--twk-text);
+    font-family: var(--twk-font);
+    text-align: center;
+}
+
+.status {
+    color: var(--twk-muted);
+    font-size: var(--twk-text-xl);
+}
+
+.failed {
+    max-width: 40vw;
+    padding: 0 var(--twk-inset-l);
+}
+
+.failed-title {
+    font-size: var(--twk-text-xl);
+    font-weight: var(--twk-weight-bold);
+    margin-bottom: var(--twk-space-m);
+}
+
+.failed-text {
+    color: var(--twk-muted);
+    font-size: var(--twk-text-m);
+    margin-bottom: var(--twk-space-xl);
+}
+
+.retry {
+    height: var(--twk-control);
+    padding: 0 var(--twk-inset-l);
+    font: inherit;
+    font-size: var(--twk-text-l);
+    color: var(--twk-text);
+    background: var(--twk-accent);
+    border: 0;
+    border-radius: var(--twk-radius-s);
+    outline: var(--twk-focus-ring) solid transparent;
+}
+
+.retry:focus {
+    outline-color: var(--twk-text);
+}

@@ -1,0 +1,31 @@
+{
+  "codexSessionsPath": "~/.codex/sessions",
+  "t3StatePath": "~/.t3/userdata/statev2.sqlite",
+  "opencodeCommand": ["opencode"],
+  "opencodeStatsCommand": ["opencode", "stats", "--models", "--json"],
+  "opencodeGoUsageCommand": ["opencode", "api", "experimental.usage.limits"],
+  "opencodeStatsDays": 0,
+  "probesPath": "__LG_TV_HOME__/Desktop/Agents General/10-2026/lg-tv/tmp/stremio-webos25/harness/limits/probes.json",
+  "probeFreshnessHours": 6,
+  "commandTimeoutSeconds": 12,
+  "claudeAccounts": {
+    "claudePro_gmail": ["claude-personal"],
+    "claudePro_indicium": ["claude-indicium-personal"],
+    "claudeWork": ["claude-work"]
+  },
+  "claudeUsageArgs": ["-p", "/usage"],
+  "claudeUsageTimeoutSeconds": 90,
+  "sqliteBusyTimeoutSeconds": 2,
+  "orchestratorThreadId": "4bf8f70b-9962-4189-a6a6-20fdb843bb31",
+  "liveChildStaleSeconds": 7200,
+  "paidCap": 3,
+  "freeCap": 3,
+  "terminalStatuses": ["completed", "failed", "interrupted", "cancelled", "killed", "stopped", "errored"],
+  "blockedProviders": {
+    "cursor": {
+      "reason": "CLI /usage was blocked because the Pro monthly usage limit was reached; the CLI reported a reset on 2026-12-19",
+      "ownerAction": "Open https://cursor.com/dashboard/usage while signed in and provide the remaining usage and reset shown"
+    }
+  },
+  "snapshotPath": "__LG_TV_HOME__/Desktop/Agents General/10-2026/lg-tv/tmp/stremio-webos25/harness/limits/SNAPSHOT.md"
+}

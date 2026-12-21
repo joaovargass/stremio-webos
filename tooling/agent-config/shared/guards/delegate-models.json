@@ -1,10 +1,84 @@
 {
-  "gpt-5.6-luna": { "option": "reasoningEffort", "efforts": ["low", "medium", "high", "xhigh", "max"], "accounts": ["codex"] },
-  "gpt-6-luna": { "option": "reasoningEffort", "efforts": ["low", "medium", "high", "xhigh", "max"], "accounts": ["codex"] },
+  "gpt-5.6-luna": {
+    "option": "reasoningEffort",
+    "efforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ],
+    "accounts": [
+      "codex"
+    ]
+  },
+  "gpt-6-luna": {
+    "option": "reasoningEffort",
+    "efforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ],
+    "accounts": [
+      "codex"
+    ]
+  },
   "claude-haiku-5-5": {
     "option": "effort",
-    "efforts": ["low", "medium", "high", "xhigh", "max", "ultrathink"],
-    "accounts": ["claudePro_gmail", "claudePro_indicium"]
+    "efforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max",
+      "ultrathink"
+    ],
+    "accounts": [
+      "claudePro_gmail",
+      "claudePro_indicium"
+    ]
   },
-  "claude-haiku-4-5": { "option": null, "efforts": [], "accounts": ["claudePro_gmail", "claudePro_indicium"] }
+  "claude-haiku-4-5": {
+    "option": null,
+    "efforts": [],
+    "accounts": [
+      "claudePro_gmail",
+      "claudePro_indicium"
+    ]
+  },
+  "glm-5.3-flash": {
+    "option": null,
+    "efforts": [],
+    "accounts": [
+      "acpRegistry_glm_agent"
+    ]
+  },
+  "grok-4.6": {
+    "option": "effort",
+    "efforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh"
+    ],
+    "accounts": [
+      "cursor"
+    ]
+  },
+  "default": {
+    "option": null,
+    "efforts": [],
+    "accounts": [
+      "cursor"
+    ]
+  },
+  "composer-2.5": {
+    "option": null,
+    "efforts": [],
+    "accounts": [
+      "cursor"
+    ]
+  }
 }

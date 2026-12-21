@@ -1,0 +1,7 @@
+{
+  "identifier": "default",
+  "description": "Local retry page only. The remote Theater origin gets no Tauri IPC.",
+  "local": true,
+  "windows": ["main"],
+  "permissions": []
+}

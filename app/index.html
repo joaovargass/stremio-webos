@@ -2,15 +2,15 @@
 <html>
 <head>
 <meta charset="UTF-8">
-<title>Cinder</title>
+<title>BombaFlix</title>
 <style>
     /* The same tokens as the app's own panels (service/webos-ui.css), which this start page cannot load yet */
     :root {
         --twk-font: 'PlusJakartaSans', -apple-system, BlinkMacSystemFont, sans-serif;
         --twk-text: #ffffff;
         --twk-muted: rgba(255, 255, 255, 0.6);
-        --twk-accent: #7b5bf5;
-        --twk-surface-solid: #0c0c10;
+        --twk-accent: #e50914;
+        --twk-surface-solid: #141414;
         --twk-text-m: 1.75vh;
         --twk-text-l: 2vh;
         --twk-text-xl: 2.4vh;
@@ -57,28 +57,21 @@
 // Texts follow the TV language: the Stremio profile, which the app's other texts follow, is not loaded yet
 var TEXTS = {
     en: {
-        loading: 'Starting Stremio…',
-        failed: 'Stremio could not start its service',
-        advice: 'Press OK to try again. If it keeps happening, close the app and open it again.',
+        loading: 'Starting BombaFlix…',
+        failed: 'Still starting BombaFlix',
+        advice: 'This is taking longer than usual. Press OK to reload, or wait a little longer — BombaFlix may still connect.',
         retry: 'Try again'
     },
     pt: {
-        loading: 'Iniciando o Stremio…',
-        failed: 'O Stremio não conseguiu iniciar o serviço',
-        advice: 'Pressione OK para tentar de novo. Se continuar, feche o app e abra de novo.',
+        loading: 'Iniciando o BombaFlix…',
+        failed: 'O BombaFlix ainda está iniciando',
+        advice: 'Está demorando mais que o normal. Pressione OK para recarregar, ou aguarde — o BombaFlix ainda pode conectar.',
         retry: 'Tentar de novo'
     }
 };
 var texts = TEXTS[(navigator.language || 'en').slice(0, 2).toLowerCase()] || TEXTS.en;
 var done = false;
 document.getElementById('status').textContent = texts.loading;
-var bridge = new PalmServiceBridge();
-bridge.onservicecallback = function(response) {
-    done = true;
-    var data = JSON.parse(response);
-    if (data.ready) location.href = 'http://127.0.0.1:8080/';
-};
-bridge.call('luna://com.joaovargass.stremiodbg.server/start', '{}');
 setTimeout(function() {
     if (done) return;
     // The service did not answer in 30 s: say so and offer a retry the remote can reach at once
@@ -97,6 +90,20 @@ setTimeout(function() {
     document.body.appendChild(box);
     button.focus();
 }, 30000);
+try {
+    var bridge = new PalmServiceBridge();
+    bridge.onservicecallback = function(response) {
+        // Only a ready answer ends the wait: any other answer leaves the 30 s fallback armed
+        var data = {};
+        try { data = JSON.parse(response) || {}; } catch (error) { return; }
+        if (!data.ready) return;
+        done = true;
+        location.href = 'http://127.0.0.1:8080/';
+    };
+    bridge.call('luna://com.joaovargass.stremiodbg.server/start', '{}');
+} catch (bridgeError) {
+    document.getElementById('status').textContent = texts.failed;
+}
 </script>
 </body>
 </html>

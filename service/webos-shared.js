@@ -1,6 +1,4 @@
-// Shared building blocks of the webOS tweaks, loaded before every other tweak script: the panel stack that owns
-// Back, the panel frame with its close button, the notice toast, and the helpers several modules need (time
-// formats, time-limited JSON requests, torrent URLs, learned server speeds).
+// Shared building blocks of the webOS tweaks, loaded first: panel stack, frame, notice toast, and helpers.
 (function () {
     var tweaks = window.STREMIO_TWEAKS || {};
     var BACK_KEYS = [461, 27, 8];
@@ -78,6 +76,54 @@
         return node;
     }
 
+    function isTextField(node) {
+        // Backspace edits text: only text inputs, textareas and contenteditable take it (checkboxes and buttons do not)
+        if (!node || node === document.body) return false;
+        var tag = (node.tagName || '').toLowerCase();
+        if (tag === 'input') return ['text', 'search', 'url', 'tel', 'email', 'password', 'number'].indexOf((node.type || '').toLowerCase()) !== -1;
+        if (tag === 'textarea') return true;
+        return !!node.isContentEditable;
+    }
+
+    function cssUrl(url) {
+        // A background url() that cannot break out of the quotes if the meta contains " or \
+        return 'url("' + String(url || '').replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '")';
+    }
+
+    function frameLabel(nodes, titleText, tagText) {
+        // Texts follow the current language every time the panel opens
+        nodes.title.textContent = titleText;
+        nodes.root.setAttribute('aria-label', titleText);
+        nodes.tag.textContent = tagText || '';
+        nodes.tag.hidden = !tagText;
+        nodes.close.setAttribute('aria-label', window.__twkI18n.t('panel.close'));
+    }
+
+    function revealFrame(state, root, onShown) {
+        state.showFrame = 0;
+        if (!state.shown) return;
+        root.classList.add('twk-visible');
+        // Controls take the focus only once visible; an invisible control refuses it
+        if (onShown) onShown();
+    }
+
+    function frameShow(state, root, name, stacked, onShown) {
+        // Join the stack at once and slide in on the next frame, so a panel built in this frame still animates
+        state.shown = true;
+        panels.opened(name, stacked);
+        if (state.showFrame) cancelAnimationFrame(state.showFrame);
+        state.showFrame = requestAnimationFrame(function () { revealFrame(state, root, onShown); });
+    }
+
+    function frameHide(state, root, name) {
+        // A hidden panel keeps no focus, so a later key never lands on a control nobody sees
+        state.shown = false;
+        if (state.showFrame) { cancelAnimationFrame(state.showFrame); state.showFrame = 0; }
+        if (root.contains(document.activeElement)) document.activeElement.blur();
+        root.classList.remove('twk-visible');
+        panels.closed(name);
+    }
+
     function frame(name, className, onClose) {
         // A panel on the stack: header with title, key or state tag and close button; the body belongs to the caller
         var root = element('section', 'twk-panel' + (className ? ' ' + className : ''));
@@ -86,6 +132,8 @@
         var title = header.appendChild(element('div', 'twk-panel-title'));
         var tag = header.appendChild(element('span', 'twk-tag'));
         var close = header.appendChild(button('twk-button-icon', '✕', onClose));
+        var state = { showFrame: 0, shown: false };
+        var nodes = { root: root, title: title, tag: tag, close: close };
         document.body.appendChild(root);
         panels.add(name, onClose);
         return {
@@ -93,29 +141,9 @@
             header: header,
             tag: tag,
             close: close,
-            label: function (titleText, tagText) {
-                // Texts follow the current language every time the panel opens
-                title.textContent = titleText;
-                root.setAttribute('aria-label', titleText);
-                tag.textContent = tagText || '';
-                tag.hidden = !tagText;
-                close.setAttribute('aria-label', window.__twkI18n.t('panel.close'));
-            },
-            show: function (stacked, onShown) {
-                // Join the stack at once and slide in on the next frame, so a panel built in this frame still animates
-                panels.opened(name, stacked);
-                requestAnimationFrame(function () {
-                    root.classList.add('twk-visible');
-                    // Controls take the focus only once visible; an invisible control refuses it
-                    if (onShown) onShown();
-                });
-            },
-            hide: function () {
-                // A hidden panel keeps no focus, so a later key never lands on a control nobody sees
-                if (root.contains(document.activeElement)) document.activeElement.blur();
-                root.classList.remove('twk-visible');
-                panels.closed(name);
-            }
+            label: function (titleText, tagText) { frameLabel(nodes, titleText, tagText); },
+            show: function (stacked, onShown) { frameShow(state, root, name, stacked, onShown); },
+            hide: function () { frameHide(state, root, name); }
         };
     }
 
@@ -165,17 +193,65 @@
         return (hours ? hours + ':' + pad(minutes) : minutes) + ':' + pad(total % 60);
     }
 
+    function fetchWithTimeout(target, init, timeoutMs) {
+        // AbortController (Chrome 66+) cancels on timeout; older engines race fetch against the same timer
+        var ms = timeoutMs || (tweaks.doctor || {}).requestTimeoutMs || 4000;
+        var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        var timer;
+        var options = init ? Object.assign({}, init) : {};
+        if (window.__twkLanPair) window.__twkLanPair.attachToken(target, options);
+        if (controller) options.signal = controller.signal;
+        timer = setTimeout(function () { if (controller) controller.abort(); }, ms);
+        try { var pending = fetch(target, options); } catch (err) { clearTimeout(timer); return Promise.reject(err); }
+        if (!controller) {
+            pending = Promise.race([
+                pending,
+                new Promise(function (_resolve, reject) {
+                    setTimeout(function () { reject(new Error('timeout')); }, ms);
+                })
+            ]);
+        }
+        function clearTimer(value) {
+            clearTimeout(timer);
+            return value;
+        }
+        return pending.then(clearTimer, function (err) {
+            clearTimeout(timer);
+            throw err;
+        });
+    }
     function fetchJson(target, timeoutMs) {
-        // JSON or null on any failure; a server holding the request (a torrent without metadata) must not freeze the caller
-        var controller = new AbortController();
-        var timer = setTimeout(function () { controller.abort(); }, timeoutMs || (tweaks.doctor || {}).requestTimeoutMs || 4000);
-        return fetch(target, { signal: controller.signal })
-            .then(function (response) { return response.json(); })
-            .catch(function () { return null; })
-            .then(function (body) {
-                clearTimeout(timer);
-                return body;
-            });
+        // JSON or null on any failure, a 403 included; a held request must not freeze the caller. Sent through the export so the pairing wrapper sees it
+        return ((window.__twkShared || {}).fetchWithTimeout || fetchWithTimeout)(target, {}, timeoutMs)
+            .then(function (response) { return response.ok ? response.json() : null; })
+            .catch(function () { return null; });
+    }
+
+    var storageWriteWarned = false;
+
+    function logStorageWriteFailure() {
+        if (storageWriteWarned) return;
+        storageWriteWarned = true;
+        if (window.__twkDebug && window.__twkDebug.action) {
+            window.__twkDebug.action('storage', 'verbose', 'Page storage could not save; the change may be lost after restart');
+        }
+    }
+
+    function parseStoredMs(value, fallback) {
+        // Epoch ms or strict ISO-8601 UTC only; other strings fall back so sort and decay stay deterministic on Chromium 63
+        var fb = fallback != null ? fallback : 0;
+        if (value == null || value === '') return fb;
+        if (typeof value === 'number' && isFinite(value)) return value;
+        var text = String(value).trim();
+        if (/^\d+(\.\d+)?$/.test(text)) {
+            var num = Number(text);
+            return isFinite(num) ? num : fb;
+        }
+        if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/i.test(text)) {
+            var parsed = Date.parse(text);
+            return isFinite(parsed) ? parsed : fb;
+        }
+        return fb;
     }
 
     function whenCoreReady(callback) {
@@ -209,12 +285,23 @@
         return TORRENT_URL.exec(url || '');
     }
 
+    function safeDecode(value) {
+        // Route and media values can hold a stray %; keep the raw text instead of throwing
+        try { return decodeURIComponent(value); } catch (_e) { return value; }
+    }
+
+    function playerPath(stream) {
+        // Player deep link without the leading hash, or empty when the stream has none
+        var link = stream && stream.deepLinks && stream.deepLinks.player;
+        return link ? String(link).replace(/^#/, '') : '';
+    }
+
     function sourceTorrent(src) {
         // The torrent behind a video, also while the TV plays an HLS conversion of it
         var direct = torrentOf(src);
         if (direct) return direct;
         var media = /[?&]mediaURL=([^&]+)/.exec(src || '');
-        return media && /\/hlsv2\//.test(src) ? torrentOf(decodeURIComponent(media[1])) : null;
+        return media && /\/hlsv2\//.test(src) ? torrentOf(safeDecode(media[1])) : null;
     }
 
     function bufferAhead(video) {
@@ -252,6 +339,7 @@
     // Back closes the top panel before the app sees the key, so it never leaves the screen behind the panel
     window.addEventListener('keydown', function (event) {
         if (!panels.current() || BACK_KEYS.indexOf(event.keyCode) === -1) return;
+        if (isTextField(document.activeElement)) return;
         event.preventDefault();
         event.stopImmediatePropagation();
         panels.closeCurrent();
@@ -285,6 +373,9 @@
         timeOfDay: timeOfDay,
         duration: duration,
         fetchJson: fetchJson,
+        fetchWithTimeout: fetchWithTimeout,
+        parseStoredMs: parseStoredMs,
+        logStorageWriteFailure: logStorageWriteFailure,
         whenCoreReady: whenCoreReady,
         savedRate: savedRate,
         learnedRate: learnedRate,
@@ -292,9 +383,18 @@
         onPlayer: onPlayer,
         torrentOf: torrentOf,
         sourceTorrent: sourceTorrent,
+        safeDecode: safeDecode,
+        playerPath: playerPath,
         bufferAhead: bufferAhead,
         languageCode: languageCode,
         sameLanguage: sameLanguage,
-        resolution: resolution
+        resolution: resolution,
+        cssUrl: cssUrl,
+        isTextField: isTextField,
+        pageServerUrl: function (fallback) {
+            if (location.protocol === 'https:') return location.origin;
+            var host = location.hostname;
+            return (host === '127.0.0.1' || host === 'localhost' || host === '[::1]' || host === '::1') ? fallback : location.origin;
+        }
     };
 })();

@@ -30,13 +30,13 @@ html .tab-jVZYR.selected-L5m7b::before {
 
 /* Every focusable control is at least 76 px on its short side (webOS and Google TV guidance, research R3) */
 html .select-MDSgl .selected-ID7cq {
-    min-height: 76px;
+    min-height: var(--twk-target-min);
     box-sizing: border-box;
 }
 
 /* The side menu is see-through: a dark gradient over the picture that fades to nothing, never a solid slab (S1b, Netflix side menu) */
 html .navbar-NNb1c .background-xaXYe {
-    background: linear-gradient(90deg, rgba(20, 20, 20, 0.96) 0%, rgba(20, 20, 20, 0.82) 60%, rgba(20, 20, 20, 0) 100%);
+    background: var(--twk-nf-menu-shade);
 }
 
 html .navbar-NNb1c .background-xaXYe::after {
