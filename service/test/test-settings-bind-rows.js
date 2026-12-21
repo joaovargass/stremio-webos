@@ -85,7 +85,12 @@ function confirmChecks(suite) {
         assert.deepStrictEqual(fake.savedOverrides(page), {});
         assert.strictEqual(page.sent, 0);
       });
-    }],
+    }]
+  ]);
+}
+
+function confirmSaveChecks(suite) {
+  return sequence(suite, [
     ['a second OK inside the window saves On, tells the service and, once the service reports a restart is needed, says so', function () {
       var service = { next: '127.0.0.1', restartNeeded: false };
       return open({}, { status: function () { return { bound: '127.0.0.1', bindChoice: service }; } }).then(function (page) {
@@ -273,6 +278,76 @@ function hostListChecks(suite) {
   ]);
 }
 
+function settle() {
+  return new Promise(function (resolve) { setImmediate(resolve); });
+}
+
+function reopenChecks(suite) {
+  return sequence(suite, [
+    ['closing and reopening the panel drops the armed first OK: the next OK warns again and enables nothing', function () {
+      return open().then(function (page) {
+        fake.press(page, LAN);
+        assert.strictEqual(page.notices.length, 1);
+        page.window.__stremioSettings.toggle();
+        return Promise.resolve(page.window.__stremioSettings.toggle()).then(settle).then(function () {
+          page.now += 1000;
+          fake.press(page, LAN);
+          assert.strictEqual(page.notices.length, 2, 'the warning is shown again');
+          assert.strictEqual(page.notices[1].text, 'settings.servers.bindLan.warn');
+          assert.deepStrictEqual(fake.savedOverrides(page), {});
+          assert.strictEqual(page.sent, 0);
+          fake.press(page, LAN);
+          assert.strictEqual(fake.savedOverrides(page)['servers.bindLan'], true, 'a second OK in the same opening still confirms');
+        });
+      });
+    }],
+    ['a service that did not say where it listens gets a notice that says so, never a placeholder or a question mark', function () {
+      var status = { bindChoice: { next: '0.0.0.0', restartNeeded: true } };
+      return open({}, { status: status }).then(function (page) {
+        fake.press(page, LAN);
+        fake.press(page, LAN);
+        return settle().then(function () {
+          var last = page.notices[page.notices.length - 1].text;
+          assert.strictEqual(last, 'settings.bind.savedUnknown');
+          assert.ok(!/[?{]/.test(last));
+        });
+      });
+    }]
+  ]);
+}
+
+function tunableChecks(suite) {
+  return sequence(suite, [
+    ['the confirm window has its own row in the network group, cycles its choices and sets the window the warning uses', function () {
+      return open().then(function (page) {
+        var item = fake.row(page, 'settings.settings.bindConfirmMs');
+        assert.ok(item, 'row exists');
+        assert.strictEqual(item.value.textContent, 'choice.confirmMs.8000');
+        fake.press(page, 'settings.settings.bindConfirmMs');
+        assert.strictEqual(fake.savedOverrides(page)['settings.bindConfirmMs'], 15000);
+        assert.strictEqual(page.window.STREMIO_TWEAKS.settings.bindConfirmMs, 15000);
+        assert.strictEqual(item.value.textContent, 'choice.confirmMs.15000');
+        fake.press(page, LAN);
+        assert.deepStrictEqual(page.notices[0], { text: 'settings.servers.bindLan.warn', ms: 15000 });
+      });
+    }],
+    ['without the network module the panel still opens: the bind rows are left out and the other rows work', function () {
+      return open({}, { files: ['webos-settings.js'] }).then(function (page) {
+        assert.strictEqual(fake.row(page, LAN), null);
+        assert.strictEqual(fake.row(page, HOST), null);
+        var secure = fake.row(page, 'settings.servers.secure');
+        assert.ok(secure && fake.row(page, 'settings.settings.bindConfirmMs'));
+        assert.strictEqual(secure.value.textContent, 'choice.on');
+        fake.press(page, 'settings.servers.secure');
+        assert.strictEqual(fake.savedOverrides(page)['servers.secure'], false);
+        assert.strictEqual(fake.row(page, 'settings.servers.secure').value.textContent, 'choice.off');
+        page.window.__stremioSettings.toggle();
+        assert.deepStrictEqual(fake.savedOverrides(page), { 'servers.secure': false });
+      });
+    }]
+  ]);
+}
+
 // The inline script of index.html: applies the saved choices over tweaks.json and posts the switches.
 function runIndexScript(saved) {
   var html = fs.readFileSync(path.join(SERVICE, 'index.html'), 'utf8');
@@ -436,7 +511,8 @@ function textChecks(suite) {
     ['webos-i18n.js', 'webos-i18n-pt.js'].forEach(function (name) {
       var text = fs.readFileSync(path.join(SERVICE, name), 'utf8');
       ['settings.servers.bindLan', 'settings.servers.bindHost', 'settings.servers.bindLan.warn', 'settings.bind.pending',
-        'settings.bind.unknown', 'settings.bind.chosen', 'settings.bind.saved', 'settings.bind.notstored'].forEach(function (key) {
+        'settings.bind.unknown', 'settings.bind.chosen', 'settings.bind.saved', 'settings.bind.savedUnknown', 'settings.bind.notstored',
+        'settings.settings.bindConfirmMs', 'choice.confirmMs.4000', 'choice.confirmMs.8000', 'choice.confirmMs.15000', 'choice.confirmMs.30000'].forEach(function (key) {
         assert.ok(text.indexOf("'" + key + "'") !== -1, name + ' lacks ' + key);
       });
     });
@@ -460,7 +536,7 @@ function main() {
   if (mode === 'status') return runStatus();
   if (mode === 'bound') return require('../launch');
   var suite = harness.makeSuite('settings bind rows');
-  [rowChecks, confirmChecks, confirmWindowChecks, actualChecks, unknownChecks, hostChecks, hostNoticeChecks, hostListChecks].reduce(function (chain, group) {
+  [rowChecks, confirmChecks, confirmSaveChecks, confirmWindowChecks, actualChecks, unknownChecks, hostChecks, hostNoticeChecks, hostListChecks, reopenChecks, tunableChecks].reduce(function (chain, group) {
     return chain.then(function () { return group(suite); });
   }, Promise.resolve()).then(function () {
     overrideChecks(suite);

@@ -122,8 +122,15 @@
         return !!entry.on;
     }
 
+    function disarm() {
+        // The first OK of the confirmation belongs to one opening of the panel: closing or reopening it starts again
+        armedAt = 0;
+    }
+
     function refresh(done) {
         // Ask the service where it listens and what its next start will use; a failed answer leaves the rows marked as unknown
+        // The panel calls this on every opening, which also drops a confirmation armed before
+        disarm();
         repaint = done || repaint;
         return window.__twkShared.fetchJson('/__tweaks/status').then(function (status) {
             actual = status && typeof status.bound === 'string' ? status.bound : null;
@@ -159,6 +166,9 @@
             window.__twkShared.notify(t('settings.bind.notstored', { next: upcoming.next }), confirmMs());
         } else if (restartNeeded()) {
             window.__twkShared.notify(t('settings.bind.saved', { host: actual }), confirmMs());
+        } else if (actual === null && upcoming && upcoming.restartNeeded === true) {
+            // The service did not say where it listens now, so the notice says that instead of naming an address
+            window.__twkShared.notify(t('settings.bind.savedUnknown'), confirmMs());
         }
     }
 
@@ -179,6 +189,7 @@
         shown: shown,
         good: good,
         refresh: refresh,
+        disarm: disarm,
         holdUnconfirmed: holdUnconfirmed
     };
 })();

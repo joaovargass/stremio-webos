@@ -6,7 +6,12 @@
 (function () {
     var config = (window.STREMIO_TWEAKS || {}).settings || {};
     var shared = window.__twkShared;
-    var net = window.__twkSettingsNet;
+    // A failed network module leaves the bind rows out and every other row working
+    var no = function () { return false; };
+    var net = window.__twkSettingsNet || { exposes: no, holdUnconfirmed: no, disarm: no, hostOptions: function () { return []; },
+        visible: function (key) { return key.indexOf('servers.bind') !== 0; }, refresh: function () { return Promise.resolve(); },
+        good: function (entry) { return !!entry.on; },
+        shown: function (entry, text) { return entry.choices ? text('choice.' + entry.choices + '.' + entry.on) : text(entry.on ? 'choice.on' : 'choice.off'); } };
     var element = shared.element;
     var t = window.__twkI18n.t;
     var STORAGE_KEY = 'twk.overrides';
@@ -50,8 +55,7 @@
             ['stallRetry.enabled'],
             ['hlsFallback.enabled'],
             ['hlsFallback.onMissingAudio'],
-            ['doctor.learnTvSpeed'],
-            ['doctor.learnLanSpeed'],
+            ['doctor.learnTvSpeed'], ['doctor.learnLanSpeed'],
             ['doctor.prewarmNext'],
             ['doctor.prewarmOnLan'],
             ['doctor.convertFrozen']
@@ -78,14 +82,13 @@
             ['servers.bindLan'],
             ['servers.bindHost', null, 'bindHost'],
             ['servers.pair', null, null, 'action'],
+            ['settings.bindConfirmMs', [4000, 8000, 15000, 30000], 'confirmMs'],
             ['addons.syncTimeoutMs', [15000, 30000, 60000, 120000], 'addonsTimeout'],
             ['doctor.startOnLanWhenHeavy'],
             ['devMode.keepAlive']
         ] },
         { title: 'settings.hints', column: 0, items: [
-            ['sources.loadingHint'],
-            ['restart.resumeHint'],
-            ['hints.firstRunToast']
+            ['sources.loadingHint'], ['restart.resumeHint'], ['hints.firstRunToast']
         ] },
         { title: 'settings.debug', column: 1, items: [
             ['debug.overlay'],
@@ -331,6 +334,7 @@
         // Close the panel; the choices already apply
         if (!open) return;
         open = false;
+        net.disarm();
         clearTimeout(pairTimer);
         view.hide();
     }

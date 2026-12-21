@@ -95,9 +95,9 @@ function load(page, files) {
 }
 
 // Loads the settings scripts and opens the panel once the service status answered (a promise of the page);
-// options.status is the /__tweaks/status answer, or a function returning it (default: bound to loopback with nothing pending, null: unreachable); rows are found by their label text.
+// options.status is the /__tweaks/status answer, or a function returning it (default: bound to loopback with nothing pending, null: unreachable); options.files replaces the scripts loaded; rows are found by their label text.
 function openSettings(options) {
-  var page = load(makeSandbox(options), ['webos-settings-network.js', 'webos-settings.js']);
+  var page = load(makeSandbox(options), options.files || ['webos-settings-network.js', 'webos-settings.js']);
   return page.window.__stremioSettings.toggle().then(function () {
     return new Promise(function (resolve) { setImmediate(resolve); });
   }).then(function () { return page; });

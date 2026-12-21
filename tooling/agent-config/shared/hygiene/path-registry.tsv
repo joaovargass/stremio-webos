@@ -1422,6 +1422,11 @@ tmp/stremio-webos25/harness/implementation/bind-and-guest-review-two-notes.md	no
 tmp/stremio-webos25/harness/implementation/naming-standard-notes.md	note	Worker notes for the naming standard unit	naming-standard-unit	transient	
 tmp/stremio-webos25/harness/implementation/naming-standard-evidence.md	evidence	Evidence of the naming standard unit	naming-standard-unit	transient	
 tmp/stremio-webos25/harness/implementation/naming-standard-backup/*	backup	Pre-edit backups of MASTER documents and the title checker	naming-standard-unit	transient	
+tmp/stremio-webos25/harness/implementation/naming-checker-and-config-closeout-notes.md	note	Worker notes for the naming checker and configuration closeout unit	naming-checker-closeout-unit	transient	
+tmp/stremio-webos25/harness/implementation/naming-checker-and-config-closeout-evidence.md	evidence	Evidence of the naming checker and configuration closeout unit	naming-checker-closeout-unit	transient	
+tmp/stremio-webos25/harness/implementation/naming-checker-and-config-closeout-backup/*	backup	Pre-edit backups of the naming core, its test, the agent configuration documents and the limits ledger	naming-checker-closeout-unit	transient	
+tmp/stremio-webos25/harness/implementation/bind-review-fixes-evidence.md	evidence	Evidence of the bind review fixes unit: function split, confirm arm reset, unknown-address notice, guarded network module, confirm window row, folder rule, tests and gates	bind review fixes worker	transient	
+tmp/stremio-webos25/harness/implementation/bind-review-fixes-notes.md	note	Working notes of the bind review fixes unit	bind review fixes worker	transient	
 tmp/stremio-webos25/harness/**	harness data	Gate, TV batch, tests and run data (first match wins: earlier specific rows keep their own lifecycle)	orchestrator	transient	classified at the reorganization: used by the final plan or deleted
 tmp/stremio-webos25/shots/**	evidence	Screenshots of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
 tmp/stremio-webos25/videos/**	evidence	Videos of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
