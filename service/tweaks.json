@@ -332,6 +332,9 @@
         "convert": true,
         "allowHttp": false,
         "convertTimeoutMs": 20000,
+        "convertJobTimeoutMs": 25000,
+        "negativeTtlMs": 5000,
+        "negativeCacheMax": 64,
         "convertMaxBytes": 4194304
     },
     "profiles": {

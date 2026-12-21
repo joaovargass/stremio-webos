@@ -91,9 +91,20 @@ function mapBraceBlocks(text, visit) {
         var open = text.indexOf('{', from);
         if (open === -1) return out + text.slice(from);
         out += text.slice(from, open);
-        var close = text.indexOf('}', open + 1);
-        if (close === -1) return out + text.slice(open);
-        out += visit(text.slice(open + 1, close), text.slice(open, close + 1));
+        var depth = 1;
+        var close = open + 1;
+        while (close < text.length && depth) {
+            if (text.charAt(close) === '{') depth++;
+            else if (text.charAt(close) === '}') depth--;
+            close++;
+        }
+        if (depth) return out + text.slice(open);
+        close -= 1;
+        var body = text.slice(open + 1, close);
+        var match = text.slice(open, close + 1);
+        var replaced = visit(body, match);
+        // A kept block can still hold a nested control code such as {{y:i}}
+        out += replaced === match ? '{' + mapBraceBlocks(body, visit) + '}' : replaced;
         from = close + 1;
     }
     return out;
@@ -257,8 +268,65 @@ function clock(ms) {
     return pad(Math.floor(ms / 3600000), 2) + ':' + pad(Math.floor(ms / 60000) % 60, 2) + ':' + pad(Math.floor(ms / 1000) % 60, 2) + '.' + pad(ms % 1000, 3);
 }
 
+function zlibHasMaxOutput() {
+    // maxOutputLength landed in Node 12.19; older Node 12 builds ignore the option
+    try {
+        zlib.inflateSync(zlib.deflateSync(Buffer.from('xx')), { maxOutputLength: 1 });
+        return false;
+    } catch (err) {
+        return !!(err && err.code === 'ERR_BUFFER_TOO_LARGE');
+    }
+}
+
+var ZLIB_HAS_MAX_OUTPUT = zlibHasMaxOutput();
+
+function inflateCappedFallback(input, cap, encoding) {
+    // Sync inflate that counts output and stops past the cap on Node builds without maxOutputLength
+    var buffer = Buffer.isBuffer(input) ? input : Buffer.from(input);
+    var engine = encoding === 'gzip' ? zlib.createGunzip() : zlib.createInflate();
+    var handle = engine._handle;
+    var out = Buffer.alloc(16384);
+    var parts = [];
+    var size = 0;
+    var inOff = 0;
+    try {
+        while (true) {
+            var inLen = buffer.length - inOff;
+            var flush = inLen === 0 ? zlib.constants.Z_FINISH : zlib.constants.Z_SYNC_FLUSH;
+            var ret = handle.writeSync(flush, buffer, inOff, inLen, out, 0, out.length);
+            var produced;
+            var availOutAfter;
+            if (ret && typeof ret === 'object' && ret.length === 2) {
+                inOff += ret[0];
+                produced = ret[1];
+                availOutAfter = out.length - produced;
+            } else {
+                var state = engine._writeState;
+                produced = out.length - state[0];
+                inOff += inLen - state[1];
+                availOutAfter = state[0];
+            }
+            if (produced > 0) {
+                size += produced;
+                if (size > cap) {
+                    var tooBig = new Error('decompressed output exceeds cap');
+                    tooBig.code = 'ERR_BUFFER_TOO_LARGE';
+                    throw tooBig;
+                }
+                parts.push(Buffer.from(out.slice(0, produced)));
+            }
+            if (inOff >= buffer.length && flush === zlib.constants.Z_FINISH && availOutAfter > 0) break;
+            if (produced === 0 && inLen === 0) break;
+        }
+    } finally {
+        if (typeof engine.close === 'function') engine.close();
+    }
+    return Buffer.concat(parts);
+}
+
 function inflateCapped(input, cap, encoding) {
     // Documented zlib cap: Node 16 on the TV supports maxOutputLength
+    if (!ZLIB_HAS_MAX_OUTPUT) return inflateCappedFallback(input, cap, encoding);
     var opts = { maxOutputLength: cap };
     return encoding === 'gzip' ? zlib.gunzipSync(input, opts) : zlib.inflateSync(input, opts);
 }

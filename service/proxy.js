@@ -87,7 +87,7 @@ function hlsStartSession(req) {
 }
 
 function shareAnswer(req, res, cache, group, send) {
-    var key = req.url + '|' + (req.headers.range || '');
+    var key = req.url + '|' + (req.headers.range || '') + '|' + (req.headers['accept-encoding'] || '');
     if (cache.serve(key, res)) return;
     var refetch = function(waiter) { send(req, waiter); };
     cache.begin(key, group, refetch);

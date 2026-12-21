@@ -98,6 +98,7 @@ var SUBTITLE_CACHE_MAX = 6;
 var MEMORY_CHECK_MS = 1000;
 var CONVERT_CONCURRENCY = 4;
 var NEGATIVE_TTL_MS = 5000;
+var NEGATIVE_CACHE_MAX = 64;
 var memoryCheckedAt = 0;
 var memoryLow = false;
 var inflight = Object.create(null);
@@ -120,6 +121,20 @@ function memoryIsLow() {
         memoryLow = false;
     }
     return memoryLow;
+}
+
+function pruneNegative() {
+    var settings = state.tweaks.subtitles || {};
+    var ttl = settings.negativeTtlMs || NEGATIVE_TTL_MS;
+    var max = settings.negativeCacheMax || NEGATIVE_CACHE_MAX;
+    var now = Date.now();
+    Object.keys(negative).forEach(function(key) {
+        if (now - negative[key] >= ttl) delete negative[key];
+    });
+    var keys = Object.keys(negative);
+    if (keys.length <= max) return;
+    keys.sort(function(a, b) { return negative[a] - negative[b]; });
+    keys.slice(0, keys.length - max).forEach(function(key) { delete negative[key]; });
 }
 
 function pruneSubtitleCache() {
@@ -152,6 +167,7 @@ function finishWaiters(from, vtt, reason) {
 
 function subtitleVtt(from, done) {
     pruneSubtitleCache();
+    pruneNegative();
     var cached = state.subtitleCache.filter(function(entry) { return entry.from === from; })[0];
     if (cached) return done(cached.vtt);
     var settings = state.tweaks.subtitles || {};
@@ -166,7 +182,20 @@ function subtitleVtt(from, done) {
     inflight[from] = [done];
     outbound++;
     var started = Date.now();
+    var settled = false;
+    var jobMs = settings.convertJobTimeoutMs || ((settings.convertTimeoutMs || 20000) + 5000);
+    var timer = setTimeout(function() {
+        if (settled) return;
+        settled = true;
+        outbound--;
+        negative[from] = Date.now();
+        pruneNegative();
+        finishWaiters(from, null);
+    }, jobMs);
     convertSubtitles(subtitleTargets(from), function(vtt) {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
         outbound--;
         var took = ' in ' + (Date.now() - started) + ' ms (' + from.slice(0, 80) + ')';
         console.log('[subtitles] ' + (vtt ? 'Converted a subtitle file with ' + (vtt.split('-->').length - 1) + ' lines' + took : 'No readable subtitle file found' + took));
@@ -176,6 +205,7 @@ function subtitleVtt(from, done) {
             pruneSubtitleCache();
         } else {
             negative[from] = Date.now();
+            pruneNegative();
         }
         finishWaiters(from, vtt);
     });

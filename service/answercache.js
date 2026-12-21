@@ -147,10 +147,8 @@ AnswerCache.prototype.capture = function(key, proxyRes, res, refetch) {
     proxyRes.on('close', function() {
         // An answer cut short upstream can only drop the first caller's connection
         if (!complete && !res.destroyed) res.destroy();
-        // Range belongs in the caller key; Content-Encoding does not, so an encoded body is never stored
-        var encoding = String((proxyRes.headers && proxyRes.headers['content-encoding']) || '').toLowerCase();
-        var encoded = encoding && encoding !== 'identity';
-        var keep = complete && !encoded && (proxyRes.statusCode === 200 || proxyRes.statusCode === 206) && size <= self.config.maxEntryBytes;
+        // Range and Accept-Encoding belong in the caller key, so an encoded body can be stored and replayed
+        var keep = complete && (proxyRes.statusCode === 200 || proxyRes.statusCode === 206) && size <= self.config.maxEntryBytes;
         var stored = keep ? { at: Date.now(), group: entry.group, status: proxyRes.statusCode, headers: proxyRes.headers, body: Buffer.concat(chunks) } : null;
         self.finishCapture(key, entry, stored, refetch);
     });
