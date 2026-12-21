@@ -59,6 +59,8 @@ stremio-webos/service/pairing/test/test-mlkem768.js	test	Adapter checks: lengths
 stremio-webos/service/pairing/test/test-hosts.js	test	Host allowlist checks: loopback admitted, unknown Host 421, empty list denies	Pairing host allowlist (PW-21)	permanent	Node 16.20.2. No HTTP listener. Node 12 syntax scan on hosts.js.
 stremio-webos/service/pairing/test/test-bootstrap.js	test	Runtime floor, Node 12 refuse, Node 16 singleton 0600 and no listen	Pairing runtime floor and singleton (PW-08b)	permanent	Mocks 12.16; spawns official 12.22.12; temp APP_PATH only; never lan-devices.json.
 stremio-webos/service/pairing/test/**/*.js	test	Pairing encoding and transcript tests plus Node 12 harness	Pairing transcript and hybrid (PW-02)	permanent	test-encoding.js covers M1-M9 sizes and the encoding review defects; test-transcript.js is 11 SAS/HKDF checks.
+stremio-webos/service/webos-addons-sync.js	product-script	Add-ons Sync waits for the core pull then toasts success or failure	addons-sync-result unit	permanent	
+stremio-webos/patches/webos-addons-sync-result.patch	patch	Vidaa add-ons Sync button waits for the core pull before the result toast	addons-sync-result unit	permanent	
 stremio-webos/**	product	Product repository tracked by git	product tasks	permanent	history in git
 tmp/stremio-webos25/REQUESTS.md	plan document	Owner requests by topic	orchestrator	permanent	rewritten as one final version
 tmp/stremio-webos25/REQUESTS_INBOX.md	raw input	Raw owner messages	orchestrator	consolidate	folded into REQUESTS.md topics, then deleted
@@ -1316,6 +1318,12 @@ tmp/stremio-webos25/harness/implementation/pairing-pw11-*.md	evidence	Pairing i1
 tmp/stremio-webos25/harness/implementation/pairing-pw21-evidence.md	evidence	Evidence for Pairing host allowlist (PW-21)	Pairing host allowlist (PW-21)	transient	
 tmp/stremio-webos25/harness/implementation/pairing-pw08b-notes.md	notes	Worker notes for Pairing runtime floor and singleton (PW-08b)	Pairing runtime floor and singleton (PW-08b)	transient	
 tmp/stremio-webos25/harness/implementation/pairing-pw08b-evidence.md	evidence	Evidence for Pairing runtime floor and singleton (PW-08b)	Pairing runtime floor and singleton (PW-08b)	transient	
+tmp/stremio-webos25/harness/implementation/pairing-session-hardening-notes.md	notes	Worker notes for pairing session parse-fail, nextDeadline, unused-code hardening	Pairing session hardening unit	transient	
+tmp/stremio-webos25/harness/implementation/pairing-session-hardening-evidence.md	evidence	Evidence for pairing session parse-fail, nextDeadline, unused-code hardening	Pairing session hardening unit	transient	
+tmp/stremio-webos25/harness/implementation/addons-sync-result-notes.md	notes	Worker notes for add-ons Sync success and failure toasts	addons-sync-result unit	transient	
+tmp/stremio-webos25/harness/implementation/addons-sync-result-evidence.md	evidence	Chromium 63 fake-core proof and make ci outcome for add-ons Sync result toasts	addons-sync-result unit	transient	
+tmp/stremio-webos25/harness/implementation/pairing-service-coverage-notes.md	notes	Worker notes for pairing service coverage of dropped checks	pairing-service-coverage unit	transient	
+tmp/stremio-webos25/harness/implementation/pairing-service-coverage-evidence.md	evidence	Evidence for pairing service coverage tests and getStatus used-token window	pairing-service-coverage unit	transient	
 tmp/stremio-webos25/harness/**	harness data	Gate, TV batch, tests and run data (first match wins: earlier specific rows keep their own lifecycle)	orchestrator	transient	classified at the reorganization: used by the final plan or deleted
 tmp/stremio-webos25/shots/**	evidence	Screenshots of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
 tmp/stremio-webos25/videos/**	evidence	Videos of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
