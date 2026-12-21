@@ -259,7 +259,7 @@ function claimDevice(code, name) {
     var raw = crypto.randomBytes(32);
     loaded.devices[tokenIdOf(raw)] = {
         tokenHash: tokenHashOf(raw).toString('hex'),
-        name: String(name || '').replace(/[^\x20-\x7e]/g, '').slice(0, 80),
+        name: String(name || '').replace(/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/g, '').slice(0, 80),
         pairedAt: new Date().toISOString(),
         lastUsed: new Date().toISOString()
     };
@@ -281,7 +281,8 @@ function matchToken(token) {
     var id = tokenIdOf(raw);
     var now = Date.now();
     row.lastUsed = new Date().toISOString();
-    if (!lastFlushMs[id] || now - lastFlushMs[id] >= LAST_USED_FLUSH_MS) {
+    var idleDays = (servers().lanPair || {}).idleDays || 0;
+    if (idleDays || !lastFlushMs[id] || now - lastFlushMs[id] >= LAST_USED_FLUSH_MS) {
         lastFlushMs[id] = now;
         try { saveDevices(store); } catch (_) {}
     }

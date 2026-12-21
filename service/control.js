@@ -1,6 +1,5 @@
 var dns = require('dns');
 var url = require('url');
-var nodeNet = require('net');
 var state = require('./state');
 var net = require('./network-addresses');
 
@@ -88,8 +87,8 @@ function resolvedIsHome(addresses) {
 function knownMayPin(parsed, addresses) {
     var host = String(parsed.hostname || '').replace(/^\[|\]$/g, '');
     if (net.isLoopbackHost(host) || net.isLocal(parsed)) return true;
-    if (nodeNet.isIP(host) !== 0) return true;
-    return !resolvedIsHome(addresses);
+    // A configured name may resolve to a home address; pin it. Refuse a known name that now resolves off the home network.
+    return resolvedIsHome(addresses);
 }
 
 function withFetchTarget(target, allowPublic, callback) {
@@ -257,17 +256,27 @@ function applyLoopbackOverrides(overrides) {
     }
 }
 
+function loopbackOverrideKeys() {
+    return ['servers.useLan', 'subtitles.allowHttp', 'devMode.keepAlive', 'servers.secure', 'servers.discover.enabled', 'debug.detail', 'servers.bindLan', 'servers.bindHost', 'servers.coreUrl', 'servers.publicOrigins', 'servers.lanPair'];
+}
+
+function refusedLoopbackKeys(overrides) {
+    return loopbackOverrideKeys().filter(function(key) { return overrides[key] !== undefined; });
+}
+
 function serveOverrides(req, res) {
     if (!requirePost(req, res)) return;
     readBody(req, res, function(overrides) {
+        var refused = [];
         applyPlaybackOverrides(overrides);
         if (lanPair.trustedLocal(req)) applyLoopbackOverrides(overrides);
+        else refused = refusedLoopbackKeys(overrides);
         if (!net.lanAllowed()) {
             clearRoutes();
             require('./servers').selectUpstream();
         }
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ useLan: net.lanAllowed(), readAhead: state.readAhead.config.enabled, peerBoost: (state.tweaks.peerBoost || {}).enabled !== false }));
+        res.end(JSON.stringify({ useLan: net.lanAllowed(), readAhead: state.readAhead.config.enabled, peerBoost: (state.tweaks.peerBoost || {}).enabled !== false, refused: refused }));
     });
 }
 

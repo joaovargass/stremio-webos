@@ -6,6 +6,7 @@ var url = require('url');
 var state = require('./state');
 var net = require('./network-addresses');
 var store = require('./lan-pair-store');
+var hostNames = require('./lan-pair-host');
 
 var PAIR_LOCK_MS = 300000;
 var PAIR_FAILS_MAX = 256;
@@ -126,7 +127,9 @@ function normalizedHostHeader(req) {
 function hostOk(req) {
     if (headerCount(req, 'host') !== 1) return false;
     var normalized = normalizedHostHeader(req);
-    return !!normalized && allowedHosts().indexOf(normalized) !== -1;
+    if (!normalized) return false;
+    if (allowedHosts().indexOf(normalized) !== -1) return true;
+    return hostNames.extraHostOk(req, normalized, servers().bindLan);
 }
 
 function hasProxyHeaders(req) {
@@ -164,12 +167,10 @@ function trustedLocal(req) {
     return net.isLoopbackPeer(req.socket && req.socket.remoteAddress) && loopbackHostOk(req) && !hasProxyHeaders(req) && loopbackOriginOk(req);
 }
 
-function pairHeaderOk(req) {
-    return headerCount(req, 'x-lan-pair') === 1 && String(req.headers['x-lan-pair']) === '1';
-}
-
 function tokenTransportOk(req) {
     if (trustedLocal(req)) return true;
+    // A loopback peer may present a device token even when Host, Origin or forwarded headers deny loopback trust.
+    if (net.isLoopbackPeer(req.socket && req.socket.remoteAddress)) return true;
     if (!servers().bindLan) return false;
     var origin = String(req.headers.origin || '');
     if (!origin) return true;
@@ -190,9 +191,7 @@ function tokenMatches(token) {
 function absentOriginAllowed(req) {
     var token = tokenFromReq(req);
     if (token && tokenMatches(token)) return true;
-    var method = String(req.method || 'GET').toUpperCase();
-    if (method === 'GET' || method === 'HEAD') return trustedLocal(req);
-    return trustedLocal(req) && pairHeaderOk(req);
+    return trustedLocal(req);
 }
 
 function originOk(req) {
@@ -241,7 +240,8 @@ function peerLocked(req) {
 function peerGate(req) {
     if (trustedLocal(req)) return true;
     var addr = req.socket && req.socket.remoteAddress;
-    if (net.isLoopbackPeer(addr)) return false;
+    // A loopback peer that is not trustedLocal still reaches Host, Origin and token checks.
+    if (net.isLoopbackPeer(addr)) return true;
     return !!servers().bindLan && net.isHomeNetwork(addr);
 }
 

@@ -76,20 +76,33 @@ function dropServer(server) {
     delete state.discovered[server];
 }
 
+function idleDiscovered(found) {
+    return Object.keys(state.discovered).filter(function(old) {
+        return old !== found && !state.serverStatus[old];
+    });
+}
+
 function trimDiscovered(found) {
     var others = Object.keys(state.discovered).filter(function(old) { return old !== found; });
     while (others.length >= DISCOVERED_CAP) {
-        var oldest = others.shift();
+        var idle = idleDiscovered(found);
+        if (!idle.length) return false;
+        var oldest = idle[0];
         console.log('[network] Forgot the streaming server at ' + oldest + ': more than ' + DISCOVERED_CAP + ' were found');
         dropServer(oldest);
+        others = Object.keys(state.discovered).filter(function(old) { return old !== found; });
     }
+    return true;
 }
 
 function adoptServer(found, info) {
     if (!net.allowed(found) || !net.isHomeNetwork(url.parse(found).hostname)) return;
-    console.log('[network] Found a streaming server at ' + found + (info.name ? ' (' + info.name + ')' : ''));
     Object.keys(state.discovered).forEach(function(old) { if (old !== found && !state.serverStatus[old]) dropServer(old); });
-    trimDiscovered(found);
+    if (!state.discovered[found] && !trimDiscovered(found)) {
+        console.log('[network] Kept the live streaming servers and did not adopt ' + found);
+        return;
+    }
+    console.log('[network] Found a streaming server at ' + found + (info.name ? ' (' + info.name + ')' : ''));
     state.discovered[found] = true;
     state.serverInfo[found] = info;
     if (state.candidates.indexOf(found) === -1) state.candidates.unshift(found);

@@ -110,7 +110,10 @@ function rememberGateways(answers) {
     var found = [];
     answers.forEach(function(answer) {
         if (!answer.body.gatewayPort) return;
-        answerUrls(answer, true).forEach(function(candidate) { found.push(url.parse(candidate).hostname); });
+        answerUrls(answer).forEach(function(candidate) {
+            var host = url.parse(candidate).hostname;
+            if (net.isHomeNetwork(host)) found.push(host);
+        });
     });
     state.gatewayHosts.length = 0;
     found.filter(function(host, i) { return found.indexOf(host) === i; }).forEach(function(host) { state.gatewayHosts.push(host); });

@@ -84,29 +84,53 @@ function dispatchLanPairForget(req, res) {
     });
 }
 
+function methodNotAllowed(res, allow) {
+    res.writeHead(405, { 'Content-Type': 'application/json', Allow: allow });
+    res.end(JSON.stringify({ error: 'method not allowed' }));
+}
+
+function tweaksMethodOk(urlPath, method) {
+    var verb = String(method || 'GET').toUpperCase();
+    if (urlPath === '/__tweaks/status' || urlPath === '/__tweaks/logs') return verb === 'GET' || verb === 'HEAD';
+    if (urlPath === '/__tweaks/pair' || urlPath === '/__tweaks/ai') return verb === 'GET' || verb === 'HEAD' || verb === 'POST';
+    return verb === 'POST';
+}
+
+function tweaksAllowHeader(urlPath) {
+    if (urlPath === '/__tweaks/status' || urlPath === '/__tweaks/logs') return 'GET, HEAD';
+    if (urlPath === '/__tweaks/pair' || urlPath === '/__tweaks/ai') return 'GET, HEAD, POST';
+    return 'POST';
+}
+
+function dispatchTweaks(req, res, urlPath) {
+    if (urlPath === '/__tweaks') return control.forbid(res);
+    if (urlPath === '/__tweaks/lan-pair/claim') return lanPair.serveClaim(req, res);
+    if (urlPath === '/__tweaks/lan-pair/revoke') return lanPair.serveRevoke(req, res);
+    if (!control.tweaksAllowed(req, res, true)) return;
+    if (!tweaksMethodOk(urlPath, req.method)) return methodNotAllowed(res, tweaksAllowHeader(urlPath));
+    if (urlPath === '/__tweaks/lan-pair/window') return dispatchLanPairWindow(req, res);
+    if (urlPath === '/__tweaks/lan-pair/forget') return dispatchLanPairForget(req, res);
+    if (urlPath === '/__tweaks/status') return dispatchStatus(req, res);
+    if (urlPath === '/__tweaks/route') return routing.serveRoute(req, res);
+    if (urlPath === '/__tweaks/warm') return torrents.serveWarm(req, res);
+    if (urlPath === '/__tweaks/mirror') return torrents.serveMirror(req, res);
+    if (urlPath === '/__tweaks/logs') return afterLoopback(req, res, function() { return control.serveLogs(req.url, res); });
+    if (urlPath === '/__tweaks/forget') return torrents.serveForget(req, res);
+    if (urlPath === '/__tweaks/subsync') return subsyncRoutes.serveSubsync(req, res);
+    if (urlPath === '/__tweaks/embedsubs') return subsyncRoutes.serveEmbeddedSubs(req, res);
+    if (urlPath === '/__tweaks/pair') return afterLoopback(req, res, function() { return control.servePair(req, res); });
+    if (urlPath === '/__tweaks/pair/keys') return afterLoopback(req, res, function() { return control.servePairKeys(req, res); });
+    if (urlPath === '/__tweaks/ai') return aiRoutes.serveAi(req, res);
+    if (urlPath === '/__tweaks/overrides') return control.serveOverrides(req, res);
+    return control.forbid(res);
+}
+
 function dispatchRequest(req, res) {
     if (!lanPair.hostOk(req)) return control.forbid(res);
+    var rawPath = String(req.url || '').split('?')[0];
     var urlPath = requestPath(req);
-    if (urlPath.indexOf('/__tweaks/') === 0) {
-        if (urlPath === '/__tweaks/lan-pair/claim') return lanPair.serveClaim(req, res);
-        if (urlPath === '/__tweaks/lan-pair/revoke') return lanPair.serveRevoke(req, res);
-        var getOk = urlPath === '/__tweaks/status' || urlPath === '/__tweaks/logs' || urlPath === '/__tweaks/pair' || urlPath === '/__tweaks/ai';
-        if (!control.tweaksAllowed(req, res, getOk)) return;
-        if (urlPath === '/__tweaks/lan-pair/window') return dispatchLanPairWindow(req, res);
-        if (urlPath === '/__tweaks/lan-pair/forget') return dispatchLanPairForget(req, res);
-        if (urlPath === '/__tweaks/status') return dispatchStatus(req, res);
-        if (urlPath === '/__tweaks/route') return routing.serveRoute(req, res);
-        if (urlPath === '/__tweaks/warm') return torrents.serveWarm(req, res);
-        if (urlPath === '/__tweaks/mirror') return torrents.serveMirror(req, res);
-        if (urlPath === '/__tweaks/logs') return afterLoopback(req, res, function() { return control.serveLogs(req.url, res); });
-        if (urlPath === '/__tweaks/forget') return torrents.serveForget(req, res);
-        if (urlPath === '/__tweaks/subsync') return subsyncRoutes.serveSubsync(req, res);
-        if (urlPath === '/__tweaks/embedsubs') return subsyncRoutes.serveEmbeddedSubs(req, res);
-        if (urlPath === '/__tweaks/pair') return afterLoopback(req, res, function() { return control.servePair(req, res); });
-        if (urlPath === '/__tweaks/pair/keys') return afterLoopback(req, res, function() { return control.servePairKeys(req, res); });
-        if (urlPath === '/__tweaks/ai') return aiRoutes.serveAi(req, res);
-        if (urlPath === '/__tweaks/overrides' && req.method === 'POST') return control.serveOverrides(req, res);
-        return control.forbid(res);
+    if (rawPath === '/__tweaks' || rawPath === '/__tweaks/' || urlPath.indexOf('/__tweaks/') === 0) {
+        return dispatchTweaks(req, res, urlPath === '/__tweaks' ? '/__tweaks' : urlPath);
     }
     if (urlPath === '/device-info') return afterLoopback(req, res, function() { return diagnostics.serveDeviceInfo(res); });
     if (urlPath === '/subtitles.vtt' && (state.tweaks.subtitles || {}).convert !== false) return subtitleRoutes.serveSubtitles(req, res);

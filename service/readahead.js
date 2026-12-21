@@ -142,8 +142,15 @@ ReadAhead.prototype.handle = function(req, res, upstream, passthrough) {
     var near = sameFile && range.start >= b.start && range.start <= b.end + this.config.joinGapMb * MB;
     // A window someone is reading stays put: far reads of the same file and reads of other files go straight through
     if (b && !near && b.readers.length > 0) return passthrough();
+    // An idle window of another file is dropped so a small probe of the new file cannot keep the old download alive
+    if (b && !sameFile && b.readers.length === 0) {
+        b.destroy();
+        this.buffer = null;
+        b = null;
+        near = false;
+    }
     // Small header or index reads never replace a window that is open between two segment requests
-    if (b && !near && range.end !== null && range.end - range.start < PROBE_MAX_BYTES) return passthrough();
+    if (b && sameFile && !near && range.end !== null && range.end - range.start < PROBE_MAX_BYTES) return passthrough();
     if (!near) {
         if (b) b.destroy();
         b = this.buffer = new Window(this, req, upstream, range.start);
