@@ -1249,6 +1249,9 @@ tmp/stremio-webos25/harness/implementation/tv-pause-leftover-wording-evidence.md
 tmp/stremio-webos25/harness/implementation/url-guard-apply-evidence.md	evidence	Validation evidence for product URL guard integration	orchestrator	permanent	
 tmp/stremio-webos25/harness/implementation/iphone-boot-diagnosis-notes.md	note	Worker notes for the iPhone 8 Orchard boot diagnosis	iphone boot diagnosis worker	transient	
 tmp/stremio-webos25/harness/implementation/iphone-boot-diagnosis-evidence.md	evidence	Read-only diagnosis of the iPhone 8 Orchard install failure: log stages, claims, and owner fix	iphone boot diagnosis worker	transient	
+tmp/stremio-webos25/harness/implementation/small-fixes-apply-evidence.md	evidence	Implementation checks and results for the small service fixes	unit	permanent	
+tmp/stremio-webos25/harness/implementation/cinder-rename-notes.md	notes	Implementation notes for the BombaFlix identifier rename	unit	transient	
+tmp/stremio-webos25/harness/implementation/cinder-rename-evidence.md	evidence	Validation evidence for the BombaFlix identifier rename	unit	transient	
 tmp/stremio-webos25/harness/**	harness data	Gate, TV batch, tests and run data (first match wins: earlier specific rows keep their own lifecycle)	orchestrator	transient	classified at the reorganization: used by the final plan or deleted
 tmp/stremio-webos25/shots/**	evidence	Screenshots of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
 tmp/stremio-webos25/videos/**	evidence	Videos of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
