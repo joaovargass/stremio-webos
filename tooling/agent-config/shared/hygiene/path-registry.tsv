@@ -1105,3 +1105,4 @@ tmp/stremio-webos25/agent-config/skills/**	skill	Project agent skills (one folde
 tmp/stremio-webos25/runs/reproducible-lg_ATT-002/evidence.log	evidence	ATT-002 source and action evidence	ATT-002	permanent	
 tmp/stremio-webos25/runs/reproducible-lg_ATT-002/evidence.log.sha256	evidence	ATT-002 evidence log digest	ATT-002	permanent	
 tmp/stremio-webos25/agent-config/model-tiers.json	config	Model tier catalogue with launch-time discovery	CFGP-029 implementation	permanent	
+tmp/stremio-webos25/runs/periodic-audit-*/process-list.tsv	audit-run	Read-only process lists with parent, owner, location and command for scheduled audits	orchestrator	transient	Keep until the corresponding process findings are verified and folded into the audit record
