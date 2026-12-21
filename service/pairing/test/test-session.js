@@ -118,6 +118,44 @@ function deadlineChecks(suite) {
     assert.strictEqual(env.session.prompt.isCurrent(), false);
   });
 
+  suite.ok('a late Allow without polling is refused', function () {
+    var env = build();
+    toApproval(env);
+    env.clock.advance(60000);
+    assert.strictEqual(env.session.prompt.allow(), false);
+    assert.strictEqual(env.session.outcome.reason, 'approval_timeout');
+    assert.strictEqual(env.session.outcome.paired, false);
+  });
+
+  suite.ok('resolvePrompt cannot approve before the confirmation', function () {
+    var env = build();
+    toM7(env);
+    assert.strictEqual(env.session.resolvePrompt('allow'), false);
+    assert.strictEqual(env.session.phase, PHASE.WAIT_M8);
+  });
+
+  suite.ok('a late M8 is refused by handleMessage itself', function () {
+    var env = build();
+    toM7(env);
+    env.phone.derive();
+    var m8 = env.phone.m8();
+    env.clock.advance(60000);
+    assert.strictEqual(env.session.handleMessage(m8).error, 'closed');
+    assert.strictEqual(env.session.outcome.reason, 'no_m8');
+  });
+
+  suite.ok('a replayed M8 does not extend the approval window', function () {
+    var env = build();
+    toM7(env);
+    var m8 = env.phone.m8();
+    env.session.handleMessage(m8);
+    env.clock.advance(59000);
+    assert.strictEqual(env.session.handleMessage(m8).error, 'approval_pending');
+    env.clock.advance(1000);
+    assert.strictEqual(env.session.checkDeadlines(), true);
+    assert.strictEqual(env.session.outcome.reason, 'approval_timeout');
+  });
+
   suite.ok('session timeout after 120 s from M1', function () {
     var env = build();
     toM7(env);

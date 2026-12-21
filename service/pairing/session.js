@@ -46,6 +46,8 @@ ApprovalPrompt.prototype.isCurrent = function () {
 };
 
 ApprovalPrompt.prototype.settle = function (decision) {
+  // The caller may not have polled: an expired session must not be approved.
+  this.session.checkDeadlines();
   if (!this.isCurrent()) return false;
   this.settled = true;
   this.session.resolvePrompt(decision);
@@ -252,7 +254,8 @@ Session.prototype.receiveM8 = function (buf) {
 };
 
 Session.prototype.resolvePrompt = function (decision) {
-  if (this.isTerminal()) return false;
+  this.checkDeadlines();
+  if (this.phase !== PHASE.AWAITING_APPROVAL) return false;
   if (decision === 'allow') {
     var m9 = enc.encodeM9(transcript.confirmD(this.keys.kconf, this.keys.th));
     return this.finish({ paired: true, reason: 'allowed', countsFailure: false, response: m9 });
