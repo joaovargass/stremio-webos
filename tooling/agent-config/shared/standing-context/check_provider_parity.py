@@ -256,7 +256,8 @@ def check_cursor() -> Result:
 def check_opencode() -> list[Result]:
     """The opencode plugin loads the complete canonical standing context."""
     live = get_project() / ".opencode" / "plugins" / "lg-tv-guard" / "index.ts"
-    text = live.read_text(encoding="utf-8")
+    # The plugin is split in modules: the loader may sit in any of them.
+    text = "\n".join(part.read_text(encoding="utf-8") for part in sorted(live.parent.glob("*.ts")))
     reads = (
         'join(TOOLS, "tools/agent-hooks/provider-agnostic-standing-context.md")' in text
         and 'split("{DOCS}").join("tmp/stremio-webos25").trim()' in text
