@@ -11,3 +11,4 @@ build/samsung/
 /dist/
 macapp/src-tauri/target/
 macapp/src-tauri/gen/
+.tmp/
