@@ -130,6 +130,11 @@ else
     } > "$INSTALLED_ID"
 fi
 SUBSYNC_CHANGED=$(install_file "$HERE/subsync.js" "$DEST/subsync.js")
+# The sync service loads its URL guard from the same folder, so a change there restarts it too
+SUBSYNC_URLS_CHANGED=$(install_file "$HERE/subsync-urls.js" "$DEST/subsync-urls.js")
+if [ "$SUBSYNC_URLS_CHANGED" = 1 ]; then
+    SUBSYNC_CHANGED=1
+fi
 DISCOVERY_CHANGED=$(install_file "$HERE/discovery.js" "$DEST/discovery.js")
 AI_CHANGED=$(install_file "$HERE/airecs.js" "$DEST/airecs.js")
 # The quantum-safe gateway runs the same channel code as the TV; the pairing keys stay in $DEST (paired.json, mode 600)

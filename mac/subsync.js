@@ -5,25 +5,30 @@
 const http = require('http');
 const fs = require('fs');
 const os = require('os');
-const net = require('net');
 const path = require('path');
 const { spawn } = require('child_process');
-const dns = require('dns');
+const { allowedUrl, pinnedTarget, fetchPinned: fetchGuarded } = require('./subsync-urls');
 
-const PORT = parseInt(process.env.SUBSYNC_PORT || '11481', 10);
+function envInt(name, fallback, min) {
+    const v = parseInt(process.env[name] || String(fallback), 10);
+    return Number.isFinite(v) && v >= (min == null ? 0 : min) ? v : fallback;
+}
+const PORT = envInt('SUBSYNC_PORT', 11481, 1);
 const BIND = process.env.BIND_HOST || '127.0.0.1';
 const FFMPEG = process.env.FFMPEG_BIN || '/opt/homebrew/bin/ffmpeg';
 const FFS = process.env.FFS_BIN || path.join(os.homedir(), '.local/share/stremio-subsync/venv/bin/ffs');
-const WINDOW_S = parseInt(process.env.SUBSYNC_WINDOW_S || '240', 10);
-const LEAD_S = parseInt(process.env.SUBSYNC_LEAD_S || '60', 10);
-const MAX_OFFSET_S = parseInt(process.env.SUBSYNC_MAX_OFFSET_S || '60', 10);
-const FETCH_TIMEOUT_MS = parseInt(process.env.SUBSYNC_FETCH_TIMEOUT_MS || '30000', 10);
-const QUEUE_MAX = parseInt(process.env.SUBSYNC_QUEUE_MAX || '4', 10);
-const MAX_SUB_BYTES = parseInt(process.env.SUBSYNC_MAX_SUB_BYTES || '4194304', 10);
-const MAX_AT_S = parseInt(process.env.SUBSYNC_MAX_AT_S || '604800', 10);
+const WINDOW_S = envInt('SUBSYNC_WINDOW_S', 240, 1);
+const LEAD_S = envInt('SUBSYNC_LEAD_S', 60, 0);
+const MAX_OFFSET_S = envInt('SUBSYNC_MAX_OFFSET_S', 60, 1);
+const FETCH_TIMEOUT_MS = envInt('SUBSYNC_FETCH_TIMEOUT_MS', 30000, 1);
+const QUEUE_MAX = envInt('SUBSYNC_QUEUE_MAX', 4, 1);
+const MAX_SUB_BYTES = envInt('SUBSYNC_MAX_SUB_BYTES', 4194304, 1);
+const MAX_AT_S = envInt('SUBSYNC_MAX_AT_S', 604800, 1);
+const PREFLIGHT_BYTES = 262144;
+const MAX_PREFLIGHT_FETCHES = envInt('SUBSYNC_MAX_PREFLIGHT_FETCHES', 100, 1);
+const MAX_PREFLIGHT_MS = envInt('SUBSYNC_MAX_PREFLIGHT_MS', 60000, 1);
 const PROTOCOLS_NET = 'http,https,tcp,tls,crypto';
 const PROTOCOLS_LOCAL = 'file,http,https,tcp,tls,crypto';
-const EXTRA_HOSTS = (process.env.SUBSYNC_ALLOWED_HOSTS || '').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean);
 const AGREE_S = 0.3;
 const CACHE_MAX = 500;
 const TIME = /(?:(\d+):)?(\d{1,2}):(\d{2})[,.](\d{1,3})/;
@@ -76,7 +81,12 @@ function run(bin, args, timeoutMs, signal) {
         const child = spawn(bin, args, { detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
         let out = '';
         let err = '';
-        const timer = setTimeout(onAbort, timeoutMs);
+        let timedOut = false;
+        const timer = setTimeout(() => {
+            timedOut = true;
+            log(path.basename(bin), 'timed out after', timeoutMs, 'ms');
+            onAbort();
+        }, timeoutMs);
         const stop = () => { clearTimeout(timer); if (signal) signal.removeEventListener('abort', onAbort); };
         function onAbort() {
             try { process.kill(-child.pid, 'SIGKILL'); } catch (_) {
@@ -89,9 +99,9 @@ function run(bin, args, timeoutMs, signal) {
         child.on('close', (code) => {
             stop();
             if (signal && signal.aborted) return reject(new Error('aborted'));
-            if (code) {
-                log(path.basename(bin), 'failed:', String(err).slice(-400));
-                return reject(new Error(`${path.basename(bin)} failed`));
+            if (timedOut || code !== 0) {
+                if (!timedOut && code) log(path.basename(bin), 'failed:', String(err).slice(-400));
+                return reject(new Error(timedOut ? `${path.basename(bin)} timed out` : `${path.basename(bin)} failed`));
             }
             resolve(`${out}\n${err}`);
         });
@@ -157,79 +167,12 @@ function offsetAt(line, at0) {
     return at0 - (at0 - line.intercept) / line.slope;
 }
 
-function hostOf(hostname) {
-    return String(hostname || '').replace(/^\[|\]$/g, '').toLowerCase();
-}
-
-function ipv4Private(host) {
-    // Loopback and RFC1918 only: link-local 169.254/16 is excluded (cloud metadata)
-    const p = host.split('.').map(Number);
-    if (p.length !== 4 || p.some((n) => n < 0 || n > 255 || !Number.isInteger(n))) return false;
-    if (p[0] === 127) return true;
-    if (p[0] === 10) return true;
-    if (p[0] === 192 && p[1] === 168) return true;
-    return p[0] === 172 && p[1] >= 16 && p[1] <= 31;
-}
-
-function ipv6Allowed(host) {
-    if (host === '::1') return true;
-    if (/^fe80:/i.test(host) || /^fd00:ec2:/i.test(host)) return false;
-    if (host.startsWith('::ffff:')) return ipv4Private(host.slice(7));
-    return host.startsWith('fc') || host.startsWith('fd');
-}
-
-function announcedHosts() {
-    // This computer's addresses, plus extras the TV or installer announced
-    const hosts = new Set(EXTRA_HOSTS);
-    hosts.add('localhost');
-    const hostname = os.hostname().toLowerCase();
-    if (hostname && !net.isIP(hostname)) {
-        hosts.add(hostname);
-        hosts.add(`${hostname.replace(/\.local$/, '')}.local`);
-    }
-    for (const list of Object.values(os.networkInterfaces())) {
-        for (const n of list || []) {
-            if (!n.address) continue;
-            const addr = n.address.toLowerCase();
-            if (/^169\.254\./.test(addr) || /^fe80:/i.test(addr)) continue;
-            hosts.add(addr);
-        }
-    }
-    return hosts;
-}
-
-function allowedUrl(raw) {
-    // http(s) to loopback, LAN-private, unique-local, or an address this service announced
-    let parsed;
-    try { parsed = new URL(raw); } catch (_) { return false; }
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
-    if (parsed.username || parsed.password) return false;
-    const host = hostOf(parsed.hostname);
-    if (!host) return false;
-    if (announcedHosts().has(host) || host === 'localhost') return true;
-    const kind = net.isIP(host);
-    if (kind === 4) return ipv4Private(host);
-    if (kind === 6) return ipv6Allowed(host);
-    return false;
-}
-
-async function pinnedTarget(raw) {
-    if (!allowedUrl(raw)) return null;
-    const parsed = new URL(raw);
-    const host = hostOf(parsed.hostname);
-    if (net.isIP(host)) return { href: parsed.href, host };
-    const { address } = await dns.promises.lookup(host);
-    const probe = address.includes(':') ? `http://[${address}]/` : `http://${address}/`;
-    if (!allowedUrl(probe)) return null;
-    parsed.hostname = address.includes(':') ? `[${address}]` : address;
-    return { href: parsed.href, host };
-}
-
 function logUrl(raw) {
     try { const parsed = new URL(raw); return parsed.origin + parsed.pathname; } catch (_) { return '(invalid-url)'; }
 }
 
-async function readCapped(resp, max) {
+async function readCapped(resp, max, onCut) {
+    // With onCut the read stops at max and keeps what fits; without it a longer body is an error
     const reader = resp.body && resp.body.getReader ? resp.body.getReader() : null;
     if (!reader) throw new Error('subtitle body not streamable');
     const chunks = [];
@@ -240,21 +183,18 @@ async function readCapped(resp, max) {
         size += step.value.byteLength;
         if (size > max) {
             await reader.cancel();
-            throw new Error('body too large');
+            if (!onCut) throw new Error('body too large');
+            chunks.push(Buffer.from(step.value).subarray(0, max - (size - step.value.byteLength)));
+            onCut();
+            break;
         }
         chunks.push(Buffer.from(step.value));
     }
     return Buffer.concat(chunks).toString('utf8');
 }
 
-async function fetchPinned(raw, extra, signal) {
-    const pin = await pinnedTarget(raw);
-    if (!pin) throw new Error('url not allowed');
-    const timeout = AbortSignal.timeout(FETCH_TIMEOUT_MS);
-    return fetch(pin.href, Object.assign({
-        signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-        redirect: 'error'
-    }, extra || {}));
+function fetchPinned(raw, extra, signal) {
+    return fetchGuarded(raw, extra, signal, FETCH_TIMEOUT_MS);
 }
 
 async function subtitleText(sub, signal) {
@@ -263,7 +203,11 @@ async function subtitleText(sub, signal) {
     if (resp.ok) return readCapped(resp, MAX_SUB_BYTES);
     let from = null;
     try { from = new URL(sub).searchParams.get('from'); } catch (_) {}
-    if (!from || !allowedUrl(from)) throw new Error(`subtitle download failed: ${resp.status}`);
+    if (!from || !allowedUrl(from)) {
+        if (resp.body && typeof resp.body.cancel === 'function') await resp.body.cancel().catch(() => {});
+        throw new Error(`subtitle download failed: ${resp.status}`);
+    }
+    if (resp.body && typeof resp.body.cancel === 'function') await resp.body.cancel().catch(() => {});
     const direct = await fetchPinned(from, opts, signal);
     if (!direct.ok) throw new Error(`subtitle download failed: ${resp.status}, original ${direct.status}`);
     return readCapped(direct, MAX_SUB_BYTES);
@@ -279,18 +223,25 @@ function playlistRefs(text) {
     return refs;
 }
 
-async function preflightMedia(media, signal, depth) {
+async function preflightMedia(media, signal, depth, budget) {
+    const spend = budget || { fetches: 0, started: Date.now() };
     if ((depth || 0) > 3) throw new Error('playlist too nested');
-    const resp = await fetchPinned(media, { headers: { Range: 'bytes=0-262143' } }, signal);
+    spend.fetches += 1;
+    if (spend.fetches > MAX_PREFLIGHT_FETCHES) throw new Error('playlist preflight fetch budget spent');
+    if (Date.now() - spend.started > MAX_PREFLIGHT_MS) throw new Error('playlist preflight time budget spent');
+    const resp = await fetchPinned(media, { headers: { Range: `bytes=0-${PREFLIGHT_BYTES - 1}` } }, signal);
     if (!resp.ok && resp.status !== 206) {
-        if (resp.body && typeof resp.body.cancel === 'function') resp.body.cancel();
+        if (resp.body && typeof resp.body.cancel === 'function') await resp.body.cancel().catch(() => {});
         throw new Error(`media preflight failed: ${resp.status}`);
     }
     const type = String(resp.headers.get('content-type') || '');
-    const text = await readCapped(resp, 262144);
+    let cut = Number(String(resp.headers.get('content-range') || '').split('/')[1]) > PREFLIGHT_BYTES;
+    const text = await readCapped(resp, PREFLIGHT_BYTES, () => { cut = true; });
     const pathName = (() => { try { return new URL(media).pathname; } catch (_) { return ''; } })();
     const isPl = /\.(m3u8?|mpd)$/i.test(pathName) || /mpegurl|dash\+xml/i.test(type) || /^#EXTM3U/m.test(text) || /<MPD[\s>]/i.test(text);
     if (!isPl) return;
+    // ffmpeg would follow the entries past the bytes read here without any check
+    if (cut) throw new Error('playlist too large to check');
     const pin = await pinnedTarget(media);
     if (!pin) throw new Error('url not allowed');
     for (const ref of playlistRefs(text)) {
@@ -299,7 +250,7 @@ async function preflightMedia(media, signal, depth) {
         if (!allowedUrl(href)) throw new Error('nested media url not allowed');
         let nested = '';
         try { nested = new URL(href).pathname; } catch (_) {}
-        if (/\.(m3u8?|mpd)$/i.test(nested) && href !== pin.href) await preflightMedia(href, signal, (depth || 0) + 1);
+        if (/\.(m3u8?|mpd)$/i.test(nested) && href !== pin.href) await preflightMedia(href, signal, (depth || 0) + 1, spend);
     }
 }
 
