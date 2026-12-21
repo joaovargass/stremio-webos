@@ -1,0 +1,5 @@
+# Cargo objects (Makefile also sets CARGO_TARGET_DIR=/private/tmp/macapp-target)
+target/
+
+# Tauri-generated capability schemas
+gen/

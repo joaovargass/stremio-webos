@@ -22,6 +22,9 @@ endif
 ifeq ($(MAKECMDGOALS),samsung-package)
 NEED_APP_ID :=
 endif
+ifeq ($(MAKECMDGOALS),macapp-build)
+NEED_APP_ID :=
+endif
 ifeq ($(NEED_APP_ID),1)
 ifeq ($(strip $(APP_ID)),)
 $(error app/appinfo.json is missing a non-empty id)
@@ -32,7 +35,12 @@ PATCH_DEPS := $(wildcard patches/*.patch)
 BRAND_DEPS := $(wildcard brand/*.png)
 SERVER_STAMP = service/.server-$(SERVER_VERSION).stamp
 
-.PHONY: build package deploy launch restart clean ffmpeg lint-css check-profiles samsung-package
+MACAPP_SDK := /Users/indicium.tech/.local/share/target-sdks
+MACAPP_CARGO_HOME := $(MACAPP_SDK)/cargo
+MACAPP_RUSTUP_HOME := $(MACAPP_SDK)/rustup
+MACAPP_TARGET := /private/tmp/macapp-target
+
+.PHONY: build package deploy launch restart clean ffmpeg lint-css check-profiles samsung-package macapp-build
 
 $(SERVER_STAMP): Makefile tools/patch-webos-server.py
 	@echo "==> Downloading Stremio server v$(SERVER_VERSION)..."
@@ -183,6 +191,20 @@ samsung-package:
 	wgt=$$(ls "$$out"/*.wgt 2>/dev/null | head -n 1); \
 	test -n "$$wgt" || { echo "ERROR: tizen package produced no .wgt in $$out" >&2; exit 1; }; \
 	echo "==> Samsung widget $$wgt"
+
+macapp-build:
+	@echo "==> Building Cinder macOS app (ad-hoc, no launch)..."
+	@set -e; \
+	test -x "$(MACAPP_CARGO_HOME)/bin/cargo-tauri" || { \
+		echo "ERROR: cargo-tauri missing at $(MACAPP_CARGO_HOME)/bin/cargo-tauri" >&2; \
+		exit 127; \
+	}; \
+	export CARGO_HOME="$(MACAPP_CARGO_HOME)" RUSTUP_HOME="$(MACAPP_RUSTUP_HOME)" \
+		CARGO_TARGET_DIR="$(MACAPP_TARGET)" CI=1 \
+		PATH="$(MACAPP_CARGO_HOME)/bin:$$PATH"; \
+	cd macapp && cargo tauri build --debug --bundles app --ci; \
+	test -d "$(MACAPP_TARGET)/debug/bundle/macos/Cinder.app"; \
+	echo "==> Cinder.app $(MACAPP_TARGET)/debug/bundle/macos/Cinder.app"
 
 deploy: package
 	@set -e; \
