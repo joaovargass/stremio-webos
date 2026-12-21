@@ -47,6 +47,7 @@ function serveStatus(reqUrl, res) {
         transcoder: transcoder ? url.format(withoutCredentials(transcoder)) : null,
         subsync: subsync ? url.format(withoutCredentials(subsync)) : null,
         fallback: routing.remoteFallback(),
+        bound: state.boundHost,
         routes: state.routes,
         activeStreams: state.activeStreams,
         readAhead: state.readAhead.status(),

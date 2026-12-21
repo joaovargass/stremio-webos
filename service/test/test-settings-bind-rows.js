@@ -1,0 +1,409 @@
+'use strict';
+
+// Checks the Settings rows for servers.bindLan and servers.bindHost: the rows exist on a loopback page
+// only, network access is Off by default and needs a second OK after the warning, the address row only
+// offers valid literals, the rows show the address the service ACTUALLY bound (from /__tweaks/status) and
+// mark a differing saved choice "restart needed", saved choices win over tweaks.json and reach the
+// service route, and the service still refuses what the page would never send. Node 12 compatible; no
+// socket is opened. Child modes: `serve <json body>`, `status`, `bound`.
+
+var assert = require('assert');
+var cp = require('child_process');
+var events = require('events');
+var fs = require('fs');
+var os = require('os');
+var path = require('path');
+var vm = require('vm');
+var bindHost = require('../bind-host');
+var harness = require('../pairing/test/support/harness');
+var fake = require('./support/fake-page');
+
+var SERVICE = path.join(__dirname, '..');
+var LAN = 'settings.servers.bindLan';
+var HOST = 'settings.servers.bindHost';
+var DEFAULTS = JSON.parse(fs.readFileSync(path.join(SERVICE, 'tweaks.json'), 'utf8'));
+
+function tweaksWith(servers) {
+  var copy = JSON.parse(JSON.stringify(DEFAULTS));
+  Object.assign(copy.servers, servers || {});
+  return copy;
+}
+
+function open(servers, extra) {
+  return fake.openSettings(Object.assign({ tweaks: tweaksWith(servers) }, extra || {}));
+}
+
+// The text the fake translator gives a key with parameters.
+function said(key, params) {
+  return key + ' ' + JSON.stringify(params);
+}
+
+function has(node, name) {
+  return node.className.indexOf(name) !== -1;
+}
+
+function sequence(suite, cases) {
+  return cases.reduce(function (chain, item) {
+    return chain.then(function () { return suite.okAsync(item[0], item[1]); });
+  }, Promise.resolve());
+}
+
+function rowChecks(suite) {
+  return sequence(suite, [
+    ['both rows exist with their defaults: network access Off in the good colour, listening on loopback', function () {
+      return open().then(function (page) {
+        var lan = fake.row(page, LAN);
+        assert.ok(lan && fake.row(page, HOST), 'rows exist');
+        assert.strictEqual(lan.value.textContent, 'choice.off');
+        assert.ok(has(lan.value, 'twk-good'), 'Off is the safe, good colour');
+        assert.strictEqual(fake.row(page, HOST).value.textContent, said('settings.bind.chosen', { now: '127.0.0.1', chosen: '0.0.0.0' }));
+      });
+    }],
+    ['without any servers section the rows still start Off', function () {
+      return fake.openSettings({ tweaks: {} }).then(function (page) {
+        assert.strictEqual(fake.row(page, LAN).value.textContent, 'choice.off');
+        assert.strictEqual(page.window.STREMIO_TWEAKS.servers.bindLan, false);
+      });
+    }],
+    ['a LAN page does not get the rows', function () {
+      return open({}, { hostname: '192.168.1.40' }).then(function (page) {
+        assert.strictEqual(fake.row(page, LAN), null);
+        assert.strictEqual(fake.row(page, HOST), null);
+        assert.ok(fake.row(page, 'settings.servers.secure'), 'other network rows stay');
+      });
+    }]
+  ]);
+}
+
+function confirmChecks(suite) {
+  return sequence(suite, [
+    ['the first OK shows the warning and changes nothing', function () {
+      return open().then(function (page) {
+        fake.press(page, LAN);
+        assert.strictEqual(page.notices.length, 1);
+        assert.deepStrictEqual(page.notices[0], { text: 'settings.servers.bindLan.warn', ms: 8000 });
+        assert.deepStrictEqual(fake.savedOverrides(page), {});
+        assert.strictEqual(page.sent, 0);
+      });
+    }],
+    ['a second OK inside the window saves On, tells the service and says restart is needed while the listener is on loopback', function () {
+      return open().then(function (page) {
+        fake.press(page, LAN);
+        page.now += 3000;
+        var lan = fake.press(page, LAN);
+        assert.strictEqual(fake.savedOverrides(page)['servers.bindLan'], true);
+        assert.strictEqual(page.window.STREMIO_TWEAKS.servers.bindLan, true);
+        assert.strictEqual(page.sent, 1);
+        assert.strictEqual(lan.value.textContent, said('settings.bind.pending', { now: 'choice.off', next: 'choice.on' }));
+        assert.ok(has(lan.value, 'twk-good'), 'the service is still on loopback, so the row is not red');
+        assert.deepStrictEqual(page.notices[page.notices.length - 1], { text: said('settings.bind.saved', { host: '127.0.0.1' }), ms: 8000 });
+      });
+    }],
+    ['a second OK after the window only warns again', function () {
+      return open().then(function (page) {
+        fake.press(page, LAN);
+        page.now += 8001;
+        fake.press(page, LAN);
+        assert.deepStrictEqual(fake.savedOverrides(page), {});
+        assert.strictEqual(page.notices.length, 2);
+        page.now += 100;
+        fake.press(page, LAN);
+        assert.strictEqual(fake.savedOverrides(page)['servers.bindLan'], true);
+      });
+    }],
+    ['LAN chosen then reverted: Off needs one OK, saves false and no restart is left pending', function () {
+      return open().then(function (page) {
+        fake.press(page, LAN);
+        fake.press(page, LAN);
+        var before = page.notices.length;
+        var lan = fake.press(page, LAN);
+        assert.strictEqual(page.notices.length, before, 'no warning and no restart notice when turning Off');
+        assert.strictEqual(fake.savedOverrides(page)['servers.bindLan'], false);
+        assert.strictEqual(lan.value.textContent, 'choice.off');
+      });
+    }],
+    ['a stored value that is not a boolean shows Off', function () {
+      return Promise.all([open({ bindLan: 'true' }), open({ bindLan: 1 })]).then(function (pages) {
+        pages.forEach(function (page) { assert.strictEqual(fake.row(page, LAN).value.textContent, 'choice.off'); });
+      });
+    }]
+  ]);
+}
+
+function actualChecks(suite) {
+  return sequence(suite, [
+    ['the rows read the bound address, not the stored value: saved On but bound to loopback', function () {
+      return open({ bindLan: true }).then(function (page) {
+        var lan = fake.row(page, LAN);
+        assert.strictEqual(lan.value.textContent, said('settings.bind.pending', { now: 'choice.off', next: 'choice.on' }));
+        assert.ok(has(lan.value, 'twk-good'));
+        assert.strictEqual(fake.row(page, HOST).value.textContent, said('settings.bind.pending', { now: '127.0.0.1', next: '0.0.0.0' }));
+      });
+    }],
+    ['bound to 0.0.0.0 while the saved choice is Off: shown On in the warning colour, restart needed for Off', function () {
+      return open({}, { status: { bound: '0.0.0.0' } }).then(function (page) {
+        var lan = fake.row(page, LAN);
+        assert.strictEqual(lan.value.textContent, said('settings.bind.pending', { now: 'choice.on', next: 'choice.off' }));
+        assert.ok(has(lan.value, 'twk-bad'));
+      });
+    }],
+    ['bound to 0.0.0.0 and saved On with 0.0.0.0: On, warning colour, nothing pending', function () {
+      return open({ bindLan: true }, { status: { bound: '0.0.0.0' } }).then(function (page) {
+        var lan = fake.row(page, LAN);
+        assert.strictEqual(lan.value.textContent, 'choice.on');
+        assert.ok(has(lan.value, 'twk-bad'));
+        assert.strictEqual(fake.row(page, HOST).value.textContent, '0.0.0.0');
+      });
+    }],
+    ['loopback aliases count as the same address (coreUrl localhost, bound 127.0.0.1)', function () {
+      return open({ coreUrl: 'http://localhost:8080/' }).then(function (page) {
+        assert.strictEqual(fake.row(page, LAN).value.textContent, 'choice.off');
+      });
+    }],
+    ['an unreachable service marks both rows as unknown and keeps the stored value visible', function () {
+      return open({}, { status: null }).then(function (page) {
+        assert.strictEqual(fake.row(page, LAN).value.textContent, said('settings.bind.unknown', { value: 'choice.off' }));
+        assert.strictEqual(fake.row(page, HOST).value.textContent, said('settings.bind.unknown', { value: '0.0.0.0' }));
+      });
+    }],
+    ['a status answer without a bound address counts as unknown', function () {
+      return open({}, { status: { upstream: 'x' } }).then(function (page) {
+        assert.strictEqual(fake.row(page, LAN).value.textContent, said('settings.bind.unknown', { value: 'choice.off' }));
+      });
+    }]
+  ]);
+}
+
+function hostChecks(suite) {
+  return sequence(suite, [
+    ['OK cycles the address through valid literals only and saves each one', function () {
+      return open().then(function (page) {
+        var saved = [];
+        for (var i = 0; i < 3; i++) {
+          fake.press(page, HOST);
+          saved.push(fake.savedOverrides(page)['servers.bindHost']);
+        }
+        assert.deepStrictEqual(saved, ['127.0.0.1', '0.0.0.0', '127.0.0.1']);
+        saved.forEach(function (v) { assert.strictEqual(bindHost.validBindHost(v), true, v); });
+        assert.strictEqual(page.sent, 3);
+      });
+    }],
+    ['a change that leaves the listener as it is still says where it listens', function () {
+      return open({ bindLan: true }, { status: { bound: '0.0.0.0' } }).then(function (page) {
+        fake.press(page, HOST);
+        assert.strictEqual(page.notices.length, 1);
+        assert.deepStrictEqual(page.notices[0].text, said('settings.bind.saved', { host: '0.0.0.0' }));
+      });
+    }],
+    ['invalid entries of the choice list are dropped; an empty list falls back to the defaults', function () {
+      var junk = ['localhost', '', 'example.com', '1.2.3', '256.1.1.1', '010.0.0.1', '::', 12, null, '10.0.0.5'];
+      return open({ bindHostChoices: junk }).then(function (page) {
+        assert.deepStrictEqual(JSON.parse(JSON.stringify(page.window.__twkSettingsNet.hostOptions())), ['10.0.0.5', '0.0.0.0']);
+        fake.press(page, HOST);
+        assert.strictEqual(fake.savedOverrides(page)['servers.bindHost'], '10.0.0.5');
+        return open({ bindHostChoices: ['nope', ''] });
+      }).then(function (page) {
+        assert.deepStrictEqual(JSON.parse(JSON.stringify(page.window.__twkSettingsNet.hostOptions())), ['0.0.0.0', '127.0.0.1']);
+      });
+    }],
+    ['a configured valid address stays selectable; an invalid or empty one becomes loopback', function () {
+      return open({ bindHost: '192.168.1.20' }).then(function (page) {
+        assert.ok(fake.row(page, HOST).value.textContent.indexOf('192.168.1.20') !== -1);
+        return open({ bindHost: 'lan.example' });
+      }).then(function (page) {
+        assert.strictEqual(fake.row(page, HOST).value.textContent, '127.0.0.1');
+        return open({ bindHost: '' });
+      }).then(function (page) {
+        assert.strictEqual(fake.row(page, HOST).value.textContent, '127.0.0.1');
+      });
+    }]
+  ]);
+}
+
+// The inline script of index.html: applies the saved choices over tweaks.json and posts the switches.
+function runIndexScript(saved) {
+  var html = fs.readFileSync(path.join(SERVICE, 'index.html'), 'utf8');
+  var source = /<script>\s*(window\.STREMIO_TWEAKS = [\s\S]*?)<\/script>/.exec(html)[1];
+  var posts = [];
+  function Xhr() { this.status = 0; this.readyState = 0; }
+  Xhr.prototype.open = function (method) { this.method = method; };
+  Xhr.prototype.setRequestHeader = function () {};
+  Xhr.prototype.send = function (body) {
+    if (this.method === 'GET') { this.status = 200; this.responseText = fs.readFileSync(path.join(SERVICE, 'tweaks.json'), 'utf8'); } else posts.push(JSON.parse(body));
+  };
+  var win = {};
+  vm.runInContext(source, vm.createContext({
+    window: win, XMLHttpRequest: Xhr, JSON: JSON, Object: Object, location: { hostname: '127.0.0.1' }, localStorage: fake.makeStorage(saved ? { 'twk.overrides': JSON.stringify(saved) } : {})
+  }));
+  return { tweaks: JSON.parse(JSON.stringify(win.STREMIO_TWEAKS)), posts: JSON.parse(JSON.stringify(posts)) };
+}
+
+function overrideChecks(suite) {
+  suite.ok('without a saved choice the page leaves the bind keys to the service configuration', function () {
+    var run = runIndexScript(null);
+    assert.strictEqual(run.tweaks.servers.bindLan, false);
+    assert.strictEqual(Object.prototype.hasOwnProperty.call(run.posts[0], 'servers.bindLan'), false);
+    assert.strictEqual(Object.prototype.hasOwnProperty.call(run.posts[0], 'servers.bindHost'), false);
+  });
+  suite.ok('a saved choice wins over tweaks.json and is posted to the service', function () {
+    var run = runIndexScript({ 'servers.bindLan': true, 'servers.bindHost': '192.168.1.20' });
+    assert.strictEqual(DEFAULTS.servers.bindLan, false);
+    assert.strictEqual(run.tweaks.servers.bindLan, true);
+    assert.strictEqual(run.tweaks.servers.bindHost, '192.168.1.20');
+    assert.strictEqual(run.posts[0]['servers.bindLan'], true);
+    assert.strictEqual(run.posts[0]['servers.bindHost'], '192.168.1.20');
+  });
+}
+
+function fakeRequest(body) {
+  var req = new events.EventEmitter();
+  req.method = 'POST';
+  req.url = '/__tweaks/overrides';
+  req.headers = { host: '127.0.0.1:8080' };
+  req.socket = { remoteAddress: '127.0.0.1' };
+  req.setTimeout = function () {};
+  req.pause = function () {};
+  req.destroy = function () {};
+  setImmediate(function () { req.emit('data', Buffer.from(JSON.stringify(body))); req.emit('end'); });
+  return req;
+}
+
+function runServe() {
+  var control = require('../control');
+  var state = require('../state');
+  var res = { headersSent: false, writeHead: function () {}, end: function (text) {
+    var servers = state.tweaks.servers;
+    console.log(JSON.stringify({ refused: JSON.parse(text).refused, bindLan: servers.bindLan, bindHost: servers.bindHost, boundHost: state.boundHost }));
+    process.exit(0);
+  } };
+  control.serveOverrides(fakeRequest(JSON.parse(process.argv[3])), res);
+}
+
+function runStatus() {
+  var state = require('../state');
+  state.boundHost = '0.0.0.0';
+  var res = { writeHead: function () {}, end: function (text) {
+    console.log(JSON.stringify({ bound: JSON.parse(text).bound }));
+    process.exit(0);
+  } };
+  require('../diagnostics').serveStatus('/__tweaks/status', res);
+}
+
+function lastJson(text) {
+  var lines = (text || '').trim().split('\n');
+  return JSON.parse(lines[lines.length - 1]);
+}
+
+function child(args, env) {
+  var out = cp.spawnSync(process.execPath, [__filename].concat(args), { env: Object.assign({}, process.env, { BOMBAFLIX_TWEAKS: '' }, env), encoding: 'utf8', timeout: 30000 });
+  return { stdout: out.stdout || '', stderr: out.stderr || '' };
+}
+
+function serve(body) {
+  return lastJson(child(['serve', JSON.stringify(body)]).stdout);
+}
+
+function serviceChecks(suite) {
+  suite.ok('the body the page posts is accepted by the service route and decides the listen host at start', function () {
+    var answer = serve(runIndexScript({ 'servers.bindLan': true, 'servers.bindHost': '192.168.1.20' }).posts[0]);
+    assert.deepStrictEqual([answer.refused, answer.bindLan, answer.bindHost], [[], true, '192.168.1.20']);
+    assert.strictEqual(bindHost.listenHost(answer, '127.0.0.1'), '192.168.1.20');
+  });
+  suite.ok('BH-02: an accepted override never changes the address the listener reports as bound', function () {
+    var answer = serve({ 'servers.bindLan': true, 'servers.bindHost': '0.0.0.0' });
+    assert.deepStrictEqual(answer.refused, []);
+    assert.strictEqual(answer.bindLan, true);
+    assert.strictEqual(answer.boundHost, null, 'only the listen callback sets boundHost');
+  });
+  suite.ok('LAN chosen then reverted: the service state returns to loopback', function () {
+    var on = serve({ 'servers.bindLan': true, 'servers.bindHost': '0.0.0.0' });
+    assert.strictEqual(bindHost.listenHost(on, '127.0.0.1'), '0.0.0.0');
+    var off = serve({ 'servers.bindLan': false });
+    assert.strictEqual(bindHost.listenHost(off, '127.0.0.1'), '127.0.0.1');
+  });
+  suite.ok('values the page never offers are refused by the service and leave the host unchanged', function () {
+    [['lan.example'], [''], [12], [null], ['010.0.0.1']].forEach(function (bad) {
+      var answer = serve({ 'servers.bindHost': bad[0] });
+      assert.deepStrictEqual(answer.refused, ['servers.bindHost'], JSON.stringify(bad[0]));
+      assert.strictEqual(answer.bindHost, '0.0.0.0');
+    });
+  });
+  suite.ok('a non-boolean bindLan from a tampered page never turns the listener LAN-wide', function () {
+    ['true', 1, {}, null].forEach(function (bad) {
+      assert.strictEqual(serve({ 'servers.bindLan': bad }).bindLan, false);
+    });
+  });
+}
+
+function removeTree(dir) {
+  fs.readdirSync(dir).forEach(function (name) {
+    var full = path.join(dir, name);
+    if (fs.lstatSync(full).isDirectory()) removeTree(full);
+    else fs.unlinkSync(full);
+  });
+  fs.rmdirSync(dir);
+}
+
+function boundChecks(suite) {
+  suite.ok('/__tweaks/status carries the bound address', function () {
+    assert.deepStrictEqual(lastJson(child(['status']).stdout), { bound: '0.0.0.0' });
+  });
+  suite.ok('the listen callback records the address the listener really took', function () {
+    [[{ bindLan: true, bindHost: '192.168.1.20' }, '192.168.1.20'], [{ bindLan: false, bindHost: '0.0.0.0' }, '127.0.0.1']].forEach(function (item) {
+      var dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bind-rows-'));
+      var file = path.join(dir, 'overlay.json');
+      fs.writeFileSync(file, JSON.stringify({ servers: Object.assign({ coreUrl: 'http://127.0.0.1:18091/' }, item[0]) }));
+      try {
+        var stub = path.join(__dirname, 'support', 'listen-callback-stub.js');
+        var out = child(['bound'], { BOMBAFLIX_TWEAKS: file, APP_PATH: dir, NODE_OPTIONS: '--require "' + stub + '"' });
+        var line = out.stdout.split('\n').filter(function (l) { return l.indexOf('BOUND ') === 0; })[0];
+        assert.ok(line, 'no BOUND line: ' + out.stderr.slice(0, 300));
+        assert.strictEqual(JSON.parse(line.slice(6)), item[1]);
+      } finally {
+        removeTree(dir);
+      }
+    });
+  });
+}
+
+function textChecks(suite) {
+  suite.ok('both dictionaries carry the row labels, the warning and the restart texts', function () {
+    ['webos-i18n.js', 'webos-i18n-pt.js'].forEach(function (name) {
+      var text = fs.readFileSync(path.join(SERVICE, name), 'utf8');
+      ['settings.servers.bindLan', 'settings.servers.bindHost', 'settings.servers.bindLan.warn', 'settings.bind.pending',
+        'settings.bind.unknown', 'settings.bind.chosen', 'settings.bind.saved'].forEach(function (key) {
+        assert.ok(text.indexOf("'" + key + "'") !== -1, name + ' lacks ' + key);
+      });
+    });
+  });
+  suite.ok('the new tunables have defaults in tweaks.json and the service default stays loopback-safe', function () {
+    assert.deepStrictEqual(DEFAULTS.servers.bindHostChoices, ['0.0.0.0', '127.0.0.1']);
+    assert.strictEqual(DEFAULTS.settings.bindConfirmMs, 8000);
+    assert.strictEqual(DEFAULTS.servers.bindLan, false);
+    DEFAULTS.servers.bindHostChoices.forEach(function (v) { assert.strictEqual(bindHost.validBindHost(v), true); });
+  });
+  suite.ok('the page module is listed in index.html before webos-settings.js and in the Makefile', function () {
+    var html = fs.readFileSync(path.join(SERVICE, 'index.html'), 'utf8');
+    assert.ok(html.indexOf('webos-settings-network.js') !== -1 && html.indexOf('webos-settings-network.js') < html.indexOf('webos-settings.js'));
+    assert.ok(/webos-settings-network\.js webos-settings\.js/.test(fs.readFileSync(path.join(SERVICE, '..', 'Makefile'), 'utf8')));
+  });
+}
+
+function main() {
+  var mode = process.argv[2];
+  if (mode === 'serve') return runServe();
+  if (mode === 'status') return runStatus();
+  if (mode === 'bound') return require('../launch');
+  var suite = harness.makeSuite('settings bind rows');
+  rowChecks(suite).then(function () { return confirmChecks(suite); }).then(function () { return actualChecks(suite); }).then(function () { return hostChecks(suite); }).then(function () {
+    overrideChecks(suite);
+    serviceChecks(suite);
+    boundChecks(suite);
+    textChecks(suite);
+    var sum = suite.summary();
+    console.log(sum.passed + ' passed, ' + sum.failed + ' failed');
+    process.exit(sum.failed ? 1 : 0);
+  });
+}
+
+main();

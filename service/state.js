@@ -7,6 +7,7 @@ var AnswerCache = require('./answercache');
 var embedSubs = require('./embedsubs');
 var secureLink = require('./securelink');
 var serviceLog = require('./servicelog');
+var bindHost = require('./bind-host');
 
 var DEFAULT_TWEAKS = {
     servers: {
@@ -76,7 +77,11 @@ function loadTweaks() {
     if (!tweaks.servers.secureLink) tweaks.servers.secureLink = {};
     if (!tweaks.servers.coreUrl) tweaks.servers.coreUrl = DEFAULT_TWEAKS.servers.coreUrl;
     if (typeof tweaks.servers.bindLan !== 'boolean') tweaks.servers.bindLan = false;
-    if (!tweaks.servers.bindHost) tweaks.servers.bindHost = '0.0.0.0';
+    if (!tweaks.servers.bindHost) tweaks.servers.bindHost = DEFAULT_TWEAKS.servers.bindHost;
+    if (!bindHost.validBindHost(tweaks.servers.bindHost)) {
+        console.error('[service] ' + bindHost.REFUSED);
+        tweaks.servers.bindHost = '127.0.0.1';
+    }
     if (!tweaks.servers.lanPair) tweaks.servers.lanPair = { idleDays: 0 };
     if (!tweaks.servers.phonePair) tweaks.servers.phonePair = DEFAULT_TWEAKS.servers.phonePair;
     if (!Array.isArray(tweaks.servers.publicOrigins)) tweaks.servers.publicOrigins = [];
@@ -151,6 +156,8 @@ state.serverInfo = {};
 state.META_PATH = /^\/(opensubHash\?|tracks\/)/;
 state.HLS_START_PATH = /^\/hlsv2\/([^/?]+)\/[^/?]+\/(?:init\.mp4|segment(\d+)\.m4s)(\?|$)/;
 state.ready = false;
+// The address the main listener actually bound to, set by launch.js once it listens; null before that
+state.boundHost = null;
 state.pendingMessages = [];
 
 state.proxyUrl = loadProxyUrl(tweaks);

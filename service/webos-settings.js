@@ -6,6 +6,7 @@
 (function () {
     var config = (window.STREMIO_TWEAKS || {}).settings || {};
     var shared = window.__twkShared;
+    var net = window.__twkSettingsNet;
     var element = shared.element;
     var t = window.__twkI18n.t;
     var STORAGE_KEY = 'twk.overrides';
@@ -74,6 +75,8 @@
             ['servers.useLan'],
             ['servers.discover.enabled'],
             ['servers.secure'],
+            ['servers.bindLan'],
+            ['servers.bindHost', null, 'bindHost'],
             ['servers.pair', null, null, 'action'],
             ['addons.syncTimeoutMs', [15000, 30000, 60000, 120000], 'addonsTimeout'],
             ['doctor.startOnLanWhenHeavy'],
@@ -126,7 +129,7 @@
             var val = tweakValue(key);
             return options.indexOf(val) !== -1 ? val : options[0];
         }
-        return tweakValue(key) !== false;
+        return net.exposes(key) ? tweakValue(key) === true : tweakValue(key) !== false;
     }
 
     function createPanel() {
@@ -139,6 +142,7 @@
                 groupTitles.push({ node: box.appendChild(element('div', 'twk-section-title')), key: group.title });
                 group.items.forEach(function (item) {
                     if (item[0] === 'login.exitGuest' && !(window.__twkGuest && window.__twkGuest.active && window.__twkGuest.active())) return;
+                    if (!net.visible(item[0])) return;
                     addRow(box, item, column);
                 });
             });
@@ -160,7 +164,7 @@
             row: row,
             label: row.appendChild(element('span', 'twk-item-label')),
             value: row.appendChild(element('span', 'twk-item-value')),
-            options: item[0] === 'simple.quality' ? qualityOptions() : (item[1] || null),
+            options: item[0] === 'simple.quality' ? qualityOptions() : item[0] === 'servers.bindHost' ? net.hostOptions() : (item[1] || null),
             choices: item[2] || null,
             action: item[3] === 'action',
             column: column
@@ -180,11 +184,11 @@
         rows.forEach(function (entry, i) {
             entry.label.textContent = t(entry.key === 'login.exitGuest' ? entry.key : 'settings.' + entry.key);
             if (entry.action || entry.options) {
-                entry.value.textContent = entry.key === 'servers.pair' ? pairLabel() : entry.action ? t('settings.open') : t('choice.' + entry.choices + '.' + entry.on);
+                entry.value.textContent = entry.key === 'servers.pair' ? pairLabel() : entry.action ? t('settings.open') : net.shown(entry, t);
                 entry.value.className = 'twk-item-value twk-good';
             } else {
-                entry.value.textContent = t(entry.on ? 'choice.on' : 'choice.off');
-                entry.value.className = 'twk-item-value ' + (entry.on ? 'twk-good' : 'twk-bad');
+                entry.value.textContent = net.shown(entry, t);
+                entry.value.className = 'twk-item-value ' + (net.good(entry) ? 'twk-good' : 'twk-bad');
             }
             entry.row.classList.toggle('twk-focus', i === focus);
         });
@@ -264,6 +268,7 @@
             window.__twkLogView.open();
             return;
         }
+        if (net.holdUnconfirmed(entry)) return;
         set(entry.key, entry.options ? entry.options[(entry.options.indexOf(entry.on) + 1) % entry.options.length] : !entry.on);
     }
 
@@ -313,6 +318,7 @@
             if (!view) createPanel();
             open = true;
             pairRequest();
+            net.refresh(paint);
             paint();
             view.show();
             // The panel has its size only once it is on screen

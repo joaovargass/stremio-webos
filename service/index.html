@@ -53,6 +53,15 @@
                     return /^[0-9a-f]{64}$/.test(raw) ? raw : '';
                 } catch (e) { return ''; }
             }
+            // The bind keys go to the service only when the viewer saved them in Settings, so the service keeps its own configuration otherwise
+            function __twkWithSavedBind(body) {
+                var saved = {};
+                try { saved = JSON.parse(localStorage.getItem('twk.overrides') || '{}') || {}; } catch (e) {}
+                ['servers.bindLan', 'servers.bindHost'].forEach(function(key) {
+                    if (saved[key] !== undefined) body[key] = saved[key];
+                });
+                return body;
+            }
             window.__twkSendServiceOverrides = function() {
                 var xhr = new XMLHttpRequest();
                 xhr.open('POST', '/__tweaks/overrides');
@@ -64,7 +73,7 @@
                     if (xhr.readyState !== 4 || xhr.status !== 403) return;
                     if (window.__twkLanPair && window.__twkLanPair.overridesStatus) window.__twkLanPair.overridesStatus(xhr.status, lanToken);
                 };
-                xhr.send(JSON.stringify({
+                xhr.send(JSON.stringify(__twkWithSavedBind({
                     'servers.useLan': (tweaks.servers || {}).useLan !== false,
                     'readAhead.enabled': (tweaks.readAhead || {}).enabled !== false,
                     'peerBoost.enabled': (tweaks.peerBoost || {}).enabled !== false,
@@ -78,7 +87,7 @@
                     'servers.secure': (tweaks.servers || {}).secure !== false,
                     'servers.discover.enabled': ((tweaks.servers || {}).discover || {}).enabled !== false,
                     'answerCache.hlsStart.singleGroup': ((tweaks.answerCache || {}).hlsStart || {}).singleGroup !== false
-                }));
+                })));
             };
             window.__twkSendServiceOverrides();
         })(window.STREMIO_TWEAKS);
@@ -90,6 +99,7 @@
     <script defer src="webos-i18n-pt.js"></script>
     <script defer src="webos-lan-pair.js"></script>
     <script defer src="webos-guest-login.js"></script>
+    <script defer src="webos-guest-login-ui.js"></script>
     <script defer src="webos-addons-sync.js"></script>
     <script defer src="webos-profiles.js"></script>
     <script defer src="webos-debug.js"></script>
@@ -108,6 +118,7 @@
     <script defer src="webos-doctor.js"></script>
     <script defer src="webos-sources-cards.js"></script>
     <script defer src="webos-sources.js"></script>
+    <script defer src="webos-settings-network.js"></script>
     <script defer src="webos-settings.js"></script>
     <script defer src="webos-diag.js"></script>
     <script defer src="webos-details.js"></script>

@@ -2,6 +2,7 @@ var dns = require('dns');
 var url = require('url');
 var state = require('./state');
 var net = require('./network-addresses');
+var bindHost = require('./bind-host');
 
 function bodyLimit() {
     return (state.tweaks.servers || {}).bodyMaxBytes || 262144;
@@ -227,6 +228,7 @@ function applyPlaybackOverrides(overrides) {
 }
 
 function applyLoopbackOverrides(overrides) {
+    var invalid = [];
     if (typeof overrides['servers.useLan'] === 'boolean') state.tweaks.servers.useLan = overrides['servers.useLan'];
     if (typeof overrides['subtitles.allowHttp'] === 'boolean') {
         state.tweaks.subtitles = state.tweaks.subtitles || {};
@@ -244,8 +246,9 @@ function applyLoopbackOverrides(overrides) {
         state.tweaks.debug.detail = overrides['debug.detail'];
     }
     if (typeof overrides['servers.bindLan'] === 'boolean') state.tweaks.servers.bindLan = overrides['servers.bindLan'];
-    if (typeof overrides['servers.bindHost'] === 'string' && overrides['servers.bindHost']) {
-        state.tweaks.servers.bindHost = overrides['servers.bindHost'];
+    if (overrides['servers.bindHost'] !== undefined) {
+        if (bindHost.validBindHost(overrides['servers.bindHost'])) state.tweaks.servers.bindHost = overrides['servers.bindHost'];
+        else invalid.push('servers.bindHost');
     }
     if (typeof overrides['servers.coreUrl'] === 'string' && overrides['servers.coreUrl']) {
         state.tweaks.servers.coreUrl = overrides['servers.coreUrl'];
@@ -254,6 +257,7 @@ function applyLoopbackOverrides(overrides) {
     if (overrides['servers.lanPair'] && typeof overrides['servers.lanPair'] === 'object' && !Array.isArray(overrides['servers.lanPair'])) {
         state.tweaks.servers.lanPair = Object.assign({}, state.tweaks.servers.lanPair || {}, overrides['servers.lanPair']);
     }
+    return invalid;
 }
 
 function loopbackOverrideKeys() {
@@ -269,7 +273,7 @@ function serveOverrides(req, res) {
     readBody(req, res, function(overrides) {
         var refused = [];
         applyPlaybackOverrides(overrides);
-        if (lanPair.trustedLocal(req)) applyLoopbackOverrides(overrides);
+        if (lanPair.trustedLocal(req)) refused = applyLoopbackOverrides(overrides);
         else refused = refusedLoopbackKeys(overrides);
         if (!net.lanAllowed()) {
             clearRoutes();

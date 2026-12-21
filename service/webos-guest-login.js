@@ -6,21 +6,17 @@
     var SAVED = 'twk.guest.saved';
     var SAVED_PROFILE = 'twk.guest.savedProfile';
     var SAVED_LIBRARY = 'twk.guest.savedLibrary';
+    // One slot for a replaced account's backup. No code path reads it back into a profile.
+    var ORPHAN = 'twk.guest.orphan';
+    var BACKUP_KEYS = [SAVED, SAVED_PROFILE, SAVED_LIBRARY];
+    var PROTECTED_KEYS = BACKUP_KEYS.concat([ORPHAN]);
     var LIBRARY = 'library_recent';
     var EMPTY_LIBRARY = '{"items":{}}';
-    var KEYS = { up: 38, down: 40, enter: 13 };
-    var button = null;
-    var observer = null;
     var writing = false;
     var storageWrapped = false;
-    var guestNavFocus = false;
 
     function t(key, vars) {
         return window.__twkI18n.t(key, vars);
-    }
-
-    function onLogin() {
-        return (location.hash || '').indexOf('#/login') === 0;
     }
 
     function parseJson(text, fallback) {
@@ -112,27 +108,28 @@
     }
 
     function isBackupKey(key) {
-        return key === SAVED || key === SAVED_PROFILE || key === SAVED_LIBRARY;
+        return PROTECTED_KEYS.indexOf(key) !== -1;
+    }
+
+    function userId(profile) {
+        var user = profile && profile.auth && profile.auth.user;
+        var id = user && user._id;
+        return id == null || id === '' ? null : String(id);
+    }
+
+    function authKey(profile) {
+        var key = profile && profile.auth && profile.auth.key;
+        return key ? String(key) : '';
     }
 
     function accountId(profile) {
-        var auth = (profile && profile.auth) || {};
-        return String((auth.user && auth.user._id) || auth.key || '');
+        return userId(profile) || authKey(profile);
     }
 
+    // The user id identifies the account; the auth key rotates between sign-ins of the same user.
     function sameAccount(left, right) {
-        var leftAuth = (left && left.auth) || {};
-        var rightAuth = (right && right.auth) || {};
-        var leftUser = leftAuth.user || {};
-        var rightUser = rightAuth.user || {};
-        var leftId = leftUser._id;
-        var rightId = rightUser._id;
-        var leftKey = leftAuth.key;
-        var rightKey = rightAuth.key;
-        if (leftId != null && rightId != null && String(leftId) !== String(rightId)) return false;
-        if (leftKey && rightKey && String(leftKey) !== String(rightKey)) return false;
-        if (leftId != null && rightId != null) return true;
-        if (leftKey && rightKey) return true;
+        if (userId(left) && userId(right)) return userId(left) === userId(right);
+        if (authKey(left) && authKey(right)) return authKey(left) === authKey(right);
         return accountId(left) === accountId(right);
     }
 
@@ -141,10 +138,13 @@
         return typeof value === 'string' ? value : JSON.stringify(value);
     }
 
+    function libraryEmpty(text) {
+        var parsed = parseJson(text, null);
+        return !text || !!(parsed && parsed.items && Object.keys(parsed.items).length === 0);
+    }
+
     function liveLibraryEmpty() {
-        var library = readStore(LIBRARY);
-        var parsed = parseJson(library, null);
-        return !library || (parsed && parsed.items && Object.keys(parsed.items).length === 0);
+        return libraryEmpty(readStore(LIBRARY));
     }
 
     function packedRecord(profile, library) {
@@ -166,10 +166,11 @@
         return true;
     }
 
+    // A signed-out profile is never restored: signing out ends the previous session.
     function restoreAllowed(live, backup) {
         if (!backup) return false;
-        if (isGuestProfile(live) || !realAuth(live.auth)) return true;
-        return sameAccount(live, backup.profile) && liveLibraryEmpty();
+        if (isGuestProfile(live)) return true;
+        return realAuth(live.auth) && sameAccount(live, backup.profile) && liveLibraryEmpty();
     }
 
     function adoptLiveAccount(profile) {
@@ -180,11 +181,17 @@
         return writeBackup(packedRecord(profile, EMPTY_LIBRARY));
     }
 
+    // The live library is saved only when it can belong to the profile being saved.
+    function snapshotLibrary(profile, existing) {
+        if (existing && !sameAccount(existing.profile, profile)) return EMPTY_LIBRARY;
+        if (existing && liveLibraryEmpty()) return existing.library;
+        return readStore(LIBRARY);
+    }
+
     function snapshotViewerData(profile) {
-        var existing = realAuth(profile.auth) ? readBackup() : null;
-        var library = existing && sameAccount(existing.profile, profile) && liveLibraryEmpty()
-            ? existing.library : readStore(LIBRARY);
-        if (realAuth(profile.auth) && !writeBackup(packedRecord(profile, library))) return false;
+        var real = realAuth(profile.auth);
+        var existing = real ? readBackup() : null;
+        if (real && !writeBackup(packedRecord(profile, snapshotLibrary(profile, existing)))) return false;
         return writeItem(LIBRARY, EMPTY_LIBRARY);
     }
 
@@ -203,9 +210,8 @@
     function recoverLeftoverBackup() {
         var backup = readBackup();
         var live = backup ? readProfile() : null;
-        if (!backup || isGuestProfile(live)) return;
-        if (!realAuth(live.auth)) restoreViewerData();
-        else if (sameAccount(live, backup.profile)) {
+        if (!backup || !realAuth(live.auth)) return;
+        if (sameAccount(live, backup.profile)) {
             if (liveLibraryEmpty()) writeItem(LIBRARY, libraryText(backup.library));
         } else adoptLiveAccount(live);
     }
@@ -236,29 +242,48 @@
         go('#/login');
     }
 
+    function backupSnapshot() {
+        return PROTECTED_KEYS.map(function (key) { return { key: key, value: readStore(key) }; });
+    }
+
+    // Removals run first so the freed space is available to the writes.
+    function restoreSnapshot(rows) {
+        rows.forEach(function (row) { if (row.value == null) removeItem(row.key); });
+        rows.forEach(function (row) { if (row.value != null) writeItem(row.key, row.value); });
+    }
+
+    // A backup that cannot be replaced never reaches the new account. A backup holding library items
+    // moves to the single orphan slot (replacing an older orphan); one without items is dropped.
+    // Returns 'none' (nothing worth keeping), 'kept' or 'lost' (the orphan could not be written).
+    function orphanBackup() {
+        var backup = readBackup();
+        var kept = !!backup && !libraryEmpty(backup.library);
+        var text = kept ? JSON.stringify(packedRecord(backup.profile, backup.library)) : '';
+        BACKUP_KEYS.forEach(removeItem);
+        if (!kept) return 'none';
+        return writeItem(ORPHAN, text) ? 'kept' : 'lost';
+    }
+
+    function guardedProfileSet(originalSet, key, value) {
+        var snapshot = backupSnapshot();
+        var outcome = adoptLiveAccount(parseJson(value, null)) ? 'none' : orphanBackup();
+        if (outcome === 'kept') notify('login.backupKept');
+        if (outcome === 'lost') notify('login.backupLost');
+        try {
+            return originalSet(key, value);
+        } catch (error) {
+            restoreSnapshot(snapshot);
+            throw error;
+        }
+    }
+
     function wrapStorage() {
         if (storageWrapped || !window.localStorage) return;
         var originalSet = localStorage.setItem.bind(localStorage);
         var originalRemove = localStorage.removeItem.bind(localStorage);
         var originalKey = localStorage.key.bind(localStorage);
         localStorage.setItem = function (key, value) {
-            var oldSaved;
-            var nextProfile;
-            if (!writing && key === 'profile') {
-                nextProfile = parseJson(value, null);
-                oldSaved = readStore(SAVED);
-                if (!adoptLiveAccount(nextProfile)) {
-                    notify('login.guestFailed');
-                    return false;
-                }
-                try {
-                    return originalSet(key, value);
-                } catch (error) {
-                    if (oldSaved == null) removeItem(SAVED);
-                    else writeItem(SAVED, oldSaved);
-                    throw error;
-                }
-            }
+            if (!writing && key === 'profile') return guardedProfileSet(originalSet, key, value);
             return originalSet(key, value);
         };
         localStorage.removeItem = function (key) {
@@ -278,136 +303,15 @@
         storageWrapped = true;
     }
 
-    function loginRoot() {
-        var nodes = document.querySelectorAll('[class*="login-"]');
-        var i;
-        for (i = 0; i < nodes.length; i++) {
-            if (nodes[i].querySelector && nodes[i].querySelector('[class*="button-"]')) return nodes[i];
-        }
-        if (window.__twkDebug && window.__twkDebug.action) {
-            window.__twkDebug.action('guest', 'verbose', 'Guest login control attached to document body');
-        }
-        return document.body;
-    }
-
-    function lastLoginNav() {
-        var nodes = loginRoot().querySelectorAll('[nav-id]');
-        return nodes.length ? nodes[nodes.length - 1] : null;
-    }
-
-    function guestFocused() {
-        return !!(button && guestNavFocus);
-    }
-
-    function theaterOnLast() {
-        var last = lastLoginNav();
-        var root = loginRoot();
-        var focused = root && root.querySelector
-            ? root.querySelector('[nav-id][focused="true"], [nav-id][focused]')
-            : null;
-        return !last || !focused || focused === last || last.contains(focused);
-    }
-
-    function focusGuest() {
-        if (!button) return;
-        guestNavFocus = true;
-        button.classList.add('twk-focus');
-        if (typeof button.focus === 'function') button.focus();
-    }
-
-    function blurGuest() {
-        var last = lastLoginNav();
-        guestNavFocus = false;
-        if (!button) return;
-        button.classList.remove('twk-focus');
-        if (typeof button.blur === 'function') button.blur();
-        if (last && typeof last.focus === 'function') last.focus();
-    }
-
-    function focusLogin() {
-        if (!onLogin() || (window.__twkPanels && window.__twkPanels.current())) return;
-        if (button) focusGuest();
-        else {
-            var last = lastLoginNav();
-            if (last && typeof last.focus === 'function') last.focus();
-        }
-    }
-
-    function onLoginKey(event) {
-        if (!onLogin() || !button) return;
-        if (window.__twkPanels && window.__twkPanels.current()) return;
-        var code = event.keyCode;
-        var onGuest = guestFocused();
-        if (code === KEYS.down && !onGuest && theaterOnLast()) {
-            event.preventDefault();
-            event.stopImmediatePropagation();
-            focusGuest();
-            return;
-        }
-        if (!onGuest) return;
-        if (code === KEYS.up) {
-            event.preventDefault();
-            event.stopImmediatePropagation();
-            blurGuest();
-            return;
-        }
-        if (code === KEYS.enter && !event.repeat) {
-            event.preventDefault();
-            event.stopImmediatePropagation();
-            enterGuest();
-        }
-    }
-
-    function stopObserver() {
-        if (!observer) return;
-        observer.disconnect();
-        observer = null;
-    }
-
-    function hide() {
-        guestNavFocus = false;
-        if (button && button.parentNode) button.parentNode.removeChild(button);
-        button = null;
-        stopObserver();
-    }
-
-    function watchLogin() {
-        if (observer || typeof MutationObserver !== 'function') return;
-        observer = new MutationObserver(show);
-        observer.observe(document.documentElement, { childList: true, subtree: true });
-    }
-
-    function show() {
-        var root;
-        if (!onLogin()) {
-            hide();
-            return;
-        }
-        watchLogin();
-        if (!shared || typeof shared.button !== 'function') return;
-        root = loginRoot();
-        if (button && button.parentNode && button.parentNode !== root && root !== document.body) {
-            root.appendChild(button);
-        }
-        if (button && button.parentNode) return;
-        guestNavFocus = false;
-        button = shared.button('twk-guest-login', t('login.guest'), enterGuest);
-        root.appendChild(button);
-    }
-
     function start() {
         wrapStorage();
         recoverLeftoverBackup();
-        show();
-        window.addEventListener('hashchange', show);
-        window.addEventListener('keydown', onLoginKey, true);
     }
 
     window.__twkGuest = {
         active: isGuest,
         enter: enterGuest,
-        exit: exitGuest,
-        focusLogin: focusLogin
+        exit: exitGuest
     };
 
     if (document.body) start(); else document.addEventListener('DOMContentLoaded', start);

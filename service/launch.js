@@ -29,6 +29,7 @@ try {
     console.error('[service] Pairing bootstrap failed: ' + (err && err.message ? err.message : err));
     state.phonePair = { constructed: false, reason: err && err.message ? err.message : String(err) };
 }
+var bindHost = require('./bind-host');
 var control = require('./control');
 var lanPair = require('./lan-pair');
 var staticFiles = require('./static');
@@ -210,8 +211,9 @@ server.on('error', function(err) {
     console.error('[service] HTTP server error: ' + err.message);
     if (usingNodeHost && !state.ready) process.exit(1);
 });
-server.listen(state.proxyUrl.port, state.proxyUrl.hostname, function() {
+server.listen(state.proxyUrl.port, bindHost.listenHost(serverTweaks, state.proxyUrl.hostname), function() {
     state.ready = true;
+    state.boundHost = (server.address() || {}).address || null;
     state.pendingMessages.forEach(function(msg) { msg.respond({ ready: true }); });
     state.pendingMessages = [];
     console.log('[service] ready');
