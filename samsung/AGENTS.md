@@ -16,7 +16,11 @@ These rules apply to code under `stremio-webos/samsung/`.
 - Keep ES5 on the TV path: `var`, `function`, no optional chaining or nullish coalescing.
 - Max 400 lines per file, 50 non-empty lines per function, nesting 3.
 - CSS values live in `:root` tokens in `shell.css`. No inline styles.
-- `index.html` loads `shell.js` then `shell-keys.js`. State, probe, iframe load and the ready handshake live in `shell.js`. Key registration, the Samsung-to-webOS key map, the origin-checked `postMessage` bridge (`shell-ready` and `shell-key-ack` from the iframe origin only), Back de-duplication and the retry keypad live in `shell-keys.js`. A keypad edit stops the auto-retry countdown.
+- `index.html` loads `shell.js` then `shell-keys.js`. State, probe, iframe load, the ready handshake and the liveness watchdog live in `shell.js`. Key registration, the Samsung-to-webOS key map, the `postMessage` bridge, Back de-duplication and the retry keypad live in `shell-keys.js`.
+- The iframe origin is pinned once from the configured URL. Only `shell-ready`, `shell-alive` and `shell-key-ack` from that origin and from the frame window are trusted; a navigation to another origin is never re-pinned.
+- Liveness: the bridge posts `shell-alive` every 2 s; the shell returns to the retry screen after 10 s without one. The first `shell-ready` must arrive within the ready timeout. A probe response only proves the port is open; the frame stays hidden behind a visible "Connecting" line until ready.
+- Any key on the retry screen stops the auto-retry countdown. Key messages carry `phase` (`down`, `up` or `tap`); Back is always a `tap` and is never forwarded twice.
+- Shell and bridge deploy together: the message protocol changed.
 
 ## Checks
 

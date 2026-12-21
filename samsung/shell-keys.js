@@ -28,10 +28,6 @@
         return code;
     }
 
-    function isWebOrigin(origin) {
-        return typeof origin === 'string' && /^https?:\/\/[^\/]+$/.test(origin);
-    }
-
     function registerRemoteKeys() {
         var input = window.tizen && window.tizen.tvinputdevice;
         if (!input || typeof input.registerKeyBatch !== 'function') {
@@ -91,16 +87,36 @@
         if (value) handlePadValue(value);
     }
 
+    function focusIndex() {
+        var buttons = state.buttons;
+        var i;
+        for (i = 0; i < buttons.length; i += 1) {
+            if (buttons[i] === document.activeElement) return i;
+        }
+        return -1;
+    }
+
+    // Vertical moves (three columns) stop at the grid edge; horizontal moves wrap.
+    // Focus outside the keypad (lost focus) restarts from Retry.
     function moveFocus(delta) {
         var buttons = state.buttons;
-        var i = 0;
+        var i = focusIndex();
+        var next;
         if (!buttons.length) return;
-        while (i < buttons.length && buttons[i] !== document.activeElement) i += 1;
-        if (i >= buttons.length) i = 0;
-        i += delta;
-        if (i < 0) i = buttons.length - 1;
-        if (i >= buttons.length) i = 0;
-        buttons[i].focus();
+        if (i < 0) {
+            buttons.forEach(function (btn, idx) {
+                if (btn.getAttribute('data-value') === 'retry') i = idx;
+            });
+            buttons[Math.max(i, 0)].focus();
+            return;
+        }
+        next = i + delta;
+        if (Math.abs(delta) === 3) {
+            if (next < 0 || next >= buttons.length) return;
+        } else {
+            next = (next + buttons.length) % buttons.length;
+        }
+        buttons[next].focus();
     }
 
     function buildKeyRow(values, buttons) {
@@ -139,7 +155,6 @@
         var retryBtn;
         state.mode = 'retry';
         shell.removeClient();
-        if (!state.draft) state.draft = state.lastGood || state.probeUrl || shell.DEFAULT_URL;
         root.className = 'shell';
         shell.clearNode(root);
         box.className = 'retry';
@@ -157,23 +172,21 @@
         shell.setProbe();
     }
 
+    // phase: 'down' (keydown), 'up' (keyup) or 'tap' (keydown and keyup, used for Back).
     // Returns the sequence number of the posted key, or 0 when nothing was sent.
-    function sendKey(code) {
+    function sendKey(code, phase, repeat) {
         var frame = state.iframe;
-        var origin = state.clientOrigin;
         var seq = state.keySeq + 1;
-        if (!frame || !frame.contentWindow || !state.clientReady || !isWebOrigin(origin)) return 0;
+        if (!frame || !frame.contentWindow || !state.clientReady || !state.clientOrigin) return 0;
         try {
-            frame.contentWindow.postMessage({ type: 'shell-key', keyCode: mapKey(code), seq: seq }, origin);
+            frame.contentWindow.postMessage({
+                type: 'shell-key', keyCode: mapKey(code), seq: seq, phase: phase, repeat: !!repeat
+            }, state.clientOrigin);
         } catch (err) {
             return 0;
         }
         state.keySeq = seq;
         return seq;
-    }
-
-    function forwardKey(code) {
-        return sendKey(code) > 0;
     }
 
     function onBackAck(handled) {
@@ -188,23 +201,28 @@
             exitApp();
             return;
         }
-        state.lastBackAt = Date.now();
+        // The double-Back window starts at the user's press, not at the acknowledgement.
+        state.lastBackAt = pending ? pending.at : 0;
     }
 
+    // A second press never reaches the app: while the first is pending it only marks the exit,
+    // and inside the window after an unhandled first press it exits at once.
     function onClientBack(event) {
         var now = Date.now();
-        var second = false;
         if (event && event.preventDefault) event.preventDefault();
         if (state.pendingBack) {
-            second = true;
-            shell.clearPendingBack();
-        } else if (state.lastBackAt && now - state.lastBackAt < BACK_DOUBLE_MS) {
-            second = true;
+            state.pendingBack.second = true;
+            return;
+        }
+        if (state.lastBackAt && now - state.lastBackAt < BACK_DOUBLE_MS) {
+            state.lastBackAt = 0;
+            exitApp();
+            return;
         }
         state.pendingBack = {
             at: now,
-            second: second,
-            seq: sendKey(BACK_KEY),
+            second: false,
+            seq: sendKey(BACK_KEY, 'tap'),
             timer: setTimeout(function () { onBackAck(false); }, BACK_DOUBLE_MS)
         };
     }
@@ -230,6 +248,7 @@
         var delta = ARROWS[code];
         if (delta) {
             event.preventDefault();
+            shell.stopRetryClock();
             moveFocus(delta);
             return;
         }
@@ -250,34 +269,44 @@
             onRetryKey(code, event);
             return;
         }
-        if (state.mode === 'client') forwardKey(code);
+        if (state.mode === 'client') sendKey(code, 'down', event.repeat);
+    }
+
+    // Back is sent as one tap from onClientBack, so keyup is forwarded only for other keys.
+    function onKeyUp(event) {
+        var code = event.keyCode;
+        if (state.mode !== 'client' || code === BACK_KEY) return;
+        sendKey(code, 'up', false);
     }
 
     function onHwKey(event) {
         if (event && event.keyName === 'back') onBack(event);
     }
 
+    // Only the frame window and the origin pinned from the configured URL are trusted.
     function onMessage(event) {
         var data = event.data;
         var pending = state.pendingBack;
         if (!state.iframe || event.source !== state.iframe.contentWindow) return;
-        if (!isWebOrigin(event.origin) || !data) return;
+        if (!data || event.origin !== state.clientOrigin) return;
         if (data.type === 'shell-ready') {
-            shell.onClientOrigin(event.origin);
             shell.onClientReady();
             return;
         }
+        if (data.type === 'shell-alive') {
+            shell.onClientAlive();
+            return;
+        }
         if (data.type !== 'shell-key-ack' || typeof data.handled !== 'boolean') return;
-        if (event.origin !== state.clientOrigin) return;
         if (pending && pending.seq && data.seq === pending.seq) onBackAck(data.handled);
     }
 
     shell.showRetry = showRetry;
     shell.mapKey = mapKey;
-    shell.forwardKey = forwardKey;
     shell.exitApp = exitApp;
     registerRemoteKeys();
     window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
     window.addEventListener('message', onMessage);
     document.addEventListener('tizenhwkey', onHwKey);
     shell.boot();

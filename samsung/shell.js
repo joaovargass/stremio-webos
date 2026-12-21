@@ -6,12 +6,12 @@
     var RETRY_EVERY_S = 5;
     var READY_TIMEOUT_MS = 20000;
     var READY_GROWTH_MAX = 3;
-    var LOAD_GRACE_MS = 2000;
+    var ALIVE_TIMEOUT_MS = 10000;
     var state = {
         mode: 'probe', url: '', draft: '', lastGood: '', probeUrl: '',
         retryLeft: RETRY_EVERY_S, lastBackAt: 0, lastBackEventAt: 0, buttons: [],
         retryTimer: null, readyTimer: null, iframe: null, clientReady: false,
-        pendingBack: null, exitCount: 0, clientOrigin: '', readyCount: 0, loadCount: 0, loadTimer: null,
+        pendingBack: null, exitCount: 0, clientOrigin: '',
         probeGen: 0, keySeq: 0, notReady: 0, storageFailed: false
     };
     var shell = window.__twkShell || {};
@@ -113,8 +113,10 @@
     }
 
     function stopRetryClock() {
+        var node = document.getElementById('countdown');
         if (state.retryTimer) clearInterval(state.retryTimer);
         state.retryTimer = null;
+        if (node) node.textContent = 'Press Retry to try again.';
     }
 
     function paintCountdown() {
@@ -149,30 +151,47 @@
         return base * Math.min(state.notReady + 1, READY_GROWTH_MAX);
     }
 
-    function onReadyTimeout(url) {
-        if (state.clientReady || state.mode !== 'client') return;
+    // One watchdog covers both phases: the first ready (readyTimeoutMs) and, after it,
+    // the liveness heartbeat (ALIVE_TIMEOUT_MS). Either expiring means the frame is gone.
+    function armWatch(ms) {
         clearReadyTimer();
+        state.readyTimer = setTimeout(onWatchTimeout, ms);
+    }
+
+    function onWatchTimeout() {
+        var wasReady = state.clientReady;
+        var url = state.url;
+        if (state.mode !== 'client') return;
         removeClient();
+        if (wasReady) {
+            showRetrySafe('BombaFlix stopped answering at ' + url + '.', false);
+            return;
+        }
         state.notReady += 1;
-        showRetrySafe('Server answered at ' + url + ' but BombaFlix did not finish loading.', true);
+        showRetrySafe('Server answered at ' + url + ' but BombaFlix did not finish loading.', false);
     }
 
-    function startReadyWatch(url) {
-        clearReadyTimer();
-        state.clientReady = false;
-        state.readyTimer = setTimeout(function () {
-            onReadyTimeout(url);
-        }, readyTimeoutMs());
+    function showFrame() {
+        var root = shellRoot();
+        if (state.iframe) state.iframe.className = 'client';
+        root.className = 'shell is-hidden';
     }
 
+    // Trust comes only from the bridge in the frame that posts from the pinned origin.
     function onClientReady() {
-        if (state.mode !== 'client' || state.clientReady) return;
-        if (!state.iframe) return;
-        state.clientReady = true;
-        state.notReady = 0;
-        clearReadyTimer();
-        if (state.url) rememberGood(state.url);
+        if (state.mode !== 'client' || !state.iframe) return;
+        if (!state.clientReady) {
+            state.clientReady = true;
+            state.notReady = 0;
+            showFrame();
+            if (state.url) rememberGood(state.url);
+        }
+        armWatch(ALIVE_TIMEOUT_MS);
         setProbe();
+    }
+
+    function onClientAlive() {
+        if (state.mode === 'client' && state.clientReady) armWatch(ALIVE_TIMEOUT_MS);
     }
 
     function clearPendingBack() {
@@ -190,33 +209,10 @@
         state.iframe = null;
         state.clientReady = false;
         state.clientOrigin = '';
-        state.readyCount = 0;
-        state.loadCount = 0;
-        if (state.loadTimer) clearTimeout(state.loadTimer);
-        state.loadTimer = null;
     }
 
-    // Every document the bridge serves posts one ready and fires one load. A load without
-    // a matching ready after the grace period means the frame left the bridge behind.
-    function checkFrameLiveness() {
-        state.loadTimer = null;
-        if (!state.clientReady || state.readyCount >= state.loadCount) return;
-        state.clientReady = false;
-        state.clientOrigin = '';
-        startReadyWatch(state.url);
-        setProbe();
-    }
-
-    function onFrameLoad(frame) {
-        if (state.iframe !== frame) return;
-        state.loadCount += 1;
-        if (state.loadTimer) clearTimeout(state.loadTimer);
-        state.loadTimer = setTimeout(checkFrameLiveness, LOAD_GRACE_MS);
-    }
-
-    function onClientOrigin(origin) {
-        state.clientOrigin = origin;
-        state.readyCount += 1;
+    function originOf(url) {
+        return new URL(url).origin;
     }
 
     function cancelAttempt() {
@@ -241,24 +237,22 @@
         setProbe();
     }
 
+    // The shell keeps its "Connecting" line visible and the frame hidden until the first ready.
     function showClient(url) {
         var frame = document.createElement('iframe');
-        var root = shellRoot();
         stopRetryClock();
         state.mode = 'client';
         state.url = url;
         removeClient();
-        root.className = 'shell is-hidden';
-        clearNode(root);
-        frame.className = 'client';
+        state.clientOrigin = originOf(url);
+        frame.className = 'client is-hidden';
         frame.setAttribute('title', 'BombaFlix');
         frame.setAttribute('allowfullscreen', 'true');
         frame.setAttribute('allow', 'autoplay; encrypted-media; fullscreen');
-        frame.addEventListener('load', function () { onFrameLoad(frame); });
         frame.src = url;
         document.body.appendChild(frame);
         state.iframe = frame;
-        startReadyWatch(url);
+        armWatch(readyTimeoutMs());
         setProbe();
     }
 
@@ -281,13 +275,14 @@
         state.probeGen = gen;
         stopRetryClock();
         if (!isAllowedUrl(url)) {
-            showRetrySafe('That address is not a valid http or https URL.');
+            showRetrySafe('That address is not a valid http or https URL.', true);
             return;
         }
         showConnecting(url);
-        probeUrl(url, PROBE_TIMEOUT_MS).then(function (ok) {
+        // An HTTP answer only proves the port is open (no-cors hides the status); success is the bridge's ready.
+        probeUrl(url, PROBE_TIMEOUT_MS).then(function (reachable) {
             if (gen !== state.probeGen) return;
-            if (ok) {
+            if (reachable) {
                 showClient(url);
                 return;
             }
@@ -317,7 +312,7 @@
     shell.RETRY_EVERY_S = RETRY_EVERY_S;
     shell.READY_TIMEOUT_MS = READY_TIMEOUT_MS;
     shell.onClientReady = onClientReady;
-    shell.onClientOrigin = onClientOrigin;
+    shell.onClientAlive = onClientAlive;
     shell.cancelAttempt = cancelAttempt;
     shell.clearPendingBack = clearPendingBack;
     shell.shellRoot = shellRoot;
