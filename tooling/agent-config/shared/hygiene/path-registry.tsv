@@ -1123,6 +1123,8 @@ tmp/stremio-webos25/harness/implementation/samsung-real-tv-notes.md	notes	Notes 
 tmp/stremio-webos25/harness/implementation/samsung-real-tv-evidence.md	evidence	Evidence of the Samsung real TV test unit	samsung-real-tv unit	transient	Keep through validation of the real TV test
 tmp/stremio-webos25/harness/implementation/netflix-launcher-notes.md	note	Continuation notes for the anonymous P2 isolation launcher unit	anonymous-p2 isolation worker	transient	
 tmp/stremio-webos25/harness/implementation/netflix-launcher-evidence.md	evidence	Dry-run proof of the isolated copier, path guard and launcher plus the owner approval guide	anonymous-p2 isolation worker	transient	
+tmp/stremio-webos25/harness/implementation/later-regression-fix-notes.md	notes	Working notes for the later regression review fixes	later-regression-fix worker	transient	Handoff notes for the 12-finding regression pass
+tmp/stremio-webos25/harness/implementation/later-regression-fix-evidence.md	evidence	Per-finding verdicts, changes and proofs for the later regression review	later-regression-fix worker	transient	Twelve review findings checked against the stremio-webos checkout
 tmp/stremio-webos25/harness/**	harness data	Gate, TV batch, tests and run data (first match wins: earlier specific rows keep their own lifecycle)	orchestrator	transient	classified at the reorganization: used by the final plan or deleted
 tmp/stremio-webos25/shots/**	evidence	Screenshots of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
 tmp/stremio-webos25/videos/**	evidence	Videos of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
