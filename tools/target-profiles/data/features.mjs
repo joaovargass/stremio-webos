@@ -32,7 +32,7 @@ export const SYNTAX_FEATURES = [
 
 /** Runtime APIs: @mdn/browser-compat-data 8.1.13 (javascript.builtins.*, api.*, webassembly.api.*). */
 export const API_FEATURES = [
-  { id: "js/array-flat", minChrome: 69, minSafari: 12, pattern: String.raw`\.(?:flat|flatMap)\s*\(` },
+  { id: "js/array-flat", minChrome: 69, minSafari: 12, pattern: String.raw`\.(?:flat|flatMap)\b` },
   { id: "js/from-entries", minChrome: 73, minSafari: 12.1, pattern: String.raw`\bObject\.fromEntries\s*\(` },
   { id: "js/match-all", minChrome: 73, minSafari: 13, pattern: String.raw`\.matchAll\s*\(` },
   { id: "js/replace-all", minChrome: 85, minSafari: 13.1, pattern: String.raw`\.replaceAll\s*\(` },
@@ -54,10 +54,10 @@ export const API_FEATURES = [
   { id: "js/promise-finally", minChrome: 63, minSafari: 11.1, pattern: String.raw`\.finally\s*\(` },
   { id: "js/resize-observer", minChrome: 64, minSafari: 13.1, pattern: String.raw`\bResizeObserver\b` },
   { id: "js/intersection-observer", minChrome: 51, minSafari: 12.1, pattern: String.raw`\bIntersectionObserver\b` },
-  { id: "js/bigint-call", minChrome: 67, minSafari: 14, pattern: String.raw`\bBigInt\s*\(` },
+  { id: "js/bigint-call", minChrome: 67, minSafari: 14, pattern: String.raw`\bBigInt(?:\s*\(|\.as(?:Int|Uint)N\s*\()` },
   { id: "js/wasm-shared", minChrome: 74, minSafari: 15.2, pattern: String.raw`new\s+WebAssembly\.Memory\s*\([^;]*shared\s*:\s*true` },
   { id: "js/intl-plural-rules", minChrome: 63, minSafari: 13, pattern: String.raw`\bIntl\.PluralRules\b` },
-  { id: "js/fetch-signal", minChrome: 66, minSafari: 11.1, pattern: String.raw`\bfetch\s*\([^;]*\bsignal\s*:` },
+  { id: "js/fetch-signal", minChrome: 66, minSafari: 11.1, pattern: String.raw`\bfetch\s*\([^;]*\bsignal\s*(?::|[,}])` },
   { id: "js/string-trim-start", minChrome: 66, minSafari: 12, pattern: String.raw`\.(?:trimStart|trimEnd)\s*\(` },
   { id: "js/clipboard", minChrome: 66, minSafari: 13.1, pattern: String.raw`\bnavigator\.clipboard\b` },
   { id: "js/intl-format-to-parts", minChrome: 64, minSafari: 13, pattern: String.raw`\bNumberFormat(?:\s*\([^)]*\))?\s*\.formatToParts\s*\(` },
@@ -73,8 +73,8 @@ export const API_FEATURES = [
 /** CSS: @mdn/browser-compat-data 8.1.13 (css.properties.*, css.selectors.*, css.types.*, css.at-rules.*). */
 export const CSS_FEATURES = [
   { id: "css/scroll-snap", minChrome: 69, minSafari: 11, pattern: String.raw`\bscroll-snap-(?:type|align|stop)\s*:` },
-  { id: "css/clamp", minChrome: 79, minSafari: 13.1, pattern: String.raw`(?:^|[^\w-])clamp\s*\(` },
-  { id: "css/min-max", minChrome: 79, minSafari: 11.1, pattern: String.raw`(?:^|[^\w-])(?:min|max)\s*\(` },
+  { id: "css/clamp", minChrome: 79, minSafari: 13.1, pattern: String.raw`(?:^|[^\w-])clamp\s*\(`, preludeOk: true },
+  { id: "css/min-max", minChrome: 79, minSafari: 11.1, pattern: String.raw`(?:^|[^\w-])(?:min|max)\s*\(`, preludeOk: true },
   { id: "css/focus-visible", minChrome: 86, minSafari: 15.4, pattern: String.raw`:focus-visible\b` },
   { id: "css/is-where", minChrome: 88, minSafari: 14, pattern: String.raw`:(?:is|where)\s*\(` },
   { id: "css/has", minChrome: 105, minSafari: 15.4, pattern: String.raw`:has\s*\(` },
@@ -99,7 +99,7 @@ export const CSS_FEATURES = [
   { id: "css/property", minChrome: 85, minSafari: 16.4, pattern: String.raw`@property\b` },
   { id: "css/accent-color", minChrome: 93, minSafari: 15.4, pattern: String.raw`(?:^|[;{\s])accent-color\s*:` },
   { id: "css/scrollbar-gutter", minChrome: 94, minSafari: 18.2, pattern: String.raw`(?:^|[;{\s])scrollbar-gutter\s*:` },
-  { id: "css/prefers-reduced-motion", minChrome: 74, minSafari: 10.1, pattern: String.raw`\bprefers-reduced-motion\b`, preludeOk: true },
+  // prefers-reduced-motion is not listed: an older engine never matches it, so there is nothing to fall back to.
   { id: "css/prefers-color-scheme", minChrome: 76, minSafari: 12.1, pattern: String.raw`\bprefers-color-scheme\b`, preludeOk: true },
   { id: "css/popover-open", minChrome: 114, minSafari: 17, pattern: String.raw`:popover-open\b` },
   { id: "css/subgrid", minChrome: 117, minSafari: 16, pattern: String.raw`\bsubgrid\b` },

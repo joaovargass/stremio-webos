@@ -1402,14 +1402,12 @@ html[data-twk-netflix="on"] #root {
     to { opacity: 1; }
 }
 
-/* Reduced motion (Chrome 74+): inner @media is inert on Chromium 63; @supports only scopes the checker */
-@supports (animation-name: none) {
-    @media (prefers-reduced-motion: reduce) {
-        .twk-nf *,
-        .twk-nf *::before {
-            animation: none !important;
-            transition-duration: var(--twk-motion-reduced) !important;
-        }
+/* Reduced motion (Chrome 74+): the query never matches on older engines, which keep the animations */
+@media (prefers-reduced-motion: reduce) {
+    .twk-nf *,
+    .twk-nf *::before {
+        animation: none !important;
+        transition-duration: var(--twk-motion-reduced) !important;
     }
 }
 

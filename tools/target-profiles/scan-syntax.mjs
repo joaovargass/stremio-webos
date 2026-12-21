@@ -159,10 +159,10 @@ export function scanSyntax(file, text, profile, findings, acorn) {
       profile: profile.id,
       detail: parsed.parseError.message,
     });
-    return false;
+    return;
   }
   const enabled = new Set(SYNTAX_FEATURES.filter((f) => featureApplies(f, profile)).map((f) => f.id));
-  if (enabled.size === 0) return true;
+  if (enabled.size === 0) return;
   const ctx = {
     file,
     profile,
@@ -178,5 +178,4 @@ export function scanSyntax(file, text, profile, findings, acorn) {
     }
     onEnter(node, parent, ctx);
   });
-  return true;
 }

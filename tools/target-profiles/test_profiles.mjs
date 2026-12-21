@@ -110,7 +110,6 @@ const REQUIRED = [
   "css/property",
   "css/accent-color",
   "css/scrollbar-gutter",
-  "css/prefers-reduced-motion",
   "css/prefers-color-scheme",
   "css/popover-open",
   "css/subgrid",
@@ -211,7 +210,6 @@ const FIXTURES = {
   "css/property": ["a.css", ".x { color: red; }\n", "@property --x { syntax: \"<color>\"; inherits: false; initial-value: red; }\n"],
   "css/accent-color": ["a.css", ".x { color: red; }\n", ".x { accent-color: red; }\n"],
   "css/scrollbar-gutter": ["a.css", ".x { overflow: auto; }\n", ".x { scrollbar-gutter: stable; }\n"],
-  "css/prefers-reduced-motion": ["a.css", "@media (min-width: 1px) { .x { color: red; } }\n", "@media (prefers-reduced-motion: reduce) { .x { color: red; } }\n"],
   "css/prefers-color-scheme": ["a.css", "@media (min-width: 1px) { .x { color: red; } }\n", "@media (prefers-color-scheme: dark) { .x { color: red; } }\n"],
   "css/popover-open": ["a.css", ".x:open { color: red; }\n", ".x:popover-open { color: red; }\n"],
   "css/subgrid": ["a.css", ".x { display: grid; }\n", ".x { grid-template-columns: subgrid; }\n"],
@@ -274,23 +272,29 @@ assert.ok(
     "css/grid-gap"
   )
 );
+// An @supports block guards a hit only when its condition names the hit's own feature.
+assert.ok(rulesOf(scanFile("a.css", "@supports (width: 1px) { .x { width: clamp(1px, 2px, 3px); } }\n", m63)).has("css/clamp"));
 assert.equal(
-  scanFile("a.css", "@supports (width: 1px) { .x { width: clamp(1px, 2px, 3px); } }\n", m63).filter((f) => f.rule === "css/clamp")
+  scanFile("a.css", "@supports (aspect-ratio: 1) { .x { aspect-ratio: 1; } }\n", m63).filter((f) => f.rule === "css/aspect-ratio").length,
+  0
+);
+assert.ok(
+  rulesOf(scanFile("a.css", "@supports (display: grid) { .x { display: flex; gap: 8px; } }\n", m63)).has("css/flex-gap")
+);
+assert.equal(
+  scanFile("a.css", "@supports (gap: 8px) { .x { display: flex; gap: 8px; } }\n", m63).filter((f) => f.rule === "css/flex-gap")
     .length,
   0
 );
-assert.equal(
-  scanFile(
-    "a.css",
-    "@media (max-width: 600px) { @supports (width: 1px) { .x { width: clamp(1px, 2px, 3px); } } }\n",
-    m63
-  ).filter((f) => f.rule === "css/clamp").length,
-  0
+assert.ok(
+  rulesOf(
+    scanFile("a.css", "@media (max-width: 600px) { @supports (width: 1px) { .x { width: clamp(1px, 2px, 3px); } } }\n", m63)
+  ).has("css/clamp")
 );
 assert.ok(
   rulesOf(scanFile("a.css", "@supports not (width: 1px) { .x { width: clamp(1px, 2px, 3px); } }\n", m63)).has("css/clamp")
 );
-assert.equal(scanFile("a.css", "@media (min-width: min(1px, 2px)) { .x { color: red; } }\n", m63).length, 0);
+assert.ok(rulesOf(scanFile("a.css", "@media (min-width: min(1px, 2px)) { .x { color: red; } }\n", m63)).has("css/min-max"));
 assert.ok(rulesOf(scanFile("a.css", ".x { background: linear-gradient(clamp(1px, 2px, 3px), red); }\n", m63)).has("css/clamp"));
 assert.ok(rulesOf(scanFile("a.css", ".x { width: var(--w, clamp(1px, 2px, 3px)); }\n", m63)).has("css/clamp"));
 assert.ok(rulesOf(scanFile("a.css", ".x { display: flex; row-gap: 8px; }\n", ALL_ON)).has("css/flex-gap"));
@@ -301,6 +305,12 @@ assert.ok(rulesOf(scanFile("a.js", "function (\n", modern)).has("syntax/parse-er
 assert.equal(scanFile("a.js", "function (\n", modern).filter((f) => f.rule !== "syntax/parse-error").length, 0);
 assert.ok(rulesOf(scanFile("a.css", ".a::before { content: \\{; }\n.b { display: flex; gap: 8px; }\n", m63)).has("css/flex-gap"));
 assert.ok(rulesOf(scanFile("a.css", "} .b { display: flex; gap: 8px; }\n", m63)).has("css/flex-gap"));
+// Review fixes: gap rule and display in different rules, escaped quote, slash-star in url(), -webkit-flex.
+assert.ok(rulesOf(scanFile("a.css", ".x { display: flex; }\n.x { gap: 8px; }\n", m63)).has("css/flex-gap"));
+assert.equal(scanFile("a.css", ".x { display: block; }\n.x { gap: 8px; }\n", m63).filter((f) => f.rule.endsWith("-gap")).length, 0);
+assert.ok(rulesOf(scanFile("a.css", ".a::before { content: \\\" } .b { display: flex; gap: 8px; }\n", m63)).has("css/flex-gap"));
+assert.ok(rulesOf(scanFile("a.css", "body { background: url(http://x/*.png); }\n.b { display: flex; gap: 8px; }\n", m63)).has("css/flex-gap"));
+assert.ok(rulesOf(scanFile("a.css", ".x { display: -webkit-flex; gap: 8px; }\n", m63)).has("css/flex-gap"));
 
 assert.equal(scanFile("a.js", "const x = [1].map((n) => n);\n", m63).length, 0);
 assert.ok(rulesOf(scanFile("a.js", "const x = [1].flatMap((n) => [n]);\n", m63)).has("js/array-flat"));
@@ -310,6 +320,24 @@ const commentShift = scanFile("a.js", "// this comment shifts indexes\nconst x =
 assert.equal(commentShift.length, 1);
 assert.equal(commentShift[0].line, 2);
 assert.ok(rulesOf(scanFile("a.js", "const n = 1n;\n", m63)).has("js/bigint"));
+// Review fixes: typeof and `in window` guards (also multi-line), shorthand signal, statics, refs, declarators, parse errors.
+assert.ok(rulesOf(scanFile("a.js", "fetch(url, { signal });\n", m63)).has("js/fetch-signal"));
+assert.ok(rulesOf(scanFile("a.js", "BigInt.asIntN(64, n);\n", m63)).has("js/bigint-call"));
+assert.ok(rulesOf(scanFile("a.js", "const f = a.flat; f(2);\n", m63)).has("js/array-flat"));
+for (const guarded of [
+  "if (typeof ResizeObserver !== 'undefined') { new ResizeObserver(() => {}); }\n",
+  "typeof ResizeObserver !== 'undefined' && new ResizeObserver(() => {});\n",
+  "const c = typeof ResizeObserver !== 'undefined'\n  ? new ResizeObserver(() => {})\n  : null;\n",
+  "if ('ResizeObserver' in window) { new ResizeObserver(() => {}); }\n",
+  "const c = typeof ResizeObserver === 'function' ? new ResizeObserver(() => {}) : null;\n",
+]) {
+  assert.equal(scanFile("a.js", guarded, m63).filter((f) => f.rule === "js/resize-observer").length, 0, guarded);
+}
+assert.ok(rulesOf(scanFile("a.js", "const c = f(typeof ResizeObserver, new ResizeObserver(() => {}));\n", m63)).has("js/resize-observer"));
+assert.equal(scanFile("a.js", "var a = 1, ResizeObserver;\n", m63).filter((f) => f.rule === "js/resize-observer").length, 0);
+assert.ok(rulesOf(scanFile("a.js", "var a = f(1, ResizeObserver);\n", m63)).has("js/resize-observer"));
+assert.ok(rulesOf(scanFile("a.js", "#x;\nnew ResizeObserver(() => {});\n", m63)).has("syntax/parse-error"));
+assert.ok(rulesOf(scanFile("a.js", "#x;\nnew ResizeObserver(() => {});\n", m63)).has("js/resize-observer"));
 assert.equal(scanFile("a.js", "const n = 1n;\n", lg).filter((f) => f.rule === "js/bigint").length, 0);
 assert.ok(rulesOf(scanFile("a.css", ".x { backdrop-filter: blur(1px); }\n", safari)).has("css/backdrop-filter"));
 assert.match(scanFile("a.css", ".x { backdrop-filter: blur(1px); }\n", safari)[0].detail, /Safari/);

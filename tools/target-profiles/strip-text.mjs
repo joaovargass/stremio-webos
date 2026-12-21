@@ -77,6 +77,17 @@ function skipCssString(text, chars, start) {
   return i;
 }
 
+const CSS_UNQUOTED_URL = /url\s*\(\s*(?!["'])[^)]*\)/iy;
+
+/** An unquoted url(...) token, kept verbatim so a slash-star inside it is not a comment. */
+function cssUrlAt(text, i) {
+  if (text[i] !== "u" && text[i] !== "U") return "";
+  if (i > 0 && /[\w-]/.test(text[i - 1])) return "";
+  CSS_UNQUOTED_URL.lastIndex = i;
+  const match = CSS_UNQUOTED_URL.exec(text);
+  return match ? match[0] : "";
+}
+
 export function stripCss(text) {
   const chars = [];
   let i = 0;
@@ -85,8 +96,18 @@ export function stripCss(text) {
       i = skipCssComment(text, chars, i);
       continue;
     }
+    if (text[i] === "\\") {
+      i = skipEscape(text, chars, i);
+      continue;
+    }
     if (text[i] === "'" || text[i] === '"') {
       i = skipCssString(text, chars, i);
+      continue;
+    }
+    const url = cssUrlAt(text, i);
+    if (url) {
+      for (const ch of url) pushKept(chars, ch);
+      i += url.length;
       continue;
     }
     pushKept(chars, text[i]);

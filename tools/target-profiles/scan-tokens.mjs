@@ -22,31 +22,89 @@ function statementHead(text, index) {
   return text.slice(i, index);
 }
 
+function depthOf(text) {
+  let depth = 0;
+  for (const ch of text) {
+    if ("([{".includes(ch)) depth += 1;
+    if (")]}".includes(ch)) depth -= 1;
+  }
+  return depth;
+}
+
+/** `var a = 1, Name;`: the name is a later declarator of the same statement, not a use. */
+function isLaterDeclarator(body) {
+  const comma = body.lastIndexOf(",");
+  if (comma < 0 || body.slice(comma + 1).trim() !== "") return false;
+  return depthOf(body.slice(0, comma)) === 0;
+}
+
 function isDeclaration(text, index) {
   const head = statementHead(text, index);
   if (/(?:^|\s)(?:async\s+)?function\s+$/.test(head) || /(?:^|\s)class\s+$/.test(head)) return true;
   if (!/^\s*(?:const|let|var)\b/.test(head)) return false;
-  return !/[=;]/.test(head.replace(/^\s*(?:const|let|var)\b/, ""));
+  const body = head.replace(/^\s*(?:const|let|var)\b/, "");
+  return !/[=;]/.test(body) || isLaterDeclarator(body);
 }
 
-function isTypeofGuarded(text, index, name) {
+/** Statement start in raw text: the nearest `;`, `{` or `}` before index (newlines do not end it). */
+function rawStatementStart(raw, index) {
+  let i = index;
+  while (i > 0 && !";{}".includes(raw[i - 1])) i -= 1;
+  return i;
+}
+
+/** Index of the unmatched `{` that encloses index, or -1. */
+function enclosingOpenBrace(raw, index) {
+  let depth = 0;
+  for (let i = index - 1; i >= 0; i -= 1) {
+    if (raw[i] === "}") depth += 1;
+    else if (raw[i] === "{") {
+      if (depth === 0) return i;
+      depth -= 1;
+    }
+  }
+  return -1;
+}
+
+/** A test that is true only where `name` exists: typeof checks against undefined, or a function/object type, or `"name" in window`. */
+function existenceTest(name) {
+  return (
+    `(?:typeof\\s+${name}\\s*(?:!==?\\s*["']undefined["']|===?\\s*["'](?:function|object)["'])` +
+    `|["']${name}["']\\s+in\\s+(?:window|globalThis)\\b)`
+  );
+}
+
+/**
+ * True when the use at index is guarded by a test on `name` in the raw source (strings kept):
+ * `typeof Name;`, a ternary or `&&` in the same statement (multi-line too), or an enclosing `if (...)`.
+ */
+function isGuarded(raw, index, name) {
   if (!/^[A-Za-z_$][\w$]*$/.test(name)) return false;
   const from = Math.max(0, index - 8 - name.length);
-  if (/typeof\s+$/.test(text.slice(from, index))) return true;
-  // `typeof Name !== "undefined" ? new Name() : null`: the use sits in the branch that runs only when Name exists
-  // The stripped text blanks string contents, so the quoted "undefined" is only whitespace here
-  const ternary = new RegExp(`typeof\\s+${name}\\s*!==?\\s*(?:"[^"]*"|'[^']*')?\\s*\\?\\s*(?:new\\s+)?$`);
-  return ternary.test(statementHead(text, index));
+  if (/typeof\s+$/.test(raw.slice(from, index))) return true;
+  const test = existenceTest(name);
+  const head = raw.slice(rawStatementStart(raw, index), index);
+  if (new RegExp(`${test}\\s*(?:\\?|&&)\\s*(?:new\\s+)?$`).test(head)) return true;
+  const open = enclosingOpenBrace(raw, index);
+  if (open < 0) return false;
+  const before = raw.slice(Math.max(0, open - 300), open);
+  return new RegExp(`\\bif\\s*\\((?:[^(){};]*&&\\s*)?${test}(?:\\s*&&[^(){};]*)?\\)\\s*$`).test(before);
 }
 
-export function scanApis(file, stripped, profile, findings, lines) {
+/** The first identifier of a hit (a property, function or at-rule name) that an @supports condition must test. */
+function featureKeyword(hit) {
+  const match = /[a-z][\w-]*/i.exec(hit);
+  return match ? match[0] : "";
+}
+
+export function scanApis(file, stripped, profile, findings, lines, raw = stripped) {
   for (const feature of API_FEATURES) {
     if (!featureApplies(feature, profile)) continue;
     const re = new RegExp(feature.pattern, "g");
     let match;
     while ((match = re.exec(stripped)) !== null) {
       if (isDeclaration(stripped, match.index)) continue;
-      if (isTypeofGuarded(stripped, match.index, match[0])) continue;
+      if (isGuarded(raw, match.index, match[0])) continue;
       pushHit(file, lines, match.index, feature, profile, findings);
     }
   }
@@ -99,7 +157,7 @@ function noteAtRule(state, text, i) {
 function openBlock(state, i, text) {
   const name = state.pendingAt;
   const head = name === "supports" ? text.slice(state.atStart, i) : "";
-  state.atStack.push({ name, start: i, negate: /^@supports\s+not\b/i.test(head) });
+  state.atStack.push({ name, start: i, cond: head, negate: /^@supports\s+not\b/i.test(head) });
   state.pendingAt = "";
   state.depth += 1;
 }
@@ -112,7 +170,7 @@ function closeBlock(state, i) {
   const at = state.atStack.pop();
   state.depth -= 1;
   state.blocks.push({ start: at.start, end: i + 1 });
-  if (at.name === "supports" && !at.negate) state.supports.push({ start: at.start, end: i + 1 });
+  if (at.name === "supports" && !at.negate) state.supports.push({ start: at.start, end: i + 1, cond: at.cond });
 }
 
 function indexCss(text) {
@@ -157,11 +215,38 @@ function innermost(ranges, index) {
   return found;
 }
 
-function inAny(ranges, index) {
-  for (const range of ranges) {
-    if (index >= range.start && index < range.end) return true;
+const DISPLAY_KIND = /display\s*:\s*(?:-webkit-)?(?:inline-)?(?:-webkit-)?(flex|grid)\b/i;
+
+function displayKind(body) {
+  const match = DISPLAY_KIND.exec(body);
+  return match ? match[1].toLowerCase() : "";
+}
+
+/** The normalized selector text of the rule whose `{` is at start. */
+function selectorOf(text, start) {
+  let i = start;
+  while (i > 0 && !";{}".includes(text[i - 1])) i -= 1;
+  return text.slice(i, start).trim().replace(/\s+/g, " ");
+}
+
+/** Container kinds (flex, grid) declared per plain-rule selector, so a gap rule can use a display set in another rule. */
+function selectorKinds(stripped, blocks) {
+  const kinds = new Map();
+  for (const block of blocks) {
+    const selector = selectorOf(stripped, block.start);
+    const kind = displayKind(stripped.slice(block.start, block.end));
+    if (!selector || selector.startsWith("@") || !kind) continue;
+    if (!kinds.has(selector)) kinds.set(selector, new Set());
+    kinds.get(selector).add(kind);
   }
-  return false;
+  return kinds;
+}
+
+/** A supports block guards a hit only when its condition names the hit's own property or function. */
+function supportsTests(ranges, index, keyword) {
+  if (!keyword) return false;
+  const named = new RegExp(`(?<![\\w-])${keyword}(?![\\w-])`, "i");
+  return ranges.some((range) => index >= range.start && index < range.end && named.test(range.cond));
 }
 
 function inPrelude(text, index) {
@@ -170,19 +255,20 @@ function inPrelude(text, index) {
   return /^\s*@[\w-]+\b/.test(text.slice(i + 1, index));
 }
 
-function skipCssHit(feature, stripped, index, supports, blocks) {
-  if (inAny(supports, index)) return true;
+function skipCssHit(feature, stripped, index, keyword, ctx) {
+  if (supportsTests(ctx.supports, index, keyword)) return true;
   if (!feature.preludeOk && inPrelude(stripped, index)) return true;
   if (!feature.flexOnly && !feature.gridOnly) return false;
-  const block = innermost(blocks, index);
+  const block = innermost(ctx.blocks, index);
   if (!block) return true;
-  const body = stripped.slice(block.start, block.end);
-  if (feature.flexOnly) return !/display\s*:\s*(?:inline-)?flex\b/i.test(body);
-  return !/display\s*:\s*(?:inline-)?grid\b/i.test(body);
+  const own = displayKind(stripped.slice(block.start, block.end));
+  const kinds = own ? new Set([own]) : ctx.kinds.get(selectorOf(stripped, block.start)) ?? new Set();
+  return !kinds.has(feature.flexOnly ? "flex" : "grid");
 }
 
 export function scanCss(file, stripped, profile, findings, lines) {
   const indexed = indexCss(stripped);
+  const ctx = { supports: indexed.supports, blocks: indexed.blocks, kinds: selectorKinds(stripped, indexed.blocks) };
   if (indexed.unbalanced) {
     findings.push({
       file,
@@ -198,7 +284,7 @@ export function scanCss(file, stripped, profile, findings, lines) {
     const re = new RegExp(feature.pattern, "gi");
     let match;
     while ((match = re.exec(stripped)) !== null) {
-      if (skipCssHit(feature, stripped, match.index, indexed.supports, indexed.blocks)) continue;
+      if (skipCssHit(feature, stripped, match.index, featureKeyword(match[0]), ctx)) continue;
       pushHit(file, lines, match.index, feature, profile, findings);
     }
   }
