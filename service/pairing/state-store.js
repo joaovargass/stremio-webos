@@ -29,10 +29,19 @@ function isProcessAlive(pid) {
   }
 }
 
+var LOCK_RECOVERY_AGE_MS = 30000;
+
+function processStartedAt() {
+  return Date.now() - Math.floor(process.uptime() * 1000);
+}
+
+var PROCESS_STARTED_AT = processStartedAt();
+
 function StateStore(options) {
   if (!options || !options.file) throw new Error('StateStore needs a file path');
   this.file = options.file;
   this.now = options.now || Date.now;
+  this.processStartedAt = PROCESS_STARTED_AT;
   this.random = options.random || crypto.randomBytes;
   this.queue = createQueue();
   this.state = null;
@@ -59,21 +68,29 @@ StateStore.prototype.acquireLock = function () {
     try {
       fs.mkdirSync(lockFile, 0o700);
       this.lockFd = fs.openSync(path.join(lockFile, 'owner'), 'wx', 0o600);
-      fs.writeSync(this.lockFd, this.lockToken);
+      fs.writeSync(this.lockFd, JSON.stringify({ token: this.lockToken, pid: process.pid, started_at: this.processStartedAt, heartbeat: this.now() }));
       fs.fsyncSync(this.lockFd);
       break;
     } catch (err) {
+      if (this.lockFd !== null) {
+        try { fs.closeSync(this.lockFd); } catch (closeErr) {}
+        this.lockFd = null;
+        try { fs.unlinkSync(path.join(lockFile, 'owner')); } catch (unlinkErr) {}
+        try { fs.rmdirSync(lockFile); } catch (rmdirErr) {}
+        throw err;
+      }
       if (err.code !== 'EEXIST') throw err;
       var ownerFile = path.join(lockFile, 'owner');
+      var ownerText = '';
       var owner;
-      try { owner = fs.readFileSync(ownerFile, 'utf8'); } catch (readErr) { owner = ''; }
-      if (!/^\d+:[0-9a-f]+$/i.test(owner)) {
-        throw new Error('pairing state lock is being initialized or is corrupt');
+      var lockStat;
+      try { ownerText = fs.readFileSync(ownerFile, 'utf8'); owner = JSON.parse(ownerText); } catch (readErr) {}
+      try { lockStat = fs.statSync(lockFile); } catch (statErr) { if (statErr.code === 'ENOENT') continue; throw statErr; }
+      var age = this.now() - (owner && typeof owner.heartbeat === 'number' ? owner.heartbeat : lockStat.mtime.getTime());
+      if (owner && owner.pid && isProcessAlive(owner.pid)) {
+        if (owner.pid !== process.pid || owner.started_at === this.processStartedAt) throw new Error('pairing state is locked by another process');
       }
-      var holder = parseInt(owner, 10);
-      if (isProcessAlive(holder)) {
-        throw new Error('pairing state is locked by another process');
-      }
+      if (age < LOCK_RECOVERY_AGE_MS && (!owner || typeof owner.token !== 'string')) throw new Error('pairing state lock is being initialized or is corrupt');
       // Rename the observed stale directory aside; only remove it if its owner
       // record still matches the one observed. A new owner can then mkdir atomically.
       var stale = lockFile + '.stale-' + this.random(8).toString('hex');
@@ -81,11 +98,12 @@ StateStore.prototype.acquireLock = function () {
         fs.renameSync(lockFile, stale);
         var moved = '';
         try { moved = fs.readFileSync(path.join(stale, 'owner'), 'utf8'); } catch (ignore) {}
-        if (moved === owner) {
+        if (moved === ownerText) {
           try { fs.unlinkSync(path.join(stale, 'owner')); } catch (ignoreUnlink) {}
           fs.rmdirSync(stale);
         } else {
-          try { fs.renameSync(stale, lockFile); } catch (ignoreRestore) {}
+          try { fs.renameSync(stale, lockFile); } catch (restoreErr) { throw new Error('pairing state lock owner changed and restoration failed: ' + restoreErr.message); }
+          throw new Error('pairing state lock owner changed during stale-lock takeover');
         }
       } catch (renameErr) {
         if (renameErr.code !== 'ENOENT') throw renameErr;
@@ -102,7 +120,8 @@ StateStore.prototype.releaseLock = function () {
     try {
       var lockDir = this.file + '.lock';
       var ownerFile = path.join(lockDir, 'owner');
-      if (fs.readFileSync(ownerFile, 'utf8') === this.lockToken) {
+      var owner = JSON.parse(fs.readFileSync(ownerFile, 'utf8'));
+      if (owner.token === this.lockToken) {
         fs.unlinkSync(ownerFile);
         fs.rmdirSync(lockDir);
       }

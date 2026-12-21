@@ -252,9 +252,61 @@ function storeChecks(suite) {
         var lockDir = file + '.lock';
         fs.mkdirSync(lockDir);
         fs.writeFileSync(path.join(lockDir, 'owner'), '99999999:dead');
+        var old = new Date(Date.now() - 60000);
+        fs.utimesSync(lockDir, old, old);
+        fs.utimesSync(path.join(lockDir, 'owner'), old, old);
         var store = new StateStore({ file: file }).open();
         store.close();
         assert.strictEqual(fs.existsSync(lockDir), false);
+      });
+    });
+  }).then(function () {
+    return suite.okAsync('aged incomplete lock owners are recovered', function () {
+      return withFixture('incomplete-lock', function (dir) {
+        ['', '{"pid":', '99999999:dead'].forEach(function (content) {
+          var lockDir = path.join(dir, 'state-' + content.length + '-' + Math.random() + '.lock');
+          fs.mkdirSync(lockDir);
+          if (content) fs.writeFileSync(path.join(lockDir, 'owner'), content);
+          var old = new Date(Date.now() - 60000);
+          fs.utimesSync(lockDir, old, old);
+          var store = new StateStore({ file: lockDir.slice(0, -5) }).open();
+          store.close();
+          assert.strictEqual(fs.existsSync(lockDir), false);
+        });
+      });
+    });
+  }).then(function () {
+    return suite.okAsync('owner write failure closes and releases the lock', function () {
+      return withFixture('owner-write-failure', function (dir) {
+        var file = path.join(dir, 'pairing-state.json');
+        var originalWrite = fs.writeSync;
+        fs.writeSync = function () { throw new Error('simulated owner write failure'); };
+        try { assert.throws(function () { new StateStore({ file: file }).open(); }, /simulated owner write failure/); }
+        finally { fs.writeSync = originalWrite; }
+        assert.strictEqual(fs.existsSync(file + '.lock'), false);
+      });
+    });
+  }).then(function () {
+    return suite.okAsync('a mismatched stale owner is restored and fails loudly', function () {
+      return withFixture('owner-mismatch', function (dir) {
+        var file = path.join(dir, 'pairing-state.json');
+        var lockDir = file + '.lock';
+        fs.mkdirSync(lockDir);
+        fs.writeFileSync(path.join(lockDir, 'owner'), '99999999:dead');
+        var old = new Date(Date.now() - 60000);
+        fs.utimesSync(lockDir, old, old);
+        var originalRename = fs.renameSync;
+        var moved = false;
+        fs.renameSync = function (source, target) {
+          originalRename(source, target);
+          if (source === lockDir && !moved) {
+            moved = true;
+            fs.writeFileSync(path.join(target, 'owner'), 'different-owner');
+          }
+        };
+        try { assert.throws(function () { new StateStore({ file: file }).open(); }, /owner changed/); }
+        finally { fs.renameSync = originalRename; }
+        assert.strictEqual(fs.existsSync(lockDir), true);
       });
     });
   }).then(function () {
