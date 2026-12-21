@@ -76,13 +76,10 @@ ffmpeg: service/bin/ffmpeg service/bin/ffprobe
 
 lint-css:
 	@command -v stylelint >/dev/null 2>&1 || { echo "ERROR: install stylelint and stylelint-declaration-strict-value, then re-run make lint-css" >&2; exit 127; }
-	@stylelint "service/*.css" --config stylelint.config.mjs
+	@stylelint "service/*.css" "macapp/dist/retry.css" --config stylelint.config.mjs
 
 lint:
-	@test -x node_modules/.bin/eslint || { echo "ERROR: run npm install so eslint is in node_modules/.bin" >&2; exit 127; }
-	@test -x node_modules/.bin/stylelint || { echo "ERROR: run npm install so stylelint is in node_modules/.bin" >&2; exit 127; }
-	@node_modules/.bin/eslint --no-config-lookup --config eslint.config.mjs .
-	@node_modules/.bin/stylelint "service/*.css" --config stylelint.config.mjs
+	@tools/run-local-ci.sh lint
 
 syntax:
 	@tools/run-local-ci.sh syntax

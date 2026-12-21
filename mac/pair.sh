@@ -2,7 +2,7 @@
 # Opens a 5-minute window for the TV to pair with this computer.
 # Digit count is PAIR_CODE_DIGITS in securechannel.js (copied next to this script on install).
 set -eu
-HERE="$(CDPATH= cd -- "$(dirname "$0")" && pwd)"
+HERE="$(CDPATH='' cd -- "$(dirname "$0")" && pwd)"
 if [ -f "$HERE/securechannel.js" ]; then
     CHANNEL="$HERE/securechannel.js"
 else

@@ -60,14 +60,18 @@ PATCHES = [
         PIECE_MAP + "function getStatistics(e,idx){",
     ),
     (
-        'router.get("/:infoHash/:idx/stats.json",(function(req,res){res.writeHead(200,jsonHead),'
-        "res.end(JSON.stringify(getStatistics(engines[req.params.infoHash],req.params.idx)))})),",
-        'router.get("/:infoHash/:idx/stats.json",(function(req,res){res.writeHead(200,jsonHead),'
-        "res.end(JSON.stringify(getStatistics(engines[req.params.infoHash],req.params.idx)))})),"
-        'router.get("/:infoHash/:idx/pieces.json",(function(req,res){try{var q=url.parse(req.url,!0).query,'
-        "body=JSON.stringify(getPieceMap(engines[req.params.infoHash],req.params.idx,q.buckets,q.at));"
-        'res.writeHead(200,jsonHead),res.end(body)}catch(err){if(!res.headersSent)res.writeHead(500,jsonHead);'
-        'res.end(JSON.stringify({error:String(err&&err.message||err)}))}})),',
+        (
+            'router.get("/:infoHash/:idx/stats.json",(function(req,res){res.writeHead(200,jsonHead),'
+            "res.end(JSON.stringify(getStatistics(engines[req.params.infoHash],req.params.idx)))})),"
+        ),
+        (
+            'router.get("/:infoHash/:idx/stats.json",(function(req,res){res.writeHead(200,jsonHead),'
+            "res.end(JSON.stringify(getStatistics(engines[req.params.infoHash],req.params.idx)))})),"
+            'router.get("/:infoHash/:idx/pieces.json",(function(req,res){try{var q=url.parse(req.url,!0).query,'
+            "body=JSON.stringify(getPieceMap(engines[req.params.infoHash],req.params.idx,q.buckets,q.at));"
+            'res.writeHead(200,jsonHead),res.end(body)}catch(err){if(!res.headersSent)res.writeHead(500,jsonHead);'
+            'res.end(JSON.stringify({error:String(err&&err.message||err)}))}})),'
+        ),
     ),
 ]
 

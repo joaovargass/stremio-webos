@@ -17,7 +17,7 @@ make hooks
 make ci
 ```
 
-`make ci` runs lint, syntax, the staged and history secret scans, target profile checks, and `make build` (patches at fuzz 0, brand gate, compat gate). There is no size-cap checker in this repository yet.
+`make ci` runs lint (eslint, stylelint, shellcheck, ruff when installed, plutil, xmllint, JSON parse, actionlint), syntax (`node --check`, including `macapp/dist/retry.js`), the staged and history secret scans, target profile checks, and `make build` (patches at fuzz 0, brand gate, compat gate). There is no size-cap checker in this repository yet.
 
 `make hooks` marks `.githooks` executable and points `core.hooksPath` at `.githooks` when that setting is empty.
 

@@ -41,4 +41,9 @@ export default [
     languageOptions: { ecmaVersion: "latest", sourceType: "module" },
     rules: correctness,
   },
+  {
+    files: ["macapp/dist/retry.js"],
+    languageOptions: { ecmaVersion: 2018, sourceType: "script" },
+    rules: correctness,
+  },
 ];
