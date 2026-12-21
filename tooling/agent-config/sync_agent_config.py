@@ -76,8 +76,10 @@ if TEST_MODE:
     HERE = PROJECT / "repo"
     TMP = PROJECT / "tmp" / "stremio-webos25"
     T3_HOME = live_root
+    CLAUDE_USER_HOOKS = live_root / ".claude" / "hooks"
 else:
     T3_HOME = Path.home() / ".t3" / "userdata"
+    CLAUDE_USER_HOOKS = Path.home() / ".claude" / "hooks"
 T3_TASKS = "t3/scheduled-tasks.json"
 
 FILES: tuple[tuple[str, Path], ...] = (
@@ -143,10 +145,13 @@ FILES: tuple[tuple[str, Path], ...] = (
     ("shared/guards/delegate-models.json", TMP / "tools" / "guards" / "delegate-models.json"),
     ("shared/guards/unit_finish_gate.py", TMP / "tools" / "guards" / "unit_finish_gate.py"),
     ("shared/guards/dead_unit_detector.py", TMP / "tools" / "guards" / "dead_unit_detector.py"),
+    ("shared/guards/dead-unit-resolutions.tsv", TMP / "tools" / "guards" / "dead-unit-resolutions.tsv"),
     ("shared/guards/git_guard_host.py", TMP / "tools" / "guards" / "git_guard_host.py"),
     ("shared/guards/claude_delete_guard.py", TMP / "tools" / "guards" / "claude_delete_guard.py"),
     ("shared/guards/status_freshness_gate.py", TMP / "tools" / "guards" / "status_freshness_gate.py"),
     ("shared/guards/status_freshness.json", TMP / "tools" / "guards" / "status_freshness.json"),
+    ("claude/user-hooks/agents-general-git-guard.py", CLAUDE_USER_HOOKS / "agents-general-git-guard.py"),
+    ("claude/user-hooks/git_guard_owner_push.py", CLAUDE_USER_HOOKS / "git_guard_owner_push.py"),
     ("t3/settings.json", T3_HOME / "settings.json"),
     ("t3/client-settings.json", T3_HOME / "client-settings.json"),
     ("t3/desktop-settings.json", T3_HOME / "desktop-settings.json"),
