@@ -3,7 +3,8 @@
 // Canonical encoding (design Section 4) and the SAS-HYBRID-8 message shapes
 // (Section 6.2). Every parser checks the exact total length and the label, and
 // rejects unknown fields and trailing bytes. Field order is fixed; there is no
-// optional field.
+// optional field. Encoders check the same lengths so they cannot emit a
+// message the matching parser would reject.
 
 var errors = require('./errors');
 
@@ -14,15 +15,33 @@ var NONCE_LEN = 16;
 var COMMIT_LEN = 32;
 var X_LEN = 32;
 var CONFIRM_LEN = 32;
+var EK_LEN = 1184;
+var CT_LEN = 1088;
+var MASK_LEN = 32;
+
+function isUint(n, max) {
+  return typeof n === 'number' && n === Math.floor(n) && n >= 0 && n <= max;
+}
 
 function u8(n) {
-  return Buffer.from([n & 0xff]);
+  if (!isUint(n, 0xff)) errors.fail('encoding', 'u8 out of range');
+  return Buffer.from([n]);
 }
 
 function u16be(n) {
+  if (!isUint(n, 0xffff)) errors.fail('encoding', 'u16be out of range');
   var out = Buffer.alloc(2);
-  out.writeUInt16BE(n & 0xffff, 0);
+  out.writeUInt16BE(n, 0);
   return out;
+}
+
+function needBuf(value, length, what) {
+  if (!Buffer.isBuffer(value)) errors.fail('encoding', what + ' must be a Buffer');
+  if (value.length !== length) errors.fail('encoding', what + ' length');
+}
+
+function needCount(n, what) {
+  if (!isUint(n, 0x7fffffff) || n < 1) errors.fail('parse', what);
 }
 
 function lp(buf) {
@@ -32,10 +51,16 @@ function lp(buf) {
 }
 
 function label(text) {
+  if (typeof text !== 'string') errors.fail('encoding', 'label needs a string');
   return lp(Buffer.from(text, 'ascii'));
 }
 
 function cat(parts) {
+  var i;
+  if (!Array.isArray(parts)) errors.fail('encoding', 'concat needs parts');
+  for (i = 0; i < parts.length; i += 1) {
+    if (!Buffer.isBuffer(parts[i])) errors.fail('encoding', 'concat needs Buffers');
+  }
   return Buffer.concat(parts);
 }
 
@@ -102,6 +127,8 @@ function parseM1(buf) {
 }
 
 function encodeM1(pId, np) {
+  needBuf(pId, ID_LEN, 'P_id');
+  needBuf(np, NONCE_LEN, 'nonce');
   return cat([u8(VERSION), u16be(SUITE), label('M1'), lp(pId), np]);
 }
 
@@ -117,6 +144,8 @@ function parseM2(buf) {
 }
 
 function encodeM2(dId, nd) {
+  needBuf(dId, ID_LEN, 'D_id');
+  needBuf(nd, NONCE_LEN, 'nonce');
   return cat([u8(VERSION), u16be(SUITE), label('M2'), lp(dId), nd]);
 }
 
@@ -129,6 +158,8 @@ function parseM3(buf) {
 }
 
 function encodeM3(ck, cp) {
+  needBuf(ck, COMMIT_LEN, 'Ck');
+  needBuf(cp, COMMIT_LEN, 'Cp');
   return cat([label('M3'), ck, cp]);
 }
 
@@ -140,6 +171,7 @@ function parseM4(buf) {
 }
 
 function encodeM4(cd) {
+  needBuf(cd, COMMIT_LEN, 'Cd');
   return cat([label('M4'), cd]);
 }
 
@@ -151,10 +183,12 @@ function parseM5(buf) {
 }
 
 function encodeM5(xp) {
+  needBuf(xp, X_LEN, 'Xp');
   return cat([label('M5'), xp]);
 }
 
 function parseM6(buf, ekLength) {
+  needCount(ekLength, 'encapsulation length');
   var tag = takeLabel(buf, 0, 'M6');
   var xd = takeFixed(buf, tag.offset, X_LEN);
   var md = takeFixed(buf, xd.offset, ekLength);
@@ -163,18 +197,23 @@ function parseM6(buf, ekLength) {
 }
 
 function encodeM6(xd, md) {
+  needBuf(xd, X_LEN, 'Xd');
+  needBuf(md, EK_LEN, 'Md');
   return cat([label('M6'), xd, md]);
 }
 
 function parseM7(buf, ctLength) {
+  needCount(ctLength, 'ciphertext length');
   var tag = takeLabel(buf, 0, 'M7');
   var ct = takeFixed(buf, tag.offset, ctLength);
-  var maskedM = takeFixed(buf, ct.offset, 32);
+  var maskedM = takeFixed(buf, ct.offset, MASK_LEN);
   finish(buf, maskedM.offset);
   return { ct: ct.value, maskedM: maskedM.value };
 }
 
 function encodeM7(ct, maskedM) {
+  needBuf(ct, CT_LEN, 'ct');
+  needBuf(maskedM, MASK_LEN, 'masked_m');
   return cat([label('M7'), ct, maskedM]);
 }
 
@@ -186,6 +225,7 @@ function parseM8(buf) {
 }
 
 function encodeM8(confirmP) {
+  needBuf(confirmP, CONFIRM_LEN, 'confirm_p');
   return cat([label('M8'), confirmP]);
 }
 
@@ -197,6 +237,7 @@ function parseM9(buf) {
 }
 
 function encodeM9(confirmD) {
+  needBuf(confirmD, CONFIRM_LEN, 'confirm_d');
   return cat([label('M9'), confirmD]);
 }
 
@@ -208,6 +249,8 @@ module.exports = {
   COMMIT_LEN: COMMIT_LEN,
   X_LEN: X_LEN,
   CONFIRM_LEN: CONFIRM_LEN,
+  EK_LEN: EK_LEN,
+  CT_LEN: CT_LEN,
   u8: u8,
   u16be: u16be,
   lp: lp,
