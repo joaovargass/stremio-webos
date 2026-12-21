@@ -248,7 +248,6 @@
         var delta = ARROWS[code];
         if (delta) {
             event.preventDefault();
-            shell.stopRetryClock();
             moveFocus(delta);
             return;
         }
@@ -266,6 +265,8 @@
             return;
         }
         if (state.mode === 'retry') {
+            // Any remote key shows the viewer is present, so the countdown stops
+            if (state.retryTimer) shell.stopRetryClock();
             onRetryKey(code, event);
             return;
         }

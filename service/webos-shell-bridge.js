@@ -73,14 +73,15 @@
     }
 
     // The parent origin from the frame's ancestor chain; the referrer is only a fallback.
-    // Returns '' when it is unknown.
+    // Returns '' when it is unknown, and "null" for a parent not served over http(s):
+    // Chrome lists a file:// parent as "file://" while its messages carry the "null" origin.
     function parentOrigin() {
         var ancestors = window.location.ancestorOrigins;
-        var ref = ancestors && ancestors.length ? ancestors[0] : document.referrer;
+        var listed = ancestors && ancestors.length ? ancestors[0] : '';
         var parsed;
-        if (!ref) return '';
-        if (ancestors && ancestors.length) return ref;
-        try { parsed = new URL(ref); } catch (err) { return ''; }
+        if (listed) return /^https?:/.test(listed) ? listed : 'null';
+        if (!document.referrer) return '';
+        try { parsed = new URL(document.referrer); } catch (err) { return ''; }
         return parsed.origin;
     }
 
