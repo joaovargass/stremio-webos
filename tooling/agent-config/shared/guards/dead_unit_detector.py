@@ -35,19 +35,19 @@ def classify(
         return "no final verdict"
     lines = final.splitlines()
     # Status reports end with "blocked: none" after the verdict or instead of it.
-    if any(NOTHING_BLOCKED.search(line) for line in lines):
-        return None
-    verdict = next((line for line in reversed(lines) if finish.VERDICT.match(line)), "")
+    quiet = [line for line in lines if not NOTHING_BLOCKED.search(line)]
+    verdict = next((line for line in reversed(quiet) if finish.VERDICT.match(line)), "")
     if not verdict:
-        return "no final DONE/PASS/FAIL/BLOCKED verdict"
-    reason = verdict.partition(":")[2].strip()
-    if verdict.strip(" *_`").upper().startswith("BLOCKED") and (not reason or finish.EARLY_STOP.search(verdict)):
+        return None if len(quiet) < len(lines) else "no final DONE/PASS/FAIL/BLOCKED verdict"
+    # A context-budget claim is not an outside blocker, whatever other words it carries.
+    early = verdict.strip(" *_`").upper().startswith("BLOCKED") and "context" in verdict.lower()
+    if early or not finish._is_verdict(verdict):
         return "BLOCKED without an external blocker"
     return None
 
 
-def _report_done(conn: sqlite3.Connection, thread_id: str) -> bool:
-    """Return True when the report named in the launch brief ends with a verdict."""
+def _report_done(conn: sqlite3.Connection, thread_id: str, since: str) -> bool:
+    """Return True when this run wrote the briefed report and it ends with a verdict."""
     messages = []
     for (payload,) in conn.execute(
         "SELECT payload_json FROM orchestration_v2_projection_messages WHERE thread_id=? AND role='user' "
@@ -59,8 +59,16 @@ def _report_done(conn: sqlite3.Connection, thread_id: str) -> bool:
     briefs = finish._launch_briefs(messages) or [text for _, text in first]
     if not briefs:
         return False
-    report = finish._select_brief(briefs, finish.PROJECT)[1]
-    return bool(report and report.is_file() and finish._is_verdict(finish._last_line(report)))
+    try:
+        report = finish._select_brief(briefs, finish.PROJECT)[1]
+        if not report or not report.is_file():
+            return False
+        # A report left by an earlier run on the same path proves nothing about this one.
+        if since and report.stat().st_mtime < dt.datetime.fromisoformat(since).timestamp():
+            return False
+        return finish._is_verdict(finish._last_line(report))
+    except (OSError, ValueError):
+        return False
 
 
 def _text(payload: str | None) -> str:
@@ -118,10 +126,10 @@ def ended_children(parent: str, db: Path) -> list[tuple[str, str | None, int, bo
             ).fetchone()
             kept = [line.strip() for line in _text(message and message[0]).splitlines() if line.strip()]
             # A verdict may open the reply or close it.
-            final = "\n".join(kept[:1] + kept[1:][-TAIL_LINES:]) or None
+            final = "\n".join(kept[:2] + kept[2:][-TAIL_LINES:]) or None
             is_error = str(status).lower() in {"failed", "errored"}
             label = " ".join(str(title or "untitled delegated unit").split())[:80]
-            output.append((label, final, actions, is_error, _report_done(conn, cid)))
+            output.append((label, final, actions, is_error, _report_done(conn, cid, str(latest_user[0] or "") if latest_user else "")))
         return output
 
 
