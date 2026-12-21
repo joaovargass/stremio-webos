@@ -1,5 +1,6 @@
-// Loads first, before every other script of index.html. Fills the few standard APIs that the Samsung Tizen 5.0 engine
-// (Chromium 63) lacks and that the bundled Stremio code calls without feature detection or without its own polyfill.
+// Loads first, before every other script of index.html, and is prepended to v5-worker.js because a page script
+// does not run in the video worker. Fills the few standard APIs that the Samsung Tizen 5.0 engine (Chromium 63)
+// lacks and that the bundled Stremio code calls without feature detection or without its own polyfill.
 // Each fill is skipped when the engine already has the API, so it does nothing on newer engines.
 (function (root) {
     'use strict';

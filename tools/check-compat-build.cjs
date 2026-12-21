@@ -1,17 +1,37 @@
 #!/usr/bin/env node
 "use strict";
 
-// Build gate for the old-engine support of the page: the compat script ships in service/www, runs before every other
-// script, and no stylesheet uses CSS cascade layers (Chromium 63 drops a whole @layer block, so its rules would be lost).
+// Build gate for Chromium 63: the compat script ships first, the video worker carries the same fill,
+// no stylesheet uses cascade layers, and every samsung-m63 finding in the built tree is polyfilled
+// or on the allowlist below.
 
 const fs = require("node:fs");
 const path = require("node:path");
+const { spawnSync } = require("node:child_process");
 
 const COMPAT = "webos-compat.js";
+const WORKER = "v5-worker.js";
 const SCRIPT_TAG = /<script\b[^>]*>/gi;
 const LAYER_RULE = /@layer\b/;
-// css-loader builds the wrapper at run time, only for a stylesheet that declares a layer: not an @layer rule in the output
 const LAYER_RUNTIME = /@layer"\.concat\(/;
+const ASSET = /\.(css|js|html)$/;
+
+// Findings the page or worker fill covers after this gate's other checks pass.
+const POLYFILLED = {
+  "js/global-this": "webos-compat.js defines globalThis on the page and at the top of v5-worker.js",
+  "js/promise-all-settled": "webos-compat.js defines Promise.allSettled before the bundle",
+};
+
+// Remaining scanner hits that Chromium 63 boot proved safe. Keep this list small and named.
+const ALLOWLIST = {
+  "js/array-flat": "core-js Array.flat/flatMap is required in the same webpack module before each call; Chromium 63 boot shows both methods",
+  "js/from-entries": "core-js Object.fromEntries is required before the router calls; the persisted-store call is inside try/catch",
+  "js/replace-all": "core-js String.prototype.replaceAll is required in the same module before the catalog key call",
+  "js/queue-microtask": "core-js queueMicrotask is required in the same module before the query-library calls",
+  "js/abort-controller": "hls.js uses AbortController only after canUseFetch sees the constructor; otherwise it keeps the XHR loader",
+  "js/fetch-signal": "the tracks request builds a signal only when AbortController exists",
+  "css/layer": "css-loader emits the @layer wrapper only for a stylesheet that declares a layer; no built stylesheet does",
+};
 
 const failures = [];
 
@@ -39,8 +59,26 @@ function checkCompatFirst(root, relativePath) {
   if (/\b(defer|async|type=)/i.test(first)) failures.push(`${relativePath}: ${COMPAT} must load synchronously`);
 }
 
-function listAssets(dir) {
-  return fs.readdirSync(dir).filter((name) => /\.(css|js|html)$/.test(name)).map((name) => path.join(dir, name));
+function checkWorkerFill(root) {
+  const source = read(path.join(root, "service", COMPAT));
+  const worker = read(path.join(root, "service", "www", WORKER));
+  if (!worker) {
+    failures.push(`Missing service/www/${WORKER}`);
+    return;
+  }
+  if (!source) return;
+  if (!worker.subarray(0, source.length).equals(source)) {
+    failures.push(`service/www/${WORKER} must start with service/${COMPAT}`);
+  }
+}
+
+function listAssets(dir, files) {
+  for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, ent.name);
+    if (ent.isDirectory()) listAssets(full, files);
+    else if (ent.isFile() && ASSET.test(ent.name)) files.push(full);
+  }
+  return files;
 }
 
 function checkNoLayerRules(root) {
@@ -49,9 +87,37 @@ function checkNoLayerRules(root) {
     failures.push("Missing service/www");
     return;
   }
-  for (const file of listAssets(wwwDir)) {
+  for (const file of listAssets(wwwDir, [])) {
     const text = String(fs.readFileSync(file)).replace(new RegExp(LAYER_RUNTIME.source, "g"), "");
     if (LAYER_RULE.test(text)) failures.push(`${path.relative(root, file)} contains an @layer rule`);
+  }
+}
+
+function scanBuiltTree(root) {
+  const scanner = path.join(__dirname, "target-profiles", "check_profiles.mjs");
+  const wwwDir = path.join(root, "service", "www");
+  const ran = spawnSync(process.execPath, [scanner, "--profile", "samsung-m63", "--json", wwwDir], {
+    encoding: "utf8",
+  });
+  if (ran.error) {
+    failures.push(`profile scan failed: ${ran.error.message}`);
+    return;
+  }
+  let report;
+  try {
+    report = JSON.parse(ran.stdout);
+  } catch (_err) {
+    failures.push("profile scan did not return JSON");
+    return;
+  }
+  if (report.error) {
+    failures.push(`profile scan: ${report.error}`);
+    return;
+  }
+  for (const finding of report.findings || []) {
+    if (POLYFILLED[finding.rule] || ALLOWLIST[finding.rule]) continue;
+    const col = finding.column != null ? `:${finding.column}` : "";
+    failures.push(`${finding.file}:${finding.line}${col} ${finding.rule} is neither polyfilled nor allowlisted`);
   }
 }
 
@@ -60,14 +126,16 @@ function main() {
   checkCompatShipped(root);
   checkCompatFirst(root, "service/index.html");
   checkCompatFirst(root, "service/www/index.html");
+  checkWorkerFill(root);
   checkNoLayerRules(root);
+  scanBuiltTree(root);
 
   if (failures.length > 0) {
     for (const failure of failures) console.error(`ERROR: ${failure}`);
     process.exitCode = 1;
     return;
   }
-  console.log("compat check passed: compat script first, no @layer rules in the bundle");
+  console.log("compat check passed: fills shipped, worker covered, samsung-m63 findings polyfilled or allowlisted");
 }
 
 main();

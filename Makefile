@@ -134,6 +134,8 @@ service/www/.build-$(VIDAA_REF).stamp: $(SERVER_STAMP) $(PATCH_DEPS) patches ser
 		fi; \
 	done; \
 	if grep -rq '__WEBOS_APP_ID__' "$$www"; then echo "ERROR: app id placeholder left in www" >&2; exit 1; fi; \
+	{ cat service/webos-compat.js; printf '\n'; cat "$$www/v5-worker.js"; } > "$$www/v5-worker.compat.js" || exit 1; \
+	mv "$$www/v5-worker.compat.js" "$$www/v5-worker.js" || exit 1; \
 	python3 tools/apply-palette.py "$$www"; \
 	python3 tools/apply-brand.py "$$www"; \
 	rm -rf service/.www.new; \
