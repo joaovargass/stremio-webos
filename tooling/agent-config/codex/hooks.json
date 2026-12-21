@@ -24,7 +24,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -B -I \"__LG_TV_HOME__/Desktop/Agents General/10-2026/lg-tv/tmp/stremio-webos25/tools/agent-hooks/emit_standing_context.py\" --provider codex",
+            "command": "python3 -B -I \"__LG_TV_HOME__/Desktop/Agents General/10-2026/lg-tv/tmp/stremio-webos25/tools/agent-hooks/emit_standing_context.py\" --provider codex --prompt-input",
             "timeout": 10,
             "statusMessage": "Loading the project standing context"
           }

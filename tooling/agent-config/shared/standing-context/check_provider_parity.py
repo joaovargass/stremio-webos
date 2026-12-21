@@ -15,6 +15,7 @@ import shlex
 import subprocess
 import sys
 import tempfile
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -276,6 +277,41 @@ def check_opencode() -> list[Result]:
     ]
 
 
+def check_codex_trust() -> Result:
+    """Every project hook of Codex is trusted; Codex silently skips the others."""
+    # hooks/list of the app server reports the trust state without printing the user config.
+    root = str(get_project())
+    messages = [
+        {"id": 0, "method": "initialize", "params": {"clientInfo": {"name": "parity", "title": "parity", "version": "1"}}},
+        {"method": "initialized"},
+        {"id": 1, "method": "hooks/list", "params": {"cwds": [root]}},
+    ]
+    proc = subprocess.Popen(
+        ["codex", "app-server"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL, text=True, cwd=root,
+    )
+    watchdog = threading.Timer(40, proc.kill)
+    watchdog.start()
+    hooks: list[dict] = []
+    try:
+        for message in messages:
+            proc.stdin.write(json.dumps(message) + "\n")
+        proc.stdin.flush()
+        for line in proc.stdout:
+            reply = json.loads(line)
+            if reply.get("id") == 1:
+                hooks = [h for e in reply.get("result", {}).get("data", []) for h in e.get("hooks", [])]
+                break
+    finally:
+        watchdog.cancel()
+        proc.kill()
+    mine = [h for h in hooks if str(get_project() / ".codex" / "hooks.json") in h.get("key", "")]
+    stale = [h["key"].split("hooks.json:")[-1] for h in mine if h.get("trustStatus") != "trusted"]
+    ok = bool(mine) and not stale
+    detail = f"{len(mine)} hooks" if ok else ("no hooks listed" if not mine else "not trusted: " + ", ".join(stale))
+    return Result("codex project hooks trusted", "PASS" if ok else "FAIL", detail)
+
+
 def run_check(name: str, fn) -> list[Result]:
     """Run one check callable and convert failures into FAIL rows."""
     try:
@@ -296,6 +332,7 @@ def main() -> int:
         ("root AGENTS.md generated block equals renderer", check_agents_size),
         ("claude provider", check_claude),
         ("codex provider", check_codex),
+        ("codex project hooks trusted", check_codex_trust),
         ("cursor provider", check_cursor),
         ("opencode provider", check_opencode),
     ):

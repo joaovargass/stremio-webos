@@ -1255,6 +1255,14 @@ tmp/stremio-webos25/harness/implementation/cinder-rename-notes.md	notes	Implemen
 tmp/stremio-webos25/harness/implementation/cinder-rename-evidence.md	evidence	Validation evidence for the BombaFlix identifier rename	unit	transient	
 tmp/stremio-webos25/harness/implementation/guest-login-fix-notes.md	notes	Worker notes for guest-login review fixes	guest-login-fix unit	transient	
 tmp/stremio-webos25/harness/implementation/guest-login-fix-evidence.md	evidence	Per-finding verdicts and Chromium 68 proof for guest-login review fixes	guest-login-fix unit	transient	
+tmp/stremio-webos25/harness/implementation/prompt-hook-noise-notes.md	documentation	Implementation notes for prompt hook context classification	unit	permanent	
+tmp/stremio-webos25/harness/implementation/prompt-hook-noise-evidence.md	evidence	Verification evidence for prompt hook context classification	unit	permanent	
+tmp/stremio-webos25/harness/implementation/emit_standing_context.py.bak	backup	Pre-edit backup of standing context renderer	unit	transient	
+tmp/stremio-webos25/harness/implementation/prompt-research.sh.bak	backup	Pre-edit backup of Claude prompt hook	unit	transient	
+tmp/stremio-webos25/harness/implementation/source-prompt-research.sh.bak	backup	Pre-edit source Claude prompt hook	unit	transient	
+tmp/stremio-webos25/harness/implementation/source-codex-hooks.json.bak	backup	Pre-edit source Codex hook config	unit	transient	
+tmp/stremio-webos25/harness/implementation/pairing-wiring-split-notes.md	notes	Worker notes for SAS-HYBRID-8 pairing product-wiring unit split	pairing-wiring-split unit	transient	Planning only; product files not edited
+tmp/stremio-webos25/harness/implementation/pairing-wiring-split.md	report	Implementation unit split for remaining SAS-HYBRID-8 pairing product-wiring gaps	pairing-wiring-split unit	transient	Units of at most 30 minutes; product files not edited
 tmp/stremio-webos25/harness/**	harness data	Gate, TV batch, tests and run data (first match wins: earlier specific rows keep their own lifecycle)	orchestrator	transient	classified at the reorganization: used by the final plan or deleted
 tmp/stremio-webos25/shots/**	evidence	Screenshots of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
 tmp/stremio-webos25/videos/**	evidence	Videos of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted

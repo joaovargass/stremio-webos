@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import os
+import json
 import re
 import subprocess
 import sys
@@ -103,6 +104,28 @@ def render_for(provider: str) -> str:
     return body
 
 
+def render_prompt(provider: str, raw_input: str) -> tuple[str, str]:
+    """Choose compact context only for explicitly marked delegated prompts."""
+    full = render_for(provider)
+    try:
+        payload = json.loads(raw_input)
+        prompt = payload.get("prompt") if isinstance(payload, dict) else None
+        if not isinstance(prompt, str):
+            return full, "full-malformed-or-unclassified"
+    except (json.JSONDecodeError, TypeError):
+        return full, "full-malformed-or-unclassified"
+    if not prompt.startswith(("[T3 Code:", "Delegated task node:")):
+        return full, "full-owner-or-unclassified"
+    # The same prefixes reach the orchestrator and workers, so the text names no role for either.
+    compact = (
+        "STANDING RULES (short form): full rules are in AGENTS.md and "
+        "tmp/stremio-webos25/tools/agent-hooks/provider-agnostic-standing-context.md.\n"
+        "ROLE: orchestrator rules apply unless your task text says `ROLE: delegated worker`.\n"
+        "Never read credential files; .opencode/state/tv-mode.json decides whether any TV command runs.\n"
+    )
+    return compact + live_lanes(), "compact-delegated"
+
+
 def install_block(target: Path) -> None:
     """Write the instruction-file block into a file between fixed markers.
 
@@ -174,6 +197,7 @@ def main() -> int:
     parser.add_argument("--install-block", type=Path)
     parser.add_argument("--hook-name", help="kebab-case hook name; when set, one invocation line is written")
     parser.add_argument("--hook-trigger", help="event and matcher recorded with --hook-name")
+    parser.add_argument("--prompt-input", action="store_true", help="read hook JSON from stdin and classify its prompt")
     args = parser.parse_args()
     if bool(args.hook_name) != bool(args.hook_trigger):
         parser.error("--hook-name and --hook-trigger are used together")
@@ -186,7 +210,12 @@ def main() -> int:
             return 0
         if not args.provider:
             parser.error("--provider or --install-block is required")
-        sys.stdout.write(render_for(args.provider))
+        if args.prompt_input:
+            rendered, classification = render_prompt(args.provider, sys.stdin.read())
+            sys.stdout.write(rendered)
+        else:
+            rendered, classification = render_for(args.provider), "full"
+            sys.stdout.write(rendered)
     except EmitError as exc:
         if record:
             record_invocation(args.hook_name, args.hook_trigger, "error", f"render failed: {exc}", started)
@@ -198,7 +227,7 @@ def main() -> int:
         sys.stderr.write(f"emit_standing_context: {exc}\n")
         return 1 if args.install_block else 0
     if record:
-        record_invocation(args.hook_name, args.hook_trigger, "allow", f"standing context rendered for {args.provider}", started)
+        record_invocation(args.hook_name, args.hook_trigger, "allow", f"standing context {classification} for {args.provider}", started)
     return 0
 
 
