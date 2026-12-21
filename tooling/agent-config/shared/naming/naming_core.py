@@ -71,6 +71,8 @@ STOPWORDS = frozenset(
 
 OK_KINDS = frozenset({"named", "exempt"})
 
+PROSE_NAME_WORDS = 8
+
 @dataclass(frozen=True)
 class Hit:
     """One code occurrence or one finding.
@@ -311,14 +313,17 @@ def registered_item(before: str, registered: str) -> str:
     return ""
 
 
-def name_before(text: str, open_at: int, in_table: bool = False, registered: str = "") -> str:
-    """Return the name written just before a parenthesis: its last eight words after a separator.
+def name_before(
+    text: str, open_at: int, in_table: bool = False, registered: str = "", name_words: int = 0
+) -> str:
+    """Return the name written just before a parenthesis: its last words after a separator.
 
     Args:
         text: The line or cell.
         open_at: Index of the opening parenthesis.
         in_table: True in a table cell, where the name may cite a code in its own text.
         registered: The registry name of the code, or an empty string when none is known.
+        name_words: Word count of the longest registered name of the code, in any language; 0 when unknown.
 
     Returns:
         The name, or an empty string when no name of two or more words precedes it.
@@ -339,9 +344,9 @@ def name_before(text: str, open_at: int, in_table: bool = False, registered: str
         segment = segment[ends[-1].end() :]
     tokens = [t.strip("*_`#>[]") for t in segment.split()]
     tokens = [t for t in tokens if t]
-    # Prose keeps the last eight words; a table cell keeps all of its words, since a task title may be longer.
+    # Prose keeps the last eight words, or more when a registered name is longer; a table cell keeps all.
     if not in_table:
-        tokens = tokens[-8:]
+        tokens = tokens[-max(PROSE_NAME_WORDS, name_words) :]
     phrase = " ".join(tokens)
     if not is_name(phrase):
         return ""
@@ -362,7 +367,7 @@ def code_first(text: str, end: int) -> bool:
     return bool(match) and match.group(1).lower() not in STOPWORDS
 
 def classify(
-    text: str, start: int, end: int, in_table: bool = False, registered: str = ""
+    text: str, start: int, end: int, in_table: bool = False, registered: str = "", name_words: int = 0
 ) -> tuple[str, str]:
     """Classify one code occurrence in a text.
 
@@ -372,6 +377,7 @@ def classify(
         end: End index of the code.
         in_table: True when the text is a table cell.
         registered: The registry name of the code, or an empty string when none is known.
+        name_words: Word count of the longest registered name of the code, in any language; 0 when unknown.
 
     Returns:
         The finding (exempt, named, code_first or bare) and the name written beside the code.
@@ -381,7 +387,7 @@ def classify(
         return "exempt", ""
     open_at = paren_open(text, start, end)
     if open_at >= 0:
-        name = name_before(text, open_at, in_table, registered)
+        name = name_before(text, open_at, in_table, registered, name_words)
         if name:
             return "named", name
     if code_first(text, end):

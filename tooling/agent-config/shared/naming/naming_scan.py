@@ -178,14 +178,31 @@ def row_cells(line: str) -> list[str]:
 FENCE_ONLY_RE = re.compile(r"^(?P<fence>`{3,})\s*([\w.-]+)?\s*$")
 
 
+def longest_name_words(code: str, names: dict[str, str] | None, pt_names: dict[str, str] | None) -> int:
+    """Return the word count of the longest registered name of a code, English or Portuguese.
+
+    Args:
+        code: The code.
+        names: The English registry names by code, or None.
+        pt_names: The Portuguese registry names by code, or None.
+
+    Returns:
+        The largest word count, or 0 when the code has no registered name.
+    """
+    # Both languages count, because a written name may follow either registry name.
+    texts = ((names or {}).get(code, ""), (pt_names or {}).get(code, ""))
+    return max(len(text.split()) for text in texts)
+
+
 def scan_markdown(
-    lines: list[str], names: dict[str, str] | None = None
+    lines: list[str], names: dict[str, str] | None = None, pt_names: dict[str, str] | None = None
 ) -> list[tuple[int, str, str, str]]:
     """Classify the codes of a markdown file, skipping fenced code blocks.
 
     Args:
         lines: The lines of the file.
         names: The registry names by code, or None.
+        pt_names: The Portuguese registry names by code, or None.
 
     Returns:
         Tuples of line number, code, finding and name.
@@ -233,7 +250,9 @@ def scan_markdown(
             continue
         header = pending = None
         for start, end, code, _family in find_codes(raw):
-            finding, name = classify(raw, start, end, registered=(names or {}).get(code, ""))
+            registered = (names or {}).get(code, "")
+            words = longest_name_words(code, names, pt_names)
+            finding, name = classify(raw, start, end, registered=registered, name_words=words)
             rows.append((number, code, finding, name))
     return rows
 
@@ -324,7 +343,7 @@ def scan_file(
     """
     # Tab-separated files are read as tables; everything else as markdown or plain text.
     lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
-    rows = scan_tsv(lines, names) if path.suffix == ".tsv" else scan_markdown(lines, names)
+    rows = scan_tsv(lines, names) if path.suffix == ".tsv" else scan_markdown(lines, names, pt_names)
     return [make_hit(label, number, (code, finding, name), names, pt_names) for number, code, finding, name in rows]
 
 def load_pt_names(path: Path) -> dict[str, str]:

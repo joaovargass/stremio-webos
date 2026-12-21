@@ -405,6 +405,8 @@
         "aiInputMaxBytes": 65536,
         "aiOutputMaxBytes": 65536,
         "aiFallbackBudgetMs": 200,
+        "aiAnswerMaxTokens": 900,
+        "aiTemperature": 0.4,
         "billboardTitles": 6,
         "fatigueAfter": 6,
         "weights": {

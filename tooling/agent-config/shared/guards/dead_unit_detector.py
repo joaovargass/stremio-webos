@@ -16,6 +16,7 @@ import subagent_cap_state as state
 import unit_finish_gate as finish
 
 TAIL_LINES = 3
+RESOLUTIONS = HERE / "dead-unit-resolutions.tsv"
 # Cancelled, interrupted and killed children were stopped on purpose; they are relaunched, not pinged.
 ENDED_STATUSES = ("completed", "errored", "failed")
 NOTHING_BLOCKED = re.compile(r"blocked\W*:\s*(?:none|nothing|nada|nenhum)", re.IGNORECASE)
@@ -44,6 +45,30 @@ def classify(
     if early or not finish._is_verdict(verdict):
         return "BLOCKED without an external blocker"
     return None
+
+
+def load_resolved(path: Path) -> dict[str, str]:
+    """Read resolution records and return thread id to evidence path, keeping only provable ones.
+
+    Each data line holds thread id, resolved by, evidence path and reason, separated by tabs.
+    A record counts only when its evidence path is non-empty and exists on disk.
+    """
+    resolved = {}
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return resolved
+    for line in lines:
+        if not line.strip() or line.startswith("#"):
+            continue
+        fields = [field.strip() for field in line.split("\t")]
+        if len(fields) < 4 or not fields[0] or not fields[2]:
+            continue
+        evidence = Path(fields[2])
+        candidates = [evidence] if evidence.is_absolute() else [finish.TASK_ROOT / evidence, finish.PROJECT / evidence]
+        if any(candidate.exists() for candidate in candidates):
+            resolved[fields[0]] = fields[2]
+    return resolved
 
 
 def _report_done(conn: sqlite3.Connection, thread_id: str, since: str) -> bool:
@@ -81,7 +106,7 @@ def _text(payload: str | None) -> str:
     return text if isinstance(text, str) else ""
 
 
-def ended_children(parent: str, db: Path) -> list[tuple[str, str | None, int, bool, bool]]:
+def ended_children(parent: str, db: Path) -> list[tuple[str, str, str | None, int, bool, bool]]:
     """Read recent direct ended children, omitting threads already followed up or replaced."""
     uri = f"{db.resolve().as_uri()}?mode=ro"
     with sqlite3.connect(uri, uri=True, timeout=2) as conn:
@@ -129,7 +154,7 @@ def ended_children(parent: str, db: Path) -> list[tuple[str, str | None, int, bo
             final = "\n".join(kept[:2] + kept[2:][-TAIL_LINES:]) or None
             is_error = str(status).lower() in {"failed", "errored"}
             label = " ".join(str(title or "untitled delegated unit").split())[:80]
-            output.append((label, final, actions, is_error, _report_done(conn, cid, str(latest_user[0] or "") if latest_user else "")))
+            output.append((cid, label, final, actions, is_error, _report_done(conn, cid, str(latest_user[0] or "") if latest_user else "")))
         return output
 
 
@@ -139,6 +164,8 @@ def main() -> int:
     parser.add_argument("--db", type=Path, default=state.T3_STATE_DEFAULT)
     parser.add_argument("--summary", action="store_true")
     parser.add_argument("--limit", type=int, default=4)
+    parser.add_argument("--resolutions", type=Path, default=RESOLUTIONS)
+    parser.add_argument("--ids", action="store_true", help="print the thread id after each title")
     args = parser.parse_args()
     found = []
     try:
@@ -146,10 +173,11 @@ def main() -> int:
     except (sqlite3.Error, OSError) as error:
         print(f"dead unit check skipped: {type(error).__name__}", file=sys.stderr)
         return 0
-    for child, final, actions, error, report_done in ended:
+    resolved = load_resolved(args.resolutions)
+    for cid, child, final, actions, error, report_done in ended:
         reason = classify(final, actions, error, report_done)
-        if reason:
-            found.append((child, reason))
+        if reason and cid not in resolved:
+            found.append((f"{child} [{cid}]" if args.ids else child, reason))
     if args.summary:
         print(f"recent_direct_ended={len(ended)} suspected={len(found)}")
     elif found:

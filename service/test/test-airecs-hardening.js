@@ -177,9 +177,9 @@ function burstChecks(suite) {
 function limitChecks(suite) {
   suite.ok('the defaults in the service and in tweaks.json are the documented ones', function () {
     var api = load({}, function () { return answer(''); }).api;
-    var expected = { providerTimeoutMs: 240000, retryMax: 2, retryBackoffMs: 250, inputMaxBytes: 65536, outputMaxBytes: 65536, fallbackBudgetMs: 200 };
+    var expected = { providerTimeoutMs: 240000, retryMax: 2, retryBackoffMs: 250, inputMaxBytes: 65536, outputMaxBytes: 65536, fallbackBudgetMs: 200, answerMaxTokens: 900, temperature: 0.4 };
     assert.deepStrictEqual(JSON.parse(JSON.stringify(api.DEFAULT_LIMITS)), expected);
-    var map = { providerTimeoutMs: 'aiProviderTimeoutMs', retryMax: 'aiRetryMax', retryBackoffMs: 'aiRetryBackoffMs', inputMaxBytes: 'aiInputMaxBytes', outputMaxBytes: 'aiOutputMaxBytes', fallbackBudgetMs: 'aiFallbackBudgetMs' };
+    var map = { providerTimeoutMs: 'aiProviderTimeoutMs', retryMax: 'aiRetryMax', retryBackoffMs: 'aiRetryBackoffMs', inputMaxBytes: 'aiInputMaxBytes', outputMaxBytes: 'aiOutputMaxBytes', fallbackBudgetMs: 'aiFallbackBudgetMs', answerMaxTokens: 'aiAnswerMaxTokens', temperature: 'aiTemperature' };
     Object.keys(map).forEach(function (name) { assert.strictEqual(TWEAKS[map[name]], expected[name], map[name]); });
     assert.ok(TWEAKS.aiProviderTimeoutMs < TWEAKS.aiTimeoutMs && TWEAKS.aiTimeoutMs < TWEAKS.aiDeadlineMs, 'provider < TV request < TV deadline');
   });
@@ -193,8 +193,25 @@ function limitChecks(suite) {
     assert.strictEqual(lim.outputMaxBytes, 65536);
     assert.strictEqual(lim.providerTimeoutMs, 600000);
     assert.strictEqual(lim.fallbackBudgetMs, 200);
+    var sampling = api.limitsFrom({ limits: { temperature: 9, answerMaxTokens: 1 } });
+    assert.strictEqual(sampling.temperature, 2);
+    assert.strictEqual(sampling.answerMaxTokens, 16);
+    assert.strictEqual(api.limitsFrom({ limits: { temperature: 0.7 } }).temperature, 0.7);
+    assert.strictEqual(api.limitsFrom({ limits: { temperature: '0.7' } }).temperature, 0.4);
     [null, 'x', [], 7].forEach(function (value) { assert.strictEqual(api.limitsFrom({ limits: value }).retryMax, 1); });
   });
+  suite.ok('the TV job body carries the tweaks limits and drops limits sent by the page', function () {
+    var text = JSON.stringify({ period: 'daily', limits: { retryMax: 99, evil: 1 }, candidates: [] });
+    var sent = JSON.parse(routes.withLimits(text, TWEAKS));
+    assert.deepStrictEqual(sent.limits, { providerTimeoutMs: 240000, retryMax: 2, retryBackoffMs: 250, inputMaxBytes: 65536, outputMaxBytes: 65536, fallbackBudgetMs: 200, answerMaxTokens: 900, temperature: 0.4 });
+    assert.strictEqual(sent.period, 'daily');
+    assert.deepStrictEqual(JSON.parse(routes.withLimits(text, {})).limits, {});
+    assert.strictEqual(routes.withLimits('not json', TWEAKS), 'not json');
+    assert.strictEqual(routes.withLimits('[1]', TWEAKS), '[1]');
+  });
+}
+
+function timingChecks(suite) {
   later('retryMax bounds the attempts on server errors and a refusal is never retried', function () {
     var run = function (retryMax, status) {
       var loaded = load({}, function () { return answer('boom', status); });
@@ -216,6 +233,18 @@ function limitChecks(suite) {
       assert.ok(took >= 140 && took < 1500, String(took));
     });
   });
+  later('the fallback is answered inside the fallback budget and the log says so', function () {
+    var loaded = load({}, function () { return answer('prose, not json'); });
+    var started = Date.now();
+    return loaded.api.recommend(body({ limits: { fallbackBudgetMs: 200 } })).then(function (out) {
+      assert.ok(Date.now() - started < 200);
+      assert.deepStrictEqual(out.rows, []);
+      assert.ok(loaded.logs.some(function (line) { return /answered in \d+ of 200 ms/.test(line); }));
+    });
+  });
+}
+
+function promptChecks(suite) {
   suite.ok('the prompt is trimmed to the input cap and an impossible cap is refused', function () {
     var api = load({}, function () { return answer(''); }).api;
     var big = []; for (var i = 0; i < 150; i++) big.push(Object.assign({}, CANDIDATES[0], { id: 'tt' + (1000000 + i), name: 'N'.repeat(80) }));
@@ -235,23 +264,36 @@ function limitChecks(suite) {
       assert.strictEqual(out.fallback, 'rejected');
     });
   });
-  later('the fallback is answered inside the fallback budget and the log says so', function () {
-    var loaded = load({}, function () { return answer('prose, not json'); });
-    var started = Date.now();
-    return loaded.api.recommend(body({ limits: { fallbackBudgetMs: 200 } })).then(function (out) {
-      assert.ok(Date.now() - started < 200);
-      assert.deepStrictEqual(out.rows, []);
-      assert.ok(loaded.logs.some(function (line) { return /answered in \d+ of 200 ms/.test(line); }));
+}
+
+function inputChecks(suite) {
+  later('an unknown period is refused with 400 and never reaches the log or the prompt', function () {
+    var loaded = load({}, function () { return answer(VALID); });
+    var evil = 'daily\nFAKE LOG LINE sk-injected';
+    return Promise.all([settle(loaded.api.recommend(body({ period: evil }))), settle(loaded.api.recommend(body({ period: 7 }))), settle(loaded.api.recommend(body({ period: 'monthly' })))]).then(function (results) {
+      results.forEach(function (r) { assert.ok(!r.ok && r.err.status === 400 && /period/.test(r.err.message)); });
+      assert.strictEqual(loaded.calls.fetch, 0);
+      assert.ok(!loaded.logs.some(function (line) { return /FAKE LOG LINE/.test(line); }));
+      return Promise.all([settle(loaded.api.recommend(body({ period: 'weekly' }))), settle(loaded.api.recommend(body({ period: undefined })))]);
+    }).then(function (ok) { assert.ok(ok.every(function (r) { return r.ok; })); });
+  });
+  later('history engagement must be a number or absent', function () {
+    var loaded = load({}, function () { return answer(VALID); });
+    var withEngagement = function (value) { return body({ history: [{ name: 'A', type: 'movie', year: 2020, genres: [], engagement: value }] }); };
+    return Promise.all(['x', {}, NaN, [0.5], true].map(function (value) { return settle(loaded.api.recommend(withEngagement(value))); })).then(function (bad) {
+      bad.forEach(function (r) { assert.ok(!r.ok && r.err.status === 400 && /engagement/.test(r.err.message)); });
+      assert.strictEqual(loaded.calls.fetch, 0);
+      assert.ok(/watched 0%/.test(loaded.api.prompt(withEngagement(undefined))[1].content));
+      assert.ok(/watched 50%/.test(loaded.api.prompt(withEngagement(0.5))[1].content));
     });
   });
-  suite.ok('the TV job body carries the tweaks limits and drops limits sent by the page', function () {
-    var text = JSON.stringify({ period: 'daily', limits: { retryMax: 99, evil: 1 }, candidates: [] });
-    var sent = JSON.parse(routes.withLimits(text, TWEAKS));
-    assert.deepStrictEqual(sent.limits, { providerTimeoutMs: 240000, retryMax: 2, retryBackoffMs: 250, inputMaxBytes: 65536, outputMaxBytes: 65536, fallbackBudgetMs: 200 });
-    assert.strictEqual(sent.period, 'daily');
-    assert.deepStrictEqual(JSON.parse(routes.withLimits(text, {})).limits, {});
-    assert.strictEqual(routes.withLimits('not json', TWEAKS), 'not json');
-    assert.strictEqual(routes.withLimits('[1]', TWEAKS), '[1]');
+  later('the sampling options sent to the model come from the limits', function () {
+    var loaded = load({}, function () { return answer(VALID); });
+    var tuned = load({}, function () { return answer(VALID); });
+    return loaded.api.recommend(body()).then(function () {
+      assert.deepStrictEqual(loaded.calls.bodies[0].options, { temperature: 0.4, num_predict: 900 });
+      return tuned.api.recommend(body({ limits: { temperature: 1.2, answerMaxTokens: 300 } }));
+    }).then(function () { assert.deepStrictEqual(tuned.calls.bodies[0].options, { temperature: 1.2, num_predict: 300 }); });
   });
 }
 
@@ -260,6 +302,9 @@ validatorChecks(suite);
 redactionChecks(suite);
 burstChecks(suite);
 limitChecks(suite);
+timingChecks(suite);
+promptChecks(suite);
+inputChecks(suite);
 chain.then(function () {
   var sum = suite.summary();
   console.log(sum.passed + ' passed, ' + sum.failed + ' failed');

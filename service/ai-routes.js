@@ -37,8 +37,12 @@ var AI_LIMIT_KEYS = {
     retryBackoffMs: 'aiRetryBackoffMs',
     inputMaxBytes: 'aiInputMaxBytes',
     outputMaxBytes: 'aiOutputMaxBytes',
-    fallbackBudgetMs: 'aiFallbackBudgetMs'
+    fallbackBudgetMs: 'aiFallbackBudgetMs',
+    answerMaxTokens: 'aiAnswerMaxTokens',
+    temperature: 'aiTemperature'
 };
+// Limits that keep their fraction; every other limit is a whole number
+var AI_DECIMAL_LIMITS = ['temperature'];
 
 function withLimits(text, recs) {
     // The page's request plus the limits from tweaks.json; the computer clamps them, and limits sent by the page are dropped
@@ -48,7 +52,7 @@ function withLimits(text, recs) {
     var limits = {};
     Object.keys(AI_LIMIT_KEYS).forEach(function(name) {
         var value = recs[AI_LIMIT_KEYS[name]];
-        if (typeof value === 'number' && isFinite(value)) limits[name] = Math.floor(value);
+        if (typeof value === 'number' && isFinite(value)) limits[name] = AI_DECIMAL_LIMITS.indexOf(name) >= 0 ? value : Math.floor(value);
     });
     request.limits = limits;
     return JSON.stringify(request);
