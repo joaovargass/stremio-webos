@@ -8,7 +8,13 @@ pub const INNER_WIDTH: f64 = 1280.0;
 pub const INNER_HEIGHT: f64 = 800.0;
 
 pub fn resolve() -> Result<Url, String> {
-    let raw = std::env::var("CINDER_HOME_SERVER_URL").unwrap_or_default();
+    let raw = match std::env::var("CINDER_HOME_SERVER_URL") {
+        Ok(value) => value,
+        Err(std::env::VarError::NotPresent) => String::new(),
+        Err(std::env::VarError::NotUnicode(_)) => {
+            return Err("CINDER_HOME_SERVER_URL is not valid Unicode".into());
+        }
+    };
     let raw = raw.trim();
     if raw.is_empty() {
         parse(DEFAULT_URL)

@@ -15,13 +15,16 @@ pub fn print_config() {
 }
 
 pub fn run() {
-    tauri::Builder::default()
+    if let Err(err) = tauri::Builder::default()
         .setup(|app| {
             open_main_window(app)?;
             Ok(())
         })
         .run(tauri::generate_context!())
-        .expect("error while running BombaFlix");
+    {
+        eprintln!("error while running BombaFlix: {err}");
+        std::process::exit(1);
+    }
 }
 
 fn config_json() -> Result<String, String> {
