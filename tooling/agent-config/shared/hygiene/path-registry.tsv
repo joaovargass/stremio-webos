@@ -1330,6 +1330,9 @@ tmp/stremio-webos25/harness/implementation/offline-boot-notes.md	notes	Worker no
 tmp/stremio-webos25/harness/implementation/offline-boot-evidence.md	evidence	Host-only evidence for offline boot brand-asset verification (NT-004)	NT-004	permanent	
 tmp/stremio-webos25/harness/implementation/pairing-phone-page-notes.md	note	Worker notes for the served GET /pair phone page	Pairing phone page unit	transient	
 tmp/stremio-webos25/harness/implementation/pairing-phone-page-evidence.md	evidence	Evidence for the served GET /pair phone page	Pairing phone page unit	transient	
+tmp/stremio-webos25/harness/implementation/netflix-loggedin-map.md	document	Logged-in Netflix screen map	orchestrator	permanent	Route map and blocker state for logged-in Netflix audit.
+tmp/stremio-webos25/harness/implementation/plan-states-evidence.md	evidence	MASTER task status changes with 2026-12-21 evidence	plan-states unit	consolidate	
+tmp/stremio-webos25/harness/implementation/plan-states-notes.md	note	Handoff notes for MASTER task status alignment	plan-states unit	transient	
 tmp/stremio-webos25/harness/**	harness data	Gate, TV batch, tests and run data (first match wins: earlier specific rows keep their own lifecycle)	orchestrator	transient	classified at the reorganization: used by the final plan or deleted
 tmp/stremio-webos25/shots/**	evidence	Screenshots of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
 tmp/stremio-webos25/videos/**	evidence	Videos of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
@@ -1383,3 +1386,4 @@ tmp/stremio-webos25/agent-config/model-tiers.json	config	Model tier catalogue wi
 tmp/stremio-webos25/runs/periodic-audit-*/process-list.tsv	audit-run	Read-only process lists with parent, owner, location and command for scheduled audits	orchestrator	transient	Keep until the corresponding process findings are verified and folded into the audit record
 .opencode/instructions/**	agent configuration	OpenCode thin pointers to folder AGENTS.md and repository standards	path-scoped-rules unit	permanent	versioned copy in stremio-webos/tooling/agent-config
 tmp/stremio-webos25/guides/guia-addons.md	guide	Owner pt-BR steps to add, check and remove Stremio-protocol add-ons on the BombaFlix account	addon-guide worker	permanent	Includes ad-page copy-link steps; no unofficial catalog named
+tmp/stremio-webos25/<ROOT>/tmp/stremio-webos25/harness/implementation/netflix-loggedin-map.md	document	Logged-in Netflix screen map at literal hook path	orchestrator	transient	Duplicate location requested by stop-hook path interpolation.
