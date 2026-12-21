@@ -3,6 +3,7 @@
 (function () {
     var shared = window.__twkShared;
     var GUEST_KEY = 'guest-local-session';
+    var SAVED = 'twk.guest.saved';
     var SAVED_PROFILE = 'twk.guest.savedProfile';
     var SAVED_LIBRARY = 'twk.guest.savedLibrary';
     var LIBRARY = 'library_recent';
@@ -111,7 +112,7 @@
     }
 
     function isBackupKey(key) {
-        return key === SAVED_PROFILE || key === SAVED_LIBRARY;
+        return key === SAVED || key === SAVED_PROFILE || key === SAVED_LIBRARY;
     }
 
     function accountId(profile) {
@@ -119,40 +120,76 @@
         return String((auth.user && auth.user._id) || auth.key || '');
     }
 
-    function snapshotViewerData(profile) {
+    function libraryText(value) {
+        if (value == null || value === '') return EMPTY_LIBRARY;
+        return typeof value === 'string' ? value : JSON.stringify(value);
+    }
+
+    function liveLibraryEmpty() {
         var library = readStore(LIBRARY);
-        var prior = parseJson(readStore(SAVED_PROFILE), null);
-        // A leftover library of another account must not be restored into this one
-        if (prior && realAuth(profile.auth) && accountId(prior) !== accountId(profile)) removeItem(SAVED_LIBRARY);
-        if (realAuth(profile.auth) && !writeItem(SAVED_PROFILE, JSON.stringify(profile))) return false;
-        if (library && library !== EMPTY_LIBRARY && !writeItem(SAVED_LIBRARY, library)) return false;
+        return !library || library === EMPTY_LIBRARY;
+    }
+
+    function packedRecord(profile, library) {
+        return { accountId: accountId(profile), profile: profile, library: libraryText(library) };
+    }
+
+    function readBackup() {
+        var packed = parseJson(readStore(SAVED), null);
+        var profile = packed && packed.profile ? packed.profile : parseJson(readStore(SAVED_PROFILE), null);
+        if (!profile) return null;
+        return packedRecord(profile, packed && packed.profile ? packed.library : readStore(SAVED_LIBRARY));
+    }
+
+    function writeBackup(record) {
+        if (!record || !record.profile) return false;
+        if (!writeItem(SAVED, JSON.stringify(packedRecord(record.profile, record.library)))) return false;
+        removeItem(SAVED_PROFILE);
+        removeItem(SAVED_LIBRARY);
+        return true;
+    }
+
+    function restoreAllowed(live, backup) {
+        if (!backup) return false;
+        if (isGuestProfile(live) || !realAuth(live.auth)) return true;
+        return accountId(live) === backup.accountId && liveLibraryEmpty();
+    }
+
+    function adoptLiveAccount(profile) {
+        var backup = readBackup();
+        if (!backup || !realAuth(profile && profile.auth)) return true;
+        if (backup.accountId === accountId(profile)) return true;
+        return writeBackup(packedRecord(profile, readStore(LIBRARY)));
+    }
+
+    function snapshotViewerData(profile) {
+        var existing = realAuth(profile.auth) ? readBackup() : null;
+        var library = existing && existing.accountId === accountId(profile) && liveLibraryEmpty()
+            ? existing.library : readStore(LIBRARY);
+        if (realAuth(profile.auth) && !writeBackup(packedRecord(profile, library))) return false;
         return writeItem(LIBRARY, EMPTY_LIBRARY);
     }
 
     function restoreViewerData() {
-        var saved = readStore(SAVED_PROFILE);
-        var library = readStore(SAVED_LIBRARY);
-        if (saved == null && library == null) return true;
-        var profileOk = saved == null ? true : writeItem('profile', saved);
-        var libraryOk = library == null ? true : writeItem(LIBRARY, library);
-        if (!profileOk || !libraryOk) return false;
-        if (saved != null) removeItem(SAVED_PROFILE);
-        if (library != null) removeItem(SAVED_LIBRARY);
+        var backup = readBackup();
+        if (!backup) return true;
+        if (!restoreAllowed(readProfile(), backup)) return false;
+        if (!writeItem('profile', JSON.stringify(backup.profile))) return false;
+        if (!writeItem(LIBRARY, libraryText(backup.library))) return false;
+        removeItem(SAVED);
+        removeItem(SAVED_PROFILE);
+        removeItem(SAVED_LIBRARY);
         return true;
     }
 
     function recoverLeftoverBackup() {
-        var saved = readStore(SAVED_PROFILE);
-        var library = readStore(SAVED_LIBRARY);
-        var liveLib;
-        if (saved == null && library == null) return;
-        if (isGuest()) return;
-        if (realAuth(readProfile().auth)) {
-            liveLib = readStore(LIBRARY);
-            if (library != null && (!liveLib || liveLib === EMPTY_LIBRARY)) writeItem(LIBRARY, library);
-            return;
-        }
-        restoreViewerData();
+        var backup = readBackup();
+        var live = backup ? readProfile() : null;
+        if (!backup || isGuestProfile(live)) return;
+        if (!realAuth(live.auth)) restoreViewerData();
+        else if (accountId(live) === backup.accountId) {
+            if (liveLibraryEmpty()) writeItem(LIBRARY, libraryText(backup.library));
+        } else adoptLiveAccount(live);
     }
 
     function enterGuest() {
@@ -161,7 +198,11 @@
             go('#/home');
             return;
         }
-        if (!snapshotViewerData(profile) || !writeItem('profile', JSON.stringify(guestProfile(profile.settings)))) {
+        if (!snapshotViewerData(profile)) {
+            notify('login.guestFailed');
+            return;
+        }
+        if (!writeItem('profile', JSON.stringify(guestProfile(profile.settings)))) {
             restoreViewerData();
             notify('login.guestFailed');
             return;
@@ -180,24 +221,25 @@
     function wrapStorage() {
         if (storageWrapped || !window.localStorage) return;
         var originalSet = localStorage.setItem.bind(localStorage);
-        var originalGet = localStorage.getItem.bind(localStorage);
         var originalRemove = localStorage.removeItem.bind(localStorage);
-        var originalClear = localStorage.clear.bind(localStorage);
+        var originalKey = localStorage.key.bind(localStorage);
+        localStorage.setItem = function (key, value) {
+            if (!writing && key === 'profile' && !adoptLiveAccount(parseJson(value, null))) return;
+            return originalSet(key, value);
+        };
         localStorage.removeItem = function (key) {
             if (!writing && isBackupKey(key)) return;
             return originalRemove(key);
         };
         localStorage.clear = function () {
-            var saved = originalGet(SAVED_PROFILE);
-            var library = originalGet(SAVED_LIBRARY);
-            originalClear();
-            writing = true;
-            try {
-                if (saved != null) originalSet(SAVED_PROFILE, saved);
-                if (library != null) originalSet(SAVED_LIBRARY, library);
-            } finally {
-                writing = false;
+            var keys = [];
+            var i;
+            var name;
+            for (i = 0; i < localStorage.length; i++) {
+                name = originalKey(i);
+                if (name != null && !isBackupKey(name)) keys.push(name);
             }
+            for (i = 0; i < keys.length; i++) originalRemove(keys[i]);
         };
         storageWrapped = true;
     }
