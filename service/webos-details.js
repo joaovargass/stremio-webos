@@ -26,7 +26,7 @@
         // The whole meta with its episodes, bounded so a long session does not grow without limit
         if (!metas[id]) {
             touchMeta(id);
-            metas[id] = shared.fetchJson(config.cinemetaUrl.replace(/\/$/, '') + '/meta/' + type + '/' + encodeURIComponent(id) + '.json', config.requestTimeoutMs || 8000).then(function (body) {
+            metas[id] = shared.fetchJson(config.cinemetaUrl.replace(/\/$/, '') + '/meta/' + encodeURIComponent(type) + '/' + encodeURIComponent(id) + '.json', config.requestTimeoutMs || 8000).then(function (body) {
                 if (!body || !body.meta) dropMeta(id);
                 return body && body.meta;
             }).catch(function (error) {
@@ -51,7 +51,7 @@
 
     function streamsRoute(type, id, videoId) {
         // The Stremio source list of a movie or an episode
-        return '/detail/' + type + '/' + encodeURIComponent(id) + '/' + encodeURIComponent(videoId || id);
+        return '/detail/' + encodeURIComponent(type) + '/' + encodeURIComponent(id) + '/' + encodeURIComponent(videoId || id);
     }
 
     function episodeLabel(videoId) {
@@ -143,9 +143,13 @@
     function episodeRows(meta, compact) {
         // One row per season, specials last, each episode with its thumbnail and synopsis
         var seasons = {};
-        (meta.videos || []).forEach(function (video) { (seasons[video.season] = seasons[video.season] || []).push(video); });
+        (meta.videos || []).forEach(function (video) {
+            // An episode without a numeric season is listed with the specials instead of making a "Season NaN" row
+            var season = isFinite(Number(video.season)) ? Number(video.season) : 0;
+            (seasons[season] = seasons[season] || []).push(video);
+        });
         return Object.keys(seasons).map(Number).sort(function (a, b) { return (a === 0) - (b === 0) || a - b; }).map(function (season) {
-            var episodes = seasons[season].sort(function (a, b) { return (a.episode || a.number) - (b.episode || b.number); });
+            var episodes = seasons[season].sort(function (a, b) { return (a.episode || a.number || 0) - (b.episode || b.number || 0); });
             return episodeSeasonRow(meta, compact, season, episodes);
         });
     }
@@ -153,7 +157,10 @@
     function moreLikeThis(compact) {
         // Titles closest to this one among the popular titles of its genres
         var recs = window.__twkRecs;
-        return Promise.all(compact.genres.slice(0, 2).map(function (genre) { return recs.catalog(compact.type, 'top', 'genre=' + encodeURIComponent(genre)); })).then(function (lists) {
+        return Promise.all(compact.genres.slice(0, 2).map(function (genre) {
+            // The row is optional: a failed catalog request leaves it out instead of failing the whole page
+            return recs.catalog(compact.type, 'top', 'genre=' + encodeURIComponent(genre)).catch(function () { return []; });
+        })).then(function (lists) {
             var seen = {};
             var pool = [].concat.apply([], lists).filter(function (other) {
                 if (other.id === compact.id || seen[other.id]) return false;

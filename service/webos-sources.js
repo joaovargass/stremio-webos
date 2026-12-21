@@ -30,7 +30,8 @@
 
     function routeIds() {
         // The player hash ends with type, meta id and video id; a title page has type and meta id, and the video id for an episode
-        var parts = (location.hash || '').split('/');
+        // A query string after the path is not part of the video id
+        var parts = (location.hash || '').split('?')[0].split('/');
         if (parts[1] === 'detail' && parts.length >= 4) {
             return { type: shared.safeDecode(parts[2]), metaId: shared.safeDecode(parts[3]), videoId: shared.safeDecode(parts[4] || parts[3]) };
         }
@@ -150,6 +151,8 @@
             view.label(t('sources.title'), t('sources.keys'));
             list.textContent = '';
             list.appendChild(element('div', 'twk-empty', t('sources.loading')));
+            // The slow-start hint offers this picker, so it steps aside while the picker is open
+            showHint(false);
             view.show();
             return Promise.all([ensureStreams(function () { return open; }), window.__stremioDoctor && onPlayer() ? window.__stremioDoctor.currentStream() : null]).then(function (results) {
                 if (!open) return;
@@ -265,7 +268,7 @@
         if (!onPlayer() || !config.enabled || config.loadingHint === false) return;
         loadingTimer = setTimeout(function () {
             var video = document.querySelector('video');
-            if (onPlayer() && (!video || video.readyState < 2)) showHint(true);
+            if (!open && onPlayer() && (!video || video.readyState < 2)) showHint(true);
         }, config.loadingHintAfterMs || 6000);
     }
 
@@ -299,8 +302,10 @@
             notice(t('restart.startingOver'));
             return;
         }
-        var best = (window.__stremioRankedStreams || [])[0];
-        var metaId = shared.safeDecode(hash.split('/')[3] || '');
+        // The ranked list counts only when it belongs to the video of this page, not to a title opened before
+        var ids = routeIds();
+        var best = ids && window.__stremioRankedFor === ids.videoId ? (window.__stremioRankedStreams || [])[0] : null;
+        var metaId = ids ? ids.metaId : '';
         var path = shared.playerPath(best);
         if (hash.indexOf('#/detail') !== 0 || !best || !metaId || !path || !window.core) return;
         notice(t('restart.startingOver'));

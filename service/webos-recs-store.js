@@ -6,7 +6,7 @@
     var META_KEY = 'twk.recs.meta';
     var SEEN_KEY = 'twk.recs.seen';
     var catalogCache = {};
-    var metaCache = readJson(META_KEY, {});
+    var metaCache = keepValidMetas(readJson(META_KEY, {}));
     var seen = readJson(SEEN_KEY, {});
     var seenDirty = false;
     var seenTimer = 0;
@@ -26,12 +26,24 @@
         try { return localStorage.getItem(key) || ''; } catch (_e) { return ''; }
     }
 
+    function validMeta(meta) {
+        // A stored compact meta written by an older version may lack the list fields the scoring reads
+        return !!meta && !!meta.id && Array.isArray(meta.genres) && Array.isArray(meta.cast) && Array.isArray(meta.people);
+    }
+
+    function keepValidMetas(map) {
+        var kept = {};
+        if (typeof map !== 'object' || Array.isArray(map)) return kept;
+        Object.keys(map).forEach(function (id) { if (validMeta(map[id])) kept[id] = map[id]; });
+        return kept;
+    }
+
     function compact(meta) {
         // The fields the profile, the scoring and the screens use, so the cache stays small
         if (!meta) return null;
         return {
-            id: meta.id, type: meta.type, name: meta.name, genres: meta.genres || meta.genre || [],
-            cast: (meta.cast || []).slice(0, 3), people: (meta.director || []).concat(meta.writer || []).slice(0, 4),
+            id: meta.id, type: meta.type, name: meta.name, genres: [].concat(meta.genres || meta.genre || []),
+            cast: [].concat(meta.cast || []).slice(0, 3), people: [].concat(meta.director || [], meta.writer || []).slice(0, 4),
             year: parseInt(String(meta.year || meta.releaseInfo || ''), 10) || null, rating: parseFloat(meta.imdbRating) || null,
             popularity: ((meta.popularities || {}).moviedb || 0) + ((meta.popularities || {}).trakt || 0) / 10,
             runtime: parseInt(String(meta.runtime || ''), 10) || null, country: String(meta.country || '').split(',')[0].trim(),
@@ -88,8 +100,10 @@
     function metaOf(type, id) {
         // The compact meta of one history title, fetched once and kept in page storage
         if (metaCache[id]) return Promise.resolve(metaCache[id]);
-        return fetchJson(config.cinemetaUrl.replace(/\/$/, '') + '/meta/' + type + '/' + encodeURIComponent(id) + '.json').then(function (body) {
+        return fetchJson(config.cinemetaUrl.replace(/\/$/, '') + '/meta/' + encodeURIComponent(type) + '/' + encodeURIComponent(id) + '.json').then(function (body) {
             if (!body || !body.meta) return null;
+            // Removing the key first moves a refreshed title to the newest position, so pruning drops the oldest
+            delete metaCache[id];
             metaCache[id] = compact(body.meta);
             pruneMeta();
             writeJson(META_KEY, metaCache);
@@ -151,6 +165,7 @@
         writeJson: writeJson,
         storageText: storageText,
         compact: compact,
+        validMeta: validMeta,
         catalog: catalog,
         metaOf: metaOf,
         count: countOf,

@@ -32,7 +32,8 @@
             if (state !== 1) return;
             dispose();
             if (!trailerMuted()) screen.sendTrailer('unMute');
-            screen.timers.fade = setTimeout(function () { trailerNode.classList.add('twk-visible'); }, config.trailerFadeMs || 1500);
+            // A fade of 0 shows the trailer at once, so only a missing value falls back to the default
+            screen.timers.fade = setTimeout(function () { trailerNode.classList.add('twk-visible'); }, config.trailerFadeMs == null ? 1500 : config.trailerFadeMs);
         };
         window.addEventListener('message', onMessage);
         readyTimer = setTimeout(dispose, config.trailerReadyTimeoutMs || 30000);

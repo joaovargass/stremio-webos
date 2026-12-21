@@ -89,5 +89,7 @@
     window.__twkCardPress = cardPress;
     window.addEventListener('keydown', trackOk, true);
     window.addEventListener('keyup', trackOk, true);
+    // A keyup lost while the window had no focus must not turn the next OK press into a repeat
+    window.addEventListener('blur', function () { press.down = false; });
     window.addEventListener('historyChange', autoPlayEpisode);
 })();

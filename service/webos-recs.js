@@ -5,9 +5,7 @@
 (function () {
     var config = (window.STREMIO_TWEAKS || {}).recommendations || {};
     var weights = config.weights || {};
-    function wgt(key, fallback) {
-        return weights[key] !== undefined ? weights[key] : fallback;
-    }
+    function wgt(key, fallback) { return weights[key] !== undefined ? weights[key] : fallback; }
     var store = window.__twkRecsStore;
     var t = window.__twkI18n.t;
     var DAY_MS = 86400000;
@@ -79,9 +77,7 @@
         return profile;
     }
 
-    function sum(map, keys) {
-        return (keys || []).reduce(function (acc, key) { return acc + (map[key] || 0); }, 0);
-    }
+    function sum(map, keys) { return (keys || []).reduce(function (acc, key) { return acc + (map[key] || 0); }, 0); }
 
     function dailyNoise(id) {
         var seed = id + ':' + Math.floor(Date.now() / DAY_MS);
@@ -167,8 +163,11 @@
         // The profile is rebuilt only when the history changed or after a while, since every screen asks for it
         var signature = store.storageText('library_recent').length + ':' + window.__twkProfiles.signature();
         if (profileCache && profileCache.signature === signature && Date.now() - profileCache.at < (config.profileTtlMs || 600000)) return profileCache.promise;
-        profileCache = { signature: signature, at: Date.now(), promise: buildFromHistory() };
-        return profileCache.promise;
+        var entry = { signature: signature, at: Date.now(), promise: buildFromHistory() };
+        // A failed build is not kept, so the next screen retries instead of receiving the same rejection
+        entry.promise.then(null, function () { if (profileCache === entry) profileCache = null; });
+        profileCache = entry;
+        return entry.promise;
     }
 
     function buildFromHistory() {
@@ -362,7 +361,7 @@
             var entry = cache[period];
             if (!entry || !entry.rows || !entry.at || Date.now() - entry.at > 7 * DAY_MS) return;
             entry.rows.forEach(function (row, i) {
-                rows.push({ key: 'ai:' + period + ':' + i, title: row.title, items: row.items.map(function (meta, j) { return { meta: meta, value: 1 - j / Math.max(1, row.items.length) }; }) });
+                rows.push({ key: 'ai:' + period + ':' + i, title: row.title, items: row.items.filter(store.validMeta).map(function (meta, j) { return { meta: meta, value: 1 - j / Math.max(1, row.items.length) }; }) });
             });
         });
         return rows;

@@ -105,9 +105,7 @@
         var self = this;
         var complete = false;
         // Browsing screens show the popular rows at once; the personal page replaces them when it is ready
-        if (name !== 'details' && name !== 'mylist') {
-            loadPage(name, params, true).then(function (page) { if (self.alive && !complete) self.setPage(page); }).catch(function () {});
-        }
+        if (name !== 'details' && name !== 'mylist') loadPage(name, params, true).then(function (page) { if (self.alive && !complete) self.setPage(page); }).catch(function () {});
         loadPage(name, params, false).then(function (page) {
             complete = true;
             if (self.alive) self.setPage(page);
@@ -121,14 +119,17 @@
         // Draw a page, keeping the viewer's place when it replaces a quicker one
         var self = this;
         var first = !this.page.rows.length && !this.page.billboard.length;
+        var kept = {};
+        this.page.rows.forEach(function (row, r) { if (self.cols[r]) kept[row.key] = self.cols[r]; });
         trailer.clearSlideTimers(this.timers);
         this.page = page;
         page.onButtons = function () { if (!self.alive) return; self.renderButtons(); self.paint(); };
         this.renderButtons();
         this.rowsBox.textContent = '';
         this.renderRows();
-        // The rows changed, so positions inside them start over; the row the viewer was on stays
+        // A row that is still on the page keeps its column; the row the viewer was on stays
         this.cols = {};
+        page.rows.forEach(function (row, r) { if (kept[row.key]) self.cols[r] = Math.min(kept[row.key], row.items.length - 1); });
         this.row = Math.min(this.row, Math.max(0, page.rows.length - 1));
         if (first || this.mode === 'billboard' || !page.rows.length) {
             this.mode = page.billboard.length ? 'billboard' : 'rows';
@@ -248,7 +249,8 @@
         frame.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
         frame.setAttribute('frameborder', '0');
         frame.setAttribute('tabindex', '-1');
-        this.trailer.textContent = '';
+        // Dispose the previous embed's listener and fade timer before the new one replaces it
+        this.stopTrailer();
         this.trailer.appendChild(frame);
         frame.addEventListener('load', function () { frame.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }), '*'); });
         this.trailerListener = trailer.attachReadyListener(this, this.trailer, frame);
@@ -332,7 +334,7 @@
         if (entry.run) return entry.run();
         window.__twkRecs.noteOpened(entry.meta.id);
         if (entry.link) return window.__stremioDoctor.navigate(entry.link.replace(/^#/, ''));
-        window.__stremioDoctor.navigate('/detail/' + entry.meta.type + '/' + encodeURIComponent(entry.meta.id) + (playNow && entry.meta.type === 'movie' ? '/' + encodeURIComponent(entry.meta.id) : ''));
+        window.__stremioDoctor.navigate('/detail/' + encodeURIComponent(entry.meta.type) + '/' + encodeURIComponent(entry.meta.id) + (playNow && entry.meta.type === 'movie' ? '/' + encodeURIComponent(entry.meta.id) : ''));
     };
 
     Screen.prototype.onKey = function (code, repeat) {
@@ -358,6 +360,8 @@
     };
 
     Screen.prototype.setButton = function (index) {
+        // A pending row title must not replace the billboard hero once the focus is back on a button
+        clearTimeout(this.timers.meta);
         this.button = index;
         this.paint();
     };

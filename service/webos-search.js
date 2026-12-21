@@ -54,6 +54,7 @@
         // Before any letter: the viewer's top picks, the popular titles while those are being built
         var self = this;
         var generation = ++this.generation;
+        this.stale = false;
         this.show(t('netflix.searchSuggestions'), []);
         window.__twkRecs.quickPage('home').then(function (page) {
             if (generation === self.generation && !self.items.length) self.show(t('netflix.searchSuggestions'), page.billboard.concat(page.rows.length ? page.rows[0].items.map(function (e) { return e.meta; }) : []));
@@ -89,6 +90,7 @@
 
     function applySearchResults(screen, query, generation, results) {
         if (generation !== screen.generation) return;
+        screen.stale = false;
         screen.show(results.length ? t('netflix.resultsFor', { query: query }) : t('netflix.noResults', { query: query }), results.slice(0, 40));
     }
 
@@ -99,12 +101,16 @@
         var generation = ++this.generation;
         clearTimeout(this.timer);
         if (!query) return this.suggest();
+        // The tiles still belong to the previous query until the new answer arrives, so OK must not open them
+        this.stale = true;
         this.show(t('netflix.searching', { query: query }), this.items);
         this.timer = setTimeout(function () {
             catalogsForQuery(query).then(function (results) {
                 applySearchResults(self, query, generation, results);
             }).catch(function () {
-                if (generation === self.generation) self.show(t('netflix.loadFailed'), []);
+                if (generation !== self.generation) return;
+                self.stale = false;
+                self.show(t('netflix.loadFailed'), []);
             });
         }, SEARCH_DELAY_MS);
     };
@@ -152,9 +158,9 @@
     SearchScreen.prototype.open = function () {
         // A result opens its title details
         var meta = this.items[this.result];
-        if (!meta) return;
+        if (!meta || this.stale) return;
         window.__twkRecs.noteOpened(meta.id);
-        window.__stremioDoctor.navigate('/detail/' + meta.type + '/' + encodeURIComponent(meta.id));
+        window.__stremioDoctor.navigate('/detail/' + encodeURIComponent(meta.type) + '/' + encodeURIComponent(meta.id));
     };
 
     SearchScreen.prototype.onKey = function (code, repeat) {
@@ -166,7 +172,7 @@
         if (code === KEYS.left) { if (col === 0) this.zone = 'keys'; else this.result--; }
         else if (code === KEYS.right && col < GRID_COLUMNS - 1 && this.result < this.items.length - 1) this.result++;
         else if (code === KEYS.up && this.result >= GRID_COLUMNS) this.result -= GRID_COLUMNS;
-        else if (code === KEYS.down && this.result + GRID_COLUMNS < this.items.length) this.result += GRID_COLUMNS;
+        else if (code === KEYS.down && Math.floor(this.result / GRID_COLUMNS) < Math.floor((this.items.length - 1) / GRID_COLUMNS)) this.result = Math.min(this.result + GRID_COLUMNS, this.items.length - 1);
         else if (code === KEYS.enter && !repeat) return this.open();
         this.paint();
     };
