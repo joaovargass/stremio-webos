@@ -36,7 +36,7 @@ HOST_WRAPPERS = re.compile(
 )
 HEADER_LINES = 3
 BLOCKER_KINDS = re.compile(
-    r"credential|login|token|permission|access|owner|decision|limit|quota|brief|contradict|approval|offline|unreachable|network|does not answer",
+    r"credential|login|token|permission|access|owner|decision|limit|quota|brief|contradict|approval|offline|unreachable|network|does not answer|absent|time[sd]? ?out|reserved",
     re.IGNORECASE,
 )
 EARLY_STOP = re.compile(
