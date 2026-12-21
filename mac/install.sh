@@ -162,7 +162,8 @@ if [ -x "$VENV/bin/python" ]; then
     VENV_MM="$("$VENV/bin/python" -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null || true)"
     if [ "$VENV_MM" != "$PY_MM" ]; then
         echo "==> Existing venv uses Python ${VENV_MM:-unknown}, recreating with $PY_MM (old one goes to the Trash)"
-        mv "$VENV" "$HOME/.Trash/stremio-subsync-venv.$(date +%s)"
+        OLD_VENV_DIR="$(mktemp -d "$HOME/.Trash/stremio-subsync-venv.XXXXXX")"
+        mv "$VENV" "$OLD_VENV_DIR/venv"
     fi
 fi
 [ -x "$VENV/bin/python" ] || "$PYTHON_BIN" -m venv "$VENV"

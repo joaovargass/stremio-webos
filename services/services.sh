@@ -25,7 +25,7 @@ load_install_env() {
     [[ -z "$line" ]] && continue
     case "$line" in
       NODE_BIN=*|FFMPEG_DIR=*|STREMIO_PORT=*|SUBSYNC_PORT=*|AI_PORT=*|GATEWAY_PORT=*|DISCOVERY_PORT=*|OLLAMA_MODEL=*)
-        export "$line"
+        export "${(Q)line}"
         ;;
       *)
         key="${line%%=*}"
@@ -59,7 +59,7 @@ resolved_plist() {
     mktemp -d "${TMPDIR:-/tmp}/stremio-services.XXXXXX"
   )"
   rendered="$dir/$label.plist"
-  "$RENDER" "$template" > "$rendered" || return 1
+  "$RENDER" "$template" > "$rendered" || { rm -rf "$dir"; return 1; }
   print -r -- "$rendered"
 }
 
@@ -77,6 +77,9 @@ case "$group" in
 esac
 
 if [[ "$action" == on ]]; then
+  if [[ "$group" == stremio || "$group" == all ]]; then
+    [ -n "$NODE_BIN" ] && [ -x "$NODE_BIN" ] || { echo "ERROR: node not found (set NODE_BIN)" >&2; exit 1; }
+  fi
   mkdir -p "$DEST" || { echo "failed mkdir $DEST" >&2; exit 1; }
   chmod 700 "$DEST" || { echo "failed chmod $DEST" >&2; exit 1; }
 fi
