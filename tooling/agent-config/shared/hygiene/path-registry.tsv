@@ -1061,6 +1061,7 @@ tmp/stremio-webos25/research/samsung-thin-shell-research.md	research	Samsung Tiz
 tmp/stremio-webos25/research/webos25-engine-research.md	research	LG webOS 25 engine (Chromium 120) and web feature support research for the lg-chrome120 profile	unit	consolidate	
 tmp/stremio-webos25/research/pwa-https-research.md	research	PWA over HTTPS from a home server research: stremio-web PWA state, HTTPS options ranking, mixed content, auth, Caddy recipe	unit	consolidate	
 tmp/stremio-webos25/research/tauri-macos-shell-research.md	research	Tauri v2 macOS shell loading a home-server web client	unit	permanent	
+tmp/stremio-webos25/research/samsung-tizen-install-research.md	research	Samsung TV signing and install guide for the owner (Tizen 5.0)	unit	permanent	
 tmp/stremio-webos25/research/**	research	Saved research notes	orchestrator	consolidate	kept where a decision of the final plan cites it, merged by topic
 tmp/stremio-webos25/opus/**	audit	Earlier audit documents	orchestrator	consolidate	findings folded into the plan, documents deleted
 tmp/stremio-webos25/rubric/**	rubric	Gate rubrics	orchestrator	permanent	used by the gate
