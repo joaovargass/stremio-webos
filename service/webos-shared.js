@@ -198,6 +198,7 @@
         var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
         var timer;
         var options = init ? Object.assign({}, init) : {};
+        if (window.__twkLanPair) window.__twkLanPair.attachToken(target, options);
         if (controller) options.signal = controller.signal;
         timer = setTimeout(function () { if (controller) controller.abort(); }, ms);
         var pending = fetch(target, options);
@@ -218,7 +219,6 @@
             throw err;
         });
     }
-
     function fetchJson(target, timeoutMs) {
         // JSON or null on any failure; a server holding the request (a torrent without metadata) must not freeze the caller
         return fetchWithTimeout(target, {}, timeoutMs)

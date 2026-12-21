@@ -1337,6 +1337,41 @@ html[data-twk-netflix="on"] #root {
     color: var(--twk-nf-button-light-text);
 }
 
+.twk-lan-pair-hint {
+    margin: 0 0 var(--twk-space-l);
+    color: var(--twk-text-soft);
+    font-size: var(--twk-text);
+}
+
+.twk-lan-pair-code {
+    min-height: var(--twk-nf-key);
+    margin-bottom: var(--twk-space-l);
+    border-bottom: var(--twk-hairline) solid var(--twk-muted);
+    font-size: var(--twk-nf-title);
+    font-weight: var(--twk-weight-bold);
+    letter-spacing: var(--twk-space-xs);
+}
+
+.twk-lan-pair-keys {
+    width: 100%;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.twk-lan-pair-keys .twk-nf-key {
+    box-sizing: border-box;
+    min-width: 0;
+    padding: 0 var(--twk-inset-xs);
+    border: var(--twk-nf-focus-ring) solid transparent;
+    outline: none;
+    overflow: hidden;
+    white-space: nowrap;
+}
+
+.twk-lan-pair-keys .twk-nf-key.twk-focus {
+    border-color: var(--twk-text);
+    box-shadow: var(--twk-nf-tile-focus-shadow);
+}
+
 .twk-nf-results {
     flex: 1;
     min-width: 0;

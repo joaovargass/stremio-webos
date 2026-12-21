@@ -39,10 +39,24 @@
                 node[parts[parts.length - 1]] = overrides[key];
             });
             // The service outlives page reloads, so always send the effective values, not only the changed ones; the settings panel sends them again on every change
+            function __twkLanDeviceToken() {
+                var host = location.hostname;
+                if (host === '127.0.0.1' || host === 'localhost' || host === '[::1]' || host === '::1') return '';
+                try {
+                    var raw = localStorage.getItem('twk.lanDevice') || '';
+                    return /^[0-9a-f]{64}$/.test(raw) ? raw : '';
+                } catch (e) { return ''; }
+            }
             window.__twkSendServiceOverrides = function() {
                 var xhr = new XMLHttpRequest();
                 xhr.open('POST', '/__tweaks/overrides');
                 xhr.setRequestHeader('Content-Type', 'application/json');
+                var lanToken = __twkLanDeviceToken();
+                if (lanToken) xhr.setRequestHeader('Authorization', 'Bearer ' + lanToken);
+                xhr.onreadystatechange = function() {
+                    if (xhr.readyState !== 4 || xhr.status !== 403) return;
+                    if (window.__twkLanPair && window.__twkLanPair.overridesStatus) window.__twkLanPair.overridesStatus(xhr.status, lanToken);
+                };
                 xhr.send(JSON.stringify({
                     'servers.useLan': (tweaks.servers || {}).useLan !== false,
                     'readAhead.enabled': (tweaks.readAhead || {}).enabled !== false,
@@ -67,6 +81,7 @@
     <script defer src="webos-icons.js"></script>
     <script defer src="webos-i18n.js"></script>
     <script defer src="webos-i18n-pt.js"></script>
+    <script defer src="webos-lan-pair.js"></script>
     <script defer src="webos-profiles.js"></script>
     <script defer src="webos-debug.js"></script>
     <script defer src="webos-logview.js"></script>
