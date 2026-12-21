@@ -90,6 +90,26 @@ function deviceDeny(suite) {
   });
 }
 
+function lateAllow(suite) {
+  return suite.okAsync('a late Allow without polling is refused', function () {
+    return withService(function (service, clock) {
+      var phone = new Phone({ kem: toyKem });
+      return start(service, phone).then(function (started) {
+        return driveToApproval(service, phone, started.sessionId);
+      }).then(function () {
+        var prompt = service.getApproval().prompt;
+        clock.advance(60000);
+        return service.allow(prompt);
+      }).then(function (result) {
+        assert.strictEqual(result.status, 409);
+        return service.store.snapshot();
+      }).then(function (state) {
+        assert.strictEqual(state.paired.length, 0);
+      });
+    });
+  });
+}
+
 function staleAllow(suite) {
   return suite.okAsync('a stale Allow cannot approve a newer session', function () {
     return withService(function (service, clock) {
@@ -177,6 +197,7 @@ function run() {
     honestFlow,
     noDeviceAction,
     deviceDeny,
+    lateAllow,
     staleAllow,
     concurrentM1,
     expiredSession,

@@ -11,6 +11,12 @@ var lockout = require('./lockout');
 var hybrid = require('./hybrid');
 var Session = require('./session').Session;
 
+// Buffer.from(hex) silently drops a bad tail, so the whole id is checked first.
+function sessionIdBytes(value) {
+  var text = String(value);
+  return Buffer.from(/^[0-9a-f]{32}$/.test(text) ? text : '', 'hex');
+}
+
 function PairingService(options) {
   if (!options || !options.store || !options.kem) {
     throw new Error('PairingService needs a store and an injected KEM');
@@ -111,7 +117,7 @@ PairingService.prototype.handleMessage = function (req) {
   var self = this;
   return this.store.run(function (state) {
     var session = self.active;
-    var given = Buffer.from(String(req.sessionId), 'hex');
+    var given = sessionIdBytes(req.sessionId);
     var wanted = session ? Buffer.from(session.idHex, 'hex') : Buffer.alloc(0);
     if (!session || !admission.sameSecret(given, wanted)) {
       return { status: 403, error: 'session' };
@@ -158,9 +164,10 @@ PairingService.prototype.allow = function (prompt) {
     if (!prompt || !session || prompt.session !== session || !prompt.isCurrent()) {
       return { status: 409, error: 'stale' };
     }
-    prompt.allow();
+    // allow() refuses once a deadline has passed, even if nobody polled.
+    var allowed = prompt.allow();
     self.applyOutcome(state);
-    return { status: 200, sas: session.keys.sas };
+    return allowed ? { status: 200, sas: session.keys.sas } : { status: 409, error: 'stale' };
   });
 };
 
@@ -171,9 +178,9 @@ PairingService.prototype.deny = function (prompt) {
     if (!prompt || !session || prompt.session !== session || !prompt.isCurrent()) {
       return { status: 409, error: 'stale' };
     }
-    prompt.deny();
+    var denied = prompt.deny();
     self.applyOutcome(state);
-    return { status: 200 };
+    return denied ? { status: 200 } : { status: 409, error: 'stale' };
   });
 };
 
@@ -218,7 +225,7 @@ PairingService.prototype.connectionClosed = function (sessionId) {
   var self = this;
   return this.store.run(function (state) {
     var session = self.active;
-    var given = Buffer.from(String(sessionId), 'hex');
+    var given = sessionIdBytes(sessionId);
     var wanted = session ? Buffer.from(session.idHex, 'hex') : Buffer.alloc(0);
     if (!session || !admission.sameSecret(given, wanted)) {
       return { status: 404, error: 'no-session' };
