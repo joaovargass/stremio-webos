@@ -112,7 +112,7 @@ function replyBody(peer) {
     for (const addr of list) {
         payload.addresses.push(addr);
         const extra = Buffer.byteLength(JSON.stringify(payload)) - baseLen;
-        if (extra > budget) {
+        if (baseLen + extra > budget) {
             payload.addresses.pop();
             break;
         }

@@ -118,7 +118,11 @@ function asList(value, name) {
 
 function genresText(item) {
     if (item.genres == null) return '';
-    return field(asList(item.genres, 'genres').join(', '), 80);
+    if (!Array.isArray(item.genres)) throw Object.assign(new Error('genres must be an array'), { status: 400 });
+    if (item.genres.some((g) => g != null && typeof g !== 'string' && typeof g !== 'number')) {
+        throw Object.assign(new Error('genres contains invalid entries'), { status: 400 });
+    }
+    return field(item.genres.join(', '), 80);
 }
 
 function prompt(body) {
