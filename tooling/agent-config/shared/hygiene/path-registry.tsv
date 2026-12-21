@@ -80,6 +80,12 @@ stremio-webos/service/data-dir.js	module	Service data folder helper shared by la
 stremio-webos/service/test/test-bind-choice-store.js	test	Checks the stored network access choice: format, refusals, atomic write, disk full, concurrency, precedence	bind choice store worker	permanent	Node 16 or newer; spawns writer children, binds no socket
 stremio-webos/mac/airecs-reply.js	source	Strict reply validator, closed row schema and error text redaction for the AI recommendation service	airecs hardening unit	permanent	installed beside airecs.js by mac/install.sh
 stremio-webos/service/test/test-airecs-hardening.js	test	Tests of the hardened AI recommendation service: validator, redaction, single flight, named limits	airecs hardening unit	permanent	Node 12 compatible syntax; vm sandbox with stubbed listener and fetch, binds no socket
+stremio-webos/service/bind-confirm.js	product-script	One-time confirmation token for network access On	unit	permanent	
+stremio-webos/service/bind-request.js	product-script	Applies and stores the network access keys of a trusted post	unit	permanent	
+stremio-webos/mac/subsync-entry.js	product-script	Product port guard for the urls the TV sends to subtitle sync	unit	permanent	
+stremio-webos/service/test/test-bind-confirm.js	test	Tests of the network access confirmation token and listen fallback	unit	permanent	
+stremio-webos/service/test/test-home-server.js	test	Tests of the home server review fixes in mac	unit	permanent	
+stremio-webos/service/test/support/listen-unowned-stub.js	test	Test preload: listen fails on an address the device does not own	unit	permanent	
 stremio-webos/**	product	Product repository tracked by git	product tasks	permanent	history in git
 tmp/stremio-webos25/REQUESTS.md	plan document	Owner requests by topic	orchestrator	permanent	rewritten as one final version
 tmp/stremio-webos25/REQUESTS_INBOX.md	raw input	Raw owner messages	orchestrator	consolidate	folded into REQUESTS.md topics, then deleted
@@ -232,6 +238,7 @@ tmp/stremio-webos25/tools/ai-safety/live_probe.py	script	Probes of the real mac/
 tmp/stremio-webos25/tools/ai-safety/live_probe_harness.js	script	Node vm harness that loads mac/airecs.js with stubbed http, fetch and require	NT-001 AI safety fuzz suite unit	permanent	
 tmp/stremio-webos25/tools/ai-safety/fixtures/benign_controls.jsonl	fixture	Benign controls for the injection screen false-positive rate	NT-001 AI safety fuzz suite unit	permanent	
 tmp/stremio-webos25/tools/guards/dead-unit-resolutions.tsv	config	Resolution record read by the dead unit detector: one line per ended unit with thread id, resolver, evidence path and reason	orchestrator	permanent	
+tmp/stremio-webos25/tools/guards/delete_guard_paths.py	hook	Path judgement for the delete guard: scratch roots, brace and wildcard expansion, variable proof	guard hardening unit	permanent	versioned copy in stremio-webos/tooling/agent-config/shared/guards
 tmp/stremio-webos25/tools/**	tool	Scripts, checkers and tests of the project	orchestrator	permanent	one folder per subject, each with a README line in the tools index
 tmp/stremio-webos25/harness/consolidation/MASTER/NAMING_STANDARD.md	documentation	Canonical naming standard for task X-050	tooling owner	permanent	
 tmp/stremio-webos25/harness/consolidation/MASTER/records/version-agent_X-047.md	evidence	Agent configuration version inventory for X-047	orchestrator	permanent	Paths and verification findings only
@@ -1436,6 +1443,28 @@ tmp/stremio-webos25/harness/implementation/auto-audit-operations-notes.md	notes	
 tmp/stremio-webos25/harness/implementation/ai-gates-harden-evidence.md	evidence	Evidence of the AI safety gates hardening unit: before and after, negative controls	AI gates hardening unit	transient	
 tmp/stremio-webos25/harness/implementation/auto-audit-product-evidence.md	evidence	Read-only audit of AI reply validation, Luna guards, bind rows, agent config commits and the trailer rewrite claim	audit-unit	permanent	
 tmp/stremio-webos25/harness/implementation/auto-audit-product-notes.md	notes	Notes of the product audit unit	audit-unit	transient	
+tmp/stremio-webos25/harness/implementation/auto-audit-security-evidence.md	evidence	Evidence of the security audit of phone pairing, network choice and guest backup	audit-unit	consolidate	
+tmp/stremio-webos25/harness/implementation/auto-audit-security-notes.md	notes	Notes of the security audit unit	audit-unit	transient	
+tmp/stremio-webos25/harness/implementation/auto-audit-correction-plan.md	plan	ordered corrections from the reviews before dev goes to main	orchestrator	transient	
+tmp/stremio-webos25/harness/implementation/auto-audit-operations-evidence.md	evidence	Operations audit findings 2026-12-21 16:42 to 18:05	audit-unit	transient	
+tmp/stremio-webos25/harness/runs/recovered-proofs/**	evidence	Proof trees cited by evidence files, kept under tmp	orchestrator	permanent	
+tmp/stremio-webos25/harness/implementation/repo-move-backup-scan-notes.md	notes	Notes of the repository-move backup, secret scan and product-hygiene preparation unit	worker repo-move-backup-scan	transient	M0 and M2 preparation
+tmp/stremio-webos25/harness/runs/shell-review/**	evidence	Widget shell review report and proof cases	orchestrator	permanent	
+tmp/stremio-webos25/harness/implementation/ci-real-gate-notes.md	notes	Notes of the real CI gate unit (hooks, run-local-ci, merge gate)	ci-real-gate worker	transient	
+tmp/stremio-webos25/harness/implementation/guard-hardening-notes.md	note	Working notes of the guard hardening unit	guard hardening unit	transient	
+tmp/stremio-webos25/harness/implementation/guard-review-report.md	evidence	Independent review of the delete guard, git guard and owner-push exception (21 findings)	guard hardening unit	permanent	
+tmp/stremio-webos25/harness/implementation/guard-hardening-backup/**	scratch	Copy of the sync tool before the guard module list was extended	guard hardening unit	transient	
+tmp/stremio-webos25/harness/implementation/guard-hardening-proof/**	evidence	Case table, before and after probe, history replay and live probe scripts with logs for the guard hardening	guard hardening unit	permanent	
+tmp/stremio-webos25/harness/runs/home-server-review/**	evidence	Home server security review report and probes	orchestrator	permanent	
+tmp/stremio-webos25/harness/implementation/guard-hardening-evidence.md	evidence	Before and after table for the guard review findings, allowed cases and what stays open	guard hardening unit	permanent	
+tmp/stremio-webos25/harness/runs/mac-shell-review/**	evidence	Mac app shell security review report	orchestrator	permanent	
+tmp/stremio-webos25/harness/implementation/network-exposure-fixes-notes.md	notes	Notes of the network exposure fixes unit (rows 2 and 12)	implementation-unit	transient	
+tmp/stremio-webos25/harness/implementation/guest-backup-safety-notes.md	notes	Notes of the guest backup safety unit (plan rows 3 and 8)	guest-backup-safety worker	transient	
+tmp/stremio-webos25/harness/runs/media-parsing-review/**	evidence	Subtitle and media parsing review report and proofs	orchestrator	permanent	
+tmp/stremio-webos25/harness/runs/service-http-review/**	evidence	TV service HTTP server review report and proofs	orchestrator	permanent	
+tmp/stremio-webos25/harness/implementation/ci-real-gate-evidence.md	evidence	Before/after proof of the real CI gate unit	ci-real-gate worker	transient	
+tmp/stremio-webos25/harness/implementation/media-parsing-fixes-notes.md	notes	Unit notes for the media parsing fixes (row 14)	unit	transient	
+tmp/stremio-webos25/harness/implementation/ai-reply-limits-notes.md	notes	Working notes of the AI reply and limit gaps unit	AI reply and limits unit	transient	Decisions and progress for correction plan row 4
 tmp/stremio-webos25/harness/**	harness data	Gate, TV batch, tests and run data (first match wins: earlier specific rows keep their own lifecycle)	orchestrator	transient	classified at the reorganization: used by the final plan or deleted
 tmp/stremio-webos25/shots/**	evidence	Screenshots of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
 tmp/stremio-webos25/videos/**	evidence	Videos of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
@@ -1468,6 +1497,10 @@ tmp/stremio-webos25/research/addon-maintenance-agent.md	research	Design record f
 tmp/stremio-webos25/research/pairing-phone-page.md	research	Phone page plan: Chromium 63 crypto, files, libraries and licences	Pairing phone page unit	permanent	
 tmp/stremio-webos25/research/ai-structured-output-validation-research_NT-001.md	research	Research notes: structured output validation for LLM replies (13 sources)	NT-001 AI safety fuzz suite unit	permanent	
 tmp/stremio-webos25/research/ai-prompt-injection-defences-research_NT-001.md	research	Research notes: prompt-injection defences and test design (14 sources)	NT-001 AI safety fuzz suite unit	permanent	
+tmp/stremio-webos25/research/project-repo-layout.md	research	Repository layout research: inventory by class, split decision by change coupling, target layout, hardcoded paths, upstream follow design, tmp-contents check, migration units	research-unit	permanent	read-only; companion classification tsv
+tmp/stremio-webos25/research/project-repo-layout-classification.tsv	data	Per-file classification of code, config and docs under tmp that must move to a repository, with target repository and path	research-unit	permanent	
+tmp/stremio-webos25/research/phone-remote-keyboard.md	research	Phone as TV remote and keyboard research, pending spot check	orchestrator	permanent	
+tmp/stremio-webos25/research/phone-remote-keyboard-spotcheck.md	research	Independent claim check of the phone remote research; its corrections win	orchestrator	permanent	
 tmp/stremio-webos25/research/**	research	Saved research notes	orchestrator	consolidate	kept where a decision of the final plan cites it, merged by topic
 tmp/stremio-webos25/opus/**	audit	Earlier audit documents	orchestrator	consolidate	findings folded into the plan, documents deleted
 tmp/stremio-webos25/rubric/**	rubric	Gate rubrics	orchestrator	permanent	used by the gate

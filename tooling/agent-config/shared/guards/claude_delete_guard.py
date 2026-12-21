@@ -1,130 +1,272 @@
 #!/usr/bin/env python3
 """Claude delete guard: deny deletions and discarding moves outside scratch roots.
 
-Plain file writes, including inline interpreter write_text, are allowed. Deletion
-inside /private/tmp, /tmp or a session scratchpad is allowed.
+Plain file writes are allowed. Deletion inside /private/tmp, /tmp or a session scratchpad is
+allowed, provided the path is a proper descendant and provable (see delete_guard_paths).
+Commands are read by git_guard_shell, so `bash -c`, eval, substitutions, wrappers (command, env,
+sudo, xargs), find -exec, here-documents, here-strings and echo-to-shell are followed. Interpreter
+code that calls a deleting API is denied. Open: script files and downloaded code (`bash x.sh`,
+`curl | bash`), code assembled at run time, and tools this guard does not list.
 """
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import os
-import shlex
+import re
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path.home() / ".claude" / "hooks"))
+try:
+    import delete_guard_paths as paths
+    import git_guard_shell as shell
+except ImportError as exc:
+    sys.stderr.write(f"delete-guard: parser module is not available: {exc}\n")
+    raise SystemExit(2)
+
 DELETE_PROGRAMS = frozenset({"rm", "unlink", "rmdir"})
-ALLOWED_ROOTS = tuple(os.path.realpath(root) for root in ("/private/tmp", "/tmp"))
 DISCARD_TARGETS = frozenset({"/dev/null", "/dev/stdout", "/dev/stderr"})
-GIT_GUARD = Path.home() / ".claude" / "hooks" / "agents-general-git-guard.py"
+INFO_FLAGS = frozenset({"--help", "--version"})
+TRASH = "; use the macOS Trash"
+CODE_DELETE = re.compile(
+    r"rmtree|rmSync|rmdirSync|unlinkSync|rimraf|removedirs|rm_rf"
+    r"|\bos\.(?:remove|unlink|rmdir)|\.(?:rm|rmdir|unlink)\(|\bunlink\s*[(\"'$@]|\brmdir\s*[(\"'$@]"
+    r"|File\.delete|FileUtils\.(?:rm|remove)|Dir\.(?:rmdir|delete)"
+)
+CODE_SHELL_OUT = re.compile(
+    r"\b(?:system|popen|subprocess|child_process|spawn\w*|exec\w*|check_call|check_output)\b"
+)
+CODE_RM_WORD = re.compile(r"\b(?:rm|rmdir|unlink|shred)\b")
 
 
-def _operands(words: list[str]) -> list[str]:
-    """Return path operands, dropping options and honouring --."""
-    found: list[str] = []
-    literal = False
+def _split(
+    words: list[str], short_values: str = "", long_values: frozenset = frozenset()
+) -> tuple:
+    """Return (operands, option values) of a command, honouring -- and options that take a value."""
+    operands: list[str] = []
+    values: dict = {}
+    literal, pending = False, ""
     for word in words[1:]:
-        if literal or not word.startswith("-") or word == "-":
-            found.append(word)
+        if pending:
+            values[pending], pending = word, ""
+        elif literal or not word.startswith("-") or word == "-":
+            operands.append(word)
         elif word == "--":
             literal = True
-    return found
+        elif word.startswith("--"):
+            name, equals, value = word.partition("=")
+            if name in long_values:
+                values[name] = value
+                pending = "" if equals else name
+        elif word[-1] in short_values:
+            pending = "-" + word[-1]
+    return operands, values
 
 
-def _allowed(raw: str, cwd: str) -> bool:
-    """Return True when a path resolves inside a scratch root."""
-    if "$" in raw or "`" in raw:
-        return False
-    resolved = os.path.realpath(os.path.join(cwd, os.path.expanduser(raw)))
-    if "/scratchpad/" in resolved or resolved.endswith("/scratchpad"):
-        return True
-    return any(
-        resolved == root or resolved.startswith(root + os.sep) for root in ALLOWED_ROOTS
-    )
+def _problem(raw: str, cwd: str | None, assigns: dict) -> str | None:
+    """Return why a path operand may not be deleted, or None."""
+    return paths.path_problem(raw, cwd, assigns)
 
 
-def _delete_reason(words: list[str], cwd: str) -> str | None:
+def _first_problem(operands: list[str], cwd: str | None, assigns: dict) -> str | None:
+    """Return the first reason any operand may not be deleted."""
+    for item in operands:
+        problem = _problem(item, cwd, assigns)
+        if problem:
+            return f"{item!r} {problem}"
+    return None
+
+
+def _delete_reason(
+    name: str, words: list[str], run: shell.Run, cwd: str | None, assigns: dict
+) -> str | None:
     """Return a denial when rm, unlink or rmdir leaves the scratch roots."""
-    operands = _operands(words)
-    if not operands:
+    operands, _ = _split(words)
+    if INFO_FLAGS.intersection(words[1:]):
+        return None
+    if run.dynamic:
         return (
-            f"{words[0]} without a literal path cannot be checked; use the macOS Trash"
+            f"{name} receives its paths from stdin (xargs) and cannot be checked{TRASH}"
         )
-    if all(_allowed(item, cwd) for item in operands):
-        return None
-    return f"{words[0]} outside /private/tmp or the session scratchpad is blocked; use the macOS Trash"
+    if not operands:
+        return f"{name} without a literal path cannot be checked{TRASH}"
+    problem = _first_problem(operands, cwd, assigns)
+    return f"{name}: {problem}{TRASH}" if problem else None
 
 
-def _move_reason(words: list[str], cwd: str) -> str | None:
+def _move_reason(words: list[str], cwd: str | None, assigns: dict) -> str | None:
     """Return a denial when mv discards a path outside the scratch roots."""
-    operands = _operands(words)
-    if len(operands) < 2:
-        return None
-    destination = operands[-1]
-    dest_resolved = os.path.realpath(os.path.join(cwd, os.path.expanduser(destination)))
-    discards = destination in DISCARD_TARGETS or dest_resolved in DISCARD_TARGETS
-    if not discards:
-        return None
-    sources = operands[:-1]
-    if all(_allowed(item, cwd) for item in sources):
-        return None
-    return "mv to nowhere is blocked outside /private/tmp or the session scratchpad; use the macOS Trash"
-
-
-def _strip_heredocs(command: str) -> tuple[str, list[str]]:
-    """Drop here-document bodies with the git guard parser, keeping shell-fed ones."""
-    # The git guard already parses here-documents, so both guards read commands alike.
-    spec = importlib.util.spec_from_file_location("git_guard_heredocs", GIT_GUARD)
-    if spec is None or spec.loader is None:
-        raise ValueError("git guard parser is not available")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module.strip_heredocs(command)
-
-
-def _segments(command: str) -> list[list[str]]:
-    """Split a command into simple argv lists."""
-    lexer = shlex.shlex(
-        command.replace("\n", " ; "), posix=True, punctuation_chars=";&|()"
+    operands, values = _split(words, "t", frozenset({"--target-directory"}))
+    target = values.get("-t") or values.get("--target-directory")
+    destination = target or (operands[-1] if len(operands) >= 2 else "")
+    sources = operands if target else operands[:-1]
+    resolved = (
+        os.path.realpath(os.path.join(cwd or "/", os.path.expanduser(destination)))
+        if destination
+        else ""
     )
-    lexer.whitespace_split = True
-    segments: list[list[str]] = [[]]
-    for token in lexer:
-        if token in {";", "&&", "||", "|", "&", "(", ")"}:
-            segments.append([])
-        else:
-            segments[-1].append(token)
-    return [item for item in segments if item]
+    if destination not in DISCARD_TARGETS and resolved not in DISCARD_TARGETS:
+        return None
+    problem = _first_problem(sources, cwd, assigns)
+    return f"mv to nowhere: {problem}{TRASH}" if problem else None
 
 
-def decide(command: str, cwd: str) -> str | None:
+def _find_reason(words: list[str], cwd: str | None, assigns: dict) -> str | None:
+    """Return a denial for find -delete outside the scratch roots."""
+    if "-delete" not in words:
+        return None
+    problem = _first_problem(shell.find_roots(words), cwd, assigns)
+    return f"find -delete: {problem}{TRASH}" if problem else None
+
+
+def _tool_reason(
+    name: str, words: list[str], cwd: str | None, assigns: dict
+) -> str | None:
+    """Return a denial for rsync --delete, shred and dd of= outside the scratch roots."""
+    operands, _ = _split(words)
+    if name == "rsync":
+        if not any(
+            word.startswith("--delete")
+            or word in {"--del", "--remove-source-files", "--remove-sent-files"}
+            for word in words
+        ):
+            return None
+        remote = [item for item in operands if ":" in item.split("/", 1)[0]]
+        problem = (
+            f"{remote[0]!r} is remote"
+            if remote
+            else _first_problem(operands, cwd, assigns)
+        )
+        return f"rsync --delete: {problem}{TRASH}" if problem else None
+    if name == "shred":
+        problem = _first_problem(operands, cwd, assigns)
+        return f"shred: {problem}{TRASH}" if problem else None
+    targets = [
+        word[3:]
+        for word in words[1:]
+        if word.startswith("of=") and word[3:] not in DISCARD_TARGETS
+    ]
+    problem = _first_problem(targets, cwd, assigns)
+    return f"dd: {problem}{TRASH}" if problem else None
+
+
+def _git_clean_reason(
+    call: shell.GitCall, cwd: str | None, assigns: dict
+) -> str | None:
+    """Return a denial for git clean outside the scratch roots."""
+    dry = any(
+        arg in {"-n", "--dry-run"}
+        or (arg.startswith("-") and not arg.startswith("--") and "n" in arg)
+        for arg in call.args
+    )
+    if call.sub != "clean" or dry:
+        return None
+    directory = (
+        os.path.join(cwd, call.directory)
+        if cwd and call.directory
+        else call.directory or cwd
+    )
+    problem = (
+        paths.path_problem(directory, cwd, assigns)
+        if directory
+        else "runs in an unknown directory"
+    )
+    return f"git clean in {directory!r} {problem}{TRASH}" if problem else None
+
+
+def _run_reason(run: shell.Run, cwd: str | None, assigns: dict) -> str | None:
+    """Return a denial for one executed command, or None."""
+    words, name = run.argv, shell.basename(run.argv[0])
+    if name in DELETE_PROGRAMS:
+        return _delete_reason(name, words, run, cwd, assigns)
+    if name == "find":
+        return _find_reason(words, cwd, assigns)
+    if name == "mv":
+        return _move_reason(words, cwd, assigns)
+    if name in {"rsync", "shred", "dd"}:
+        return _tool_reason(name, words, cwd, assigns)
+    call = shell.git_call(words, run.env)
+    return _git_clean_reason(call, cwd, assigns) if call else None
+
+
+def _code_reason(code: str) -> str | None:
+    """Return a denial for interpreter code that deletes files."""
+    shells_out = CODE_SHELL_OUT.search(code) and CODE_RM_WORD.search(code)
+    if CODE_DELETE.search(code) or shells_out:
+        return "interpreter code that deletes files cannot be checked; run rm with a literal path under /private/tmp, or use the macOS Trash"
+    return None
+
+
+def _next_cwd(words: list[str], cwd: str | None) -> str | None:
+    """Return the working directory after a cd or pushd, or None when it cannot be known."""
+    if len(words) < 2 or words[0] not in {"cd", "pushd"}:
+        return None if words and words[0] == "popd" else cwd
+    target = words[1]
+    if cwd is None or target == "-" or "$" in target or "`" in target:
+        return None
+    return os.path.realpath(os.path.join(cwd, os.path.expanduser(target)))
+
+
+def _record_assignments(words: list[str], assigns: dict) -> bool:
+    """Record standalone NAME=value or export NAME=value words; return True when the command was one."""
+    peeled = shell.peel(words)
+    if peeled.argv and shell.basename(peeled.argv[0]) in {
+        "export",
+        "declare",
+        "local",
+        "readonly",
+    }:
+        for word in peeled.argv[1:]:
+            key, equals, value = word.partition("=")
+            if equals:
+                assigns[key] = value
+        return True
+    if not peeled.argv and peeled.env:
+        assigns.update(peeled.env)
+        return True
+    return False
+
+
+def decide(command: str, cwd: str | None, depth: int = 0) -> str | None:
     """Return a denial for a delete or discarding move, or None."""
-    bodies: list[str] = []
-    if "<<" in command:
-        try:
-            command, bodies = _strip_heredocs(command)
-        except ValueError:
-            # A shift operator is not a here-document: judge the command as written.
-            bodies = []
-    for body in bodies:
-        reason = decide(body, cwd)
+    if depth > shell.MAX_DEPTH:
+        return "command nested too deeply to check" + TRASH
+    try:
+        stripped, shell_bodies, code_bodies = shell.split_heredocs(command)
+    except ValueError:
+        # A shift operator is not a here-document: judge the command as written.
+        stripped, shell_bodies, code_bodies = command, [], []
+    for text in [*shell.substitutions(stripped), *shell_bodies]:
+        reason = decide(text, cwd, depth + 1)
         if reason:
             return reason
-    for words in _segments(command):
-        name = Path(words[0]).name
-        if name in DELETE_PROGRAMS:
-            reason = _delete_reason(words, cwd)
-            if reason:
-                return reason
-        elif name == "find" and "-delete" in words:
+    for code in code_bodies:
+        reason = _code_reason(code)
+        if reason:
+            return reason
+    return _decide_segments(stripped, cwd, depth)
+
+
+def _decide_segments(command: str, cwd: str | None, depth: int) -> str | None:
+    """Judge each simple command of a command with its here-document bodies already removed."""
+    assigns: dict = {}
+    for simple in shell.segments(command):
+        if _record_assignments(simple.words, assigns):
+            continue
+        cwd = _next_cwd(simple.words, cwd)
+        found = shell.expand(simple)
+        if found.opaque:
             return (
-                "find -delete removes files without a Trash step; use the macOS Trash"
+                "the command text comes from an expansion the guard cannot read" + TRASH
             )
-        elif name == "mv":
-            reason = _move_reason(words, cwd)
-            if reason:
-                return reason
+        reasons = [decide(text, cwd, depth + 1) for text in found.commands]
+        reasons += [_code_reason(code) for code in found.code]
+        reasons += [_run_reason(run, cwd, assigns) for run in found.argvs]
+        reason = next((item for item in reasons if item), None)
+        if reason:
+            return reason
     return None
 
 
