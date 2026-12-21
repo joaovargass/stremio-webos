@@ -40,7 +40,10 @@ UNFINISHED = re.compile(
     r"|did not (?:complete|finish|run)|have not (?:completed|finished)|not yet (?:complete|finished|done)|will resume",
     re.IGNORECASE,
 )
-EXTERNAL_BLOCKER = re.compile(r"credential|login|token|permission|quota|limit|approval|owner", re.IGNORECASE)
+EXTERNAL_BLOCKER = re.compile(
+    r"credential|login|token|permission|quota|limit|approval|owner|credencial|senha|permissão|aprovação|limite|\bdono\b",
+    re.IGNORECASE,
+)
 GIVE_UP = re.compile(r"^\W*(incomplete|i did not|i have not|not completed|unfinished)", re.IGNORECASE)
 REPORT_PATHS = (
     re.compile(r"DELIVERABLE\s*:\s*`?(/[^\n`]*?\.(?:md|txt|tsv|json))(?=[\s`(),;]|$)"),
@@ -269,8 +272,11 @@ def _early_context_stop(final: str, last: str, rollout: Path) -> str:
         early_line = ""
     # A unit that says its own work is not done, with no outside blocker, has not earned a verdict.
     verdict = VERDICT.match(final_last) or VERDICT.match(final)
-    gave_up = bool(UNFINISHED.search(final)) and not EXTERNAL_BLOCKER.search(final)
-    if not early_line and not (gave_up and (verdict is None or verdict.group(1).lower() in ("fail", "blocked"))):
+    outside = EXTERNAL_BLOCKER.search(final)
+    gave_up = bool(UNFINISHED.search(final)) and not outside
+    # A blocked verdict has to name its outside blocker, whatever words the rest of the report uses.
+    unnamed = bool(verdict) and verdict.group(1).lower() == "blocked" and not outside and not _is_verdict(final_last)
+    if not (early_line or unnamed or (gave_up and (verdict is None or verdict.group(1).lower() in ("fail", "blocked")))):
         return ""
     share = _context_use(rollout)
     if share is None or share >= CONTEXT_STOP_FLOOR:
