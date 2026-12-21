@@ -1058,6 +1058,8 @@ tmp/stremio-webos25/harness/implementation/account-reservation-notes.md	notes	Ha
 tmp/stremio-webos25/harness/implementation/account-reservation-evidence.md	evidence	Evidence for the account reservation guard, CLI coverage and ledger check	account reservation unit	transient	Changed files, live parent lookup, fixture cases, gaps
 tmp/stremio-webos25/harness/implementation/target-gate-notes.md	notes	Worker notes for macapp and samsung gate fix	target-gate unit	transient	Keep through validation and integration of this unit
 tmp/stremio-webos25/harness/implementation/target-gate-evidence.md	evidence	Evidence for macapp and samsung gate classification fix	target-gate unit	permanent	Local checks for target-gate unit, retained with the target verification record
+tmp/stremio-webos25/harness/implementation/shell-checker-fix-notes.md	notes	Working notes of the macapp and checker review fix unit	unit	transient	
+tmp/stremio-webos25/harness/implementation/shell-checker-fix-evidence.md	evidence	Finding-by-finding evidence for the macapp and checker review fixes	unit	consolidate	
 tmp/stremio-webos25/harness/**	harness data	Gate, TV batch, tests and run data (first match wins: earlier specific rows keep their own lifecycle)	orchestrator	transient	classified at the reorganization: used by the final plan or deleted
 tmp/stremio-webos25/shots/**	evidence	Screenshots of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
 tmp/stremio-webos25/videos/**	evidence	Videos of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
