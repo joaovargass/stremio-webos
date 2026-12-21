@@ -7,6 +7,8 @@ var secure = require('./securechannel');
 var state = require('./state');
 
 var liveWindow = null;
+var devicesCache = null;
+var devicesCorrupt = false;
 
 function servers() {
     return state.tweaks.servers || {};
@@ -60,16 +62,41 @@ function readJson(file, fallback) {
     }
 }
 
+function markCorrupt(reason) {
+    devicesCorrupt = true;
+    devicesCache = null;
+    console.error('[lan-pair] device store unreadable (' + String(reason) + '); claims refused');
+}
+
 function loadDevices() {
-    var store = readJson(devicesPath(), { devices: {} });
-    if (!store || typeof store !== 'object' || !store.devices || typeof store.devices !== 'object') {
-        return { devices: {} };
+    if (devicesCorrupt) return null;
+    if (devicesCache) return devicesCache;
+    try {
+        var parsed = JSON.parse(fs.readFileSync(devicesPath(), 'utf8'));
+        if (!parsed || typeof parsed !== 'object' || !parsed.devices || typeof parsed.devices !== 'object') {
+            markCorrupt('shape');
+            return null;
+        }
+        devicesCache = parsed;
+        return devicesCache;
+    } catch (err) {
+        if (err.code === 'ENOENT') {
+            devicesCache = { devices: {} };
+            return devicesCache;
+        }
+        markCorrupt(err.code || (err instanceof SyntaxError ? 'parse' : 'io'));
+        return null;
     }
-    return store;
 }
 
 function saveDevices(store) {
+    if (devicesCorrupt) {
+        var err = new Error('unreadable store');
+        err.code = 'STORE_UNREADABLE';
+        throw err;
+    }
     writePrivate(devicesPath(), store);
+    devicesCache = store;
 }
 
 function rawToken(token) {
@@ -121,32 +148,58 @@ function codesEqual(left, right) {
     return crypto.timingSafeEqual(a, b);
 }
 
+function windowStat() {
+    try { return fs.statSync(windowPath()); } catch (_) { return null; }
+}
+
 function persistWindow(window) {
     liveWindow = window;
     writePrivate(windowPath(), {
         code: window.code,
         expiresAt: window.expiresAt,
-        attempts: window.attempts
+        attempts: window.attempts,
+        consumed: !!window.consumed
     });
+    var stat = windowStat();
+    if (stat) window.mtimeMs = stat.mtimeMs;
 }
 
 function closeWindow() {
     liveWindow = null;
-    try { fs.unlinkSync(windowPath()); } catch (_) {}
+    try { fs.unlinkSync(windowPath()); return; } catch (_) {}
+    try {
+        writePrivate(windowPath(), { consumed: true, expiresAt: 0, attempts: windowFailLimit() });
+    } catch (_) {}
+}
+
+function consumeWindow() {
+    liveWindow = null;
+    try { fs.unlinkSync(windowPath()); return; } catch (_) {}
+    writePrivate(windowPath(), { consumed: true, expiresAt: 0, attempts: windowFailLimit() });
 }
 
 function readWindow() {
     var now = Date.now();
-    if (liveWindow && now <= liveWindow.expiresAt) return liveWindow;
+    var stat = windowStat();
+    if (liveWindow && stat && liveWindow.mtimeMs === stat.mtimeMs && !liveWindow.consumed && isFinite(liveWindow.expiresAt) && now <= liveWindow.expiresAt) {
+        return liveWindow;
+    }
+    if (!stat) {
+        liveWindow = null;
+        return null;
+    }
     var file = readJson(windowPath(), null);
-    if (!file || !secure.pairCodeOk(file.code) || now > Number(file.expiresAt)) {
+    var expiresAt = Number(file && file.expiresAt);
+    if (!file || file.consumed || !secure.pairCodeOk(file.code) || !isFinite(expiresAt) || now > expiresAt) {
         liveWindow = null;
         return null;
     }
     liveWindow = {
         code: String(file.code),
-        expiresAt: Number(file.expiresAt),
-        attempts: Number(file.attempts) || 0
+        expiresAt: expiresAt,
+        attempts: Number(file.attempts) || 0,
+        consumed: false,
+        mtimeMs: stat.mtimeMs
     };
     return liveWindow;
 }
@@ -155,7 +208,8 @@ function openWindow() {
     var window = {
         code: randomPairCode(),
         expiresAt: Date.now() + windowMs(),
-        attempts: 0
+        attempts: 0,
+        consumed: false
     };
     persistWindow(window);
     return { code: window.code, expiresAt: window.expiresAt };
@@ -169,32 +223,38 @@ function noteWindowFail(window) {
 
 function claimDevice(code, name) {
     var window = readWindow();
-    if (!window) return null;
+    if (!window) return { denied: true };
     if (window.attempts >= windowFailLimit()) {
         closeWindow();
-        return null;
+        return { denied: true };
     }
     if (!secure.pairCodeOk(code) || !codesEqual(code, window.code)) {
         noteWindowFail(window);
-        return null;
+        return { denied: true };
     }
+    var loaded = loadDevices();
+    if (!loaded) return { error: 'internal' };
     var raw = crypto.randomBytes(32);
-    var store = loadDevices();
-    store.devices[tokenIdOf(raw)] = {
+    loaded.devices[tokenIdOf(raw)] = {
         tokenHash: tokenHashOf(raw).toString('hex'),
         name: String(name || '').slice(0, 80),
         pairedAt: new Date().toISOString(),
         lastUsed: new Date().toISOString()
     };
-    saveDevices(store);
-    closeWindow();
-    return raw.toString('hex');
+    try {
+        consumeWindow();
+        saveDevices(loaded);
+    } catch (_) {
+        return { error: 'internal' };
+    }
+    return { token: raw.toString('hex') };
 }
 
 function matchToken(token) {
     var raw = rawToken(token);
     if (!raw) return false;
     var store = loadDevices();
+    if (!store) return false;
     var row = store.devices[tokenIdOf(raw)];
     if (!row || idleExpired(row) || !hashesEqual(row.tokenHash, raw)) return false;
     row.lastUsed = new Date().toISOString();
@@ -206,6 +266,7 @@ function revokeDevice(token) {
     var raw = rawToken(token);
     if (!raw) return false;
     var store = loadDevices();
+    if (!store) return false;
     var id = tokenIdOf(raw);
     var row = store.devices[id];
     if (!row || !hashesEqual(row.tokenHash, raw)) return false;
@@ -215,7 +276,9 @@ function revokeDevice(token) {
 }
 
 function forgetAll() {
-    saveDevices({ devices: {} });
+    devicesCorrupt = false;
+    devicesCache = { devices: {} };
+    saveDevices(devicesCache);
     closeWindow();
 }
 
