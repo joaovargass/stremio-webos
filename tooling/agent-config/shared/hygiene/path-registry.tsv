@@ -61,6 +61,7 @@ stremio-webos/service/pairing/test/test-bootstrap.js	test	Runtime floor, Node 12
 stremio-webos/service/pairing/test/**/*.js	test	Pairing encoding and transcript tests plus Node 12 harness	Pairing transcript and hybrid (PW-02)	permanent	test-encoding.js covers M1-M9 sizes and the encoding review defects; test-transcript.js is 11 SAS/HKDF checks.
 stremio-webos/service/webos-addons-sync.js	product-script	Add-ons Sync waits for the core pull then toasts success or failure	addons-sync-result unit	permanent	
 stremio-webos/patches/webos-addons-sync-result.patch	patch	Vidaa add-ons Sync button waits for the core pull before the result toast	addons-sync-result unit	permanent	
+stremio-webos/service/pairing/phone-page.html	html	SAS-HYBRID-8 phone pairing page served at GET /pair	Pairing phone page unit	permanent	T3 HTTP page; scripts load from /pair?asset=js; no inline script.
 stremio-webos/**	product	Product repository tracked by git	product tasks	permanent	history in git
 tmp/stremio-webos25/REQUESTS.md	plan document	Owner requests by topic	orchestrator	permanent	rewritten as one final version
 tmp/stremio-webos25/REQUESTS_INBOX.md	raw input	Raw owner messages	orchestrator	consolidate	folded into REQUESTS.md topics, then deleted
@@ -393,6 +394,7 @@ tmp/stremio-webos25/harness/consolidation/netflix-audit/p2-output/anonymous-p2-2
 tmp/stremio-webos25/harness/consolidation/netflix-audit/p2-output/anonymous-p2-20261221c/closure.jsonl	evidence	Append-only closure rows for anonymous P2 private-window run anonymous-p2-20261221c	anonymous-p2 wave executor	transient	
 tmp/stremio-webos25/harness/consolidation/iphone-home-server/GUIA-LINUX.md	guide	Owner guide in Portuguese for the whole-disk Linux install on the iPhone 8	iPhone Linux preparation unit	permanent	
 tmp/stremio-webos25/harness/consolidation/iphone-home-server/proposals/host-fixture-artifacts/**	artifact	Host-only R77 fixture build and selftest outputs; no device I/O	IPT-032 worker	transient	
+tmp/stremio-webos25/harness/consolidation/netflix-audit/private/**	evidence	Private Netflix logged-in captures, path and hash only	unit	permanent	
 tmp/stremio-webos25/harness/consolidation/**	plan work	Plan consolidation inputs and handoffs	orchestrator	consolidate	folded into the plan, then deleted
 tmp/stremio-webos25/harness/complaints/complaint-register.md	register	Register owner complaints and enforcing mechanisms	orchestrator	permanent	
 tmp/stremio-webos25/harness/complaints/**	register	Complaint register	orchestrator	permanent	reviewed at every audit tick
@@ -1324,6 +1326,10 @@ tmp/stremio-webos25/harness/implementation/addons-sync-result-notes.md	notes	Wor
 tmp/stremio-webos25/harness/implementation/addons-sync-result-evidence.md	evidence	Chromium 63 fake-core proof and make ci outcome for add-ons Sync result toasts	addons-sync-result unit	transient	
 tmp/stremio-webos25/harness/implementation/pairing-service-coverage-notes.md	notes	Worker notes for pairing service coverage of dropped checks	pairing-service-coverage unit	transient	
 tmp/stremio-webos25/harness/implementation/pairing-service-coverage-evidence.md	evidence	Evidence for pairing service coverage tests and getStatus used-token window	pairing-service-coverage unit	transient	
+tmp/stremio-webos25/harness/implementation/offline-boot-notes.md	notes	Worker notes for offline boot verification (NT-004)	NT-004	transient	
+tmp/stremio-webos25/harness/implementation/offline-boot-evidence.md	evidence	Host-only evidence for offline boot brand-asset verification (NT-004)	NT-004	permanent	
+tmp/stremio-webos25/harness/implementation/pairing-phone-page-notes.md	note	Worker notes for the served GET /pair phone page	Pairing phone page unit	transient	
+tmp/stremio-webos25/harness/implementation/pairing-phone-page-evidence.md	evidence	Evidence for the served GET /pair phone page	Pairing phone page unit	transient	
 tmp/stremio-webos25/harness/**	harness data	Gate, TV batch, tests and run data (first match wins: earlier specific rows keep their own lifecycle)	orchestrator	transient	classified at the reorganization: used by the final plan or deleted
 tmp/stremio-webos25/shots/**	evidence	Screenshots of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
 tmp/stremio-webos25/videos/**	evidence	Videos of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
@@ -1353,6 +1359,7 @@ tmp/stremio-webos25/research/samsung-tizen-install-research.md	research	Samsung 
 tmp/stremio-webos25/research/file_type_rules_and_enforcement_2026-12-21.md	research	Official-source research on per file type agent rules and code standard checks	orchestrator	permanent	
 tmp/stremio-webos25/research/bombaflix-accounts-access-control.md	research	Design of BombaFlix accounts, access control, Stremio link, reachability, TLS and LGPD	accounts research unit	permanent	
 tmp/stremio-webos25/research/addon-maintenance-agent.md	research	Design record for the BombaFlix stream add-on maintenance agent: LangGraph schedule, model path, deterministic checks, lifecycle, security and Brazil legal risk	addon-agent research worker	permanent	
+tmp/stremio-webos25/research/pairing-phone-page.md	research	Phone page plan: Chromium 63 crypto, files, libraries and licences	Pairing phone page unit	permanent	
 tmp/stremio-webos25/research/**	research	Saved research notes	orchestrator	consolidate	kept where a decision of the final plan cites it, merged by topic
 tmp/stremio-webos25/opus/**	audit	Earlier audit documents	orchestrator	consolidate	findings folded into the plan, documents deleted
 tmp/stremio-webos25/rubric/**	rubric	Gate rubrics	orchestrator	permanent	used by the gate
