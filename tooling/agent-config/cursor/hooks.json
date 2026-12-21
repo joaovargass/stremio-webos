@@ -10,6 +10,13 @@
         "command": "python3 -B -I \"__LG_TV_HOME__/Desktop/Agents General/10-2026/lg-tv/tmp/stremio-webos25/tools/guards/claude_delete_guard.py\" cursor",
         "timeout": 10
       }
+    ],
+    "stop": [
+      {
+        "command": "python3 -B -I \"__LG_TV_HOME__/Desktop/Agents General/10-2026/lg-tv/tmp/stremio-webos25/tools/guards/unit_finish_gate.py\"",
+        "timeout": 10,
+        "loop_limit": 8
+      }
     ]
   }
 }

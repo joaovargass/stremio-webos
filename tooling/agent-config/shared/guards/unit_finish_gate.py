@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
-"""Codex and Claude Code Stop hook: a delegated worker may stop only with a finished deliverable.
+"""Stop hook for Codex, Claude Code and Cursor: a delegated worker may stop only with a finished deliverable.
 
-The gate reads the launch brief from the rollout and refuses the stop until the named report's
-last line is DONE, PASS, FAIL, or BLOCKED with a named blocker. Continuations are capped.
+The gate reads the launch brief from the host transcript and refuses the stop until the named
+report's last line is DONE, PASS, FAIL, or BLOCKED with a named blocker. Continuations are capped.
+Claude and Codex receive decision/reason; Cursor receives followup_message. The finish rules are
+the same for every host.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -24,7 +27,9 @@ MAX_BLOCKS = 8
 MAX_BLOCKS_NO_REPORT = 3
 WORKER_MARK = "ROLE: delegated worker"
 VERDICT = re.compile(
-    r"^\W*(?:verdict:?\s*)?(done|pass|fail|blocked)\b(?!\?|\s+(?:but|except|although|however)\b)", re.IGNORECASE)
+    r"^\W*(?:verdict:?\s*)?(done|pass|fail|blocked)\b(?!\?|\s+(?:but|except|although|however)\b)",
+    re.IGNORECASE,
+)
 BLOCKER_KINDS = re.compile(
     r"credential|login|token|permission|access|owner|decision|limit|quota|brief|contradict|approval",
     re.IGNORECASE,
@@ -37,7 +42,9 @@ EARLY_STOP = re.compile(
 )
 CONTEXT_STOP_FLOOR = 0.5
 CONTEXT_CLAIM = re.compile(r"context|contexto|budget|orçamento", re.IGNORECASE)
-OWNER_SIDE = re.compile(r"owner|credential|login|permission|approval|dono|senha|credencial|aprovação", re.IGNORECASE)
+OWNER_SIDE = re.compile(
+    r"owner|credential|login|permission|approval|dono|senha|credencial|aprovação", re.IGNORECASE
+)
 UNFINISHED = re.compile(
     r"não conclu|não (?:foi|foram) conclu|não executei|ainda não|ainda faltam|continuam pendentes|vou retomar|remains? outstanding"
     r"|did not (?:complete|finish|run)|have not (?:completed|finished)|not yet (?:complete|finished|done)|will resume"
@@ -48,7 +55,9 @@ EXTERNAL_BLOCKER = re.compile(
     r"credential|login|token|permission|quota|limit|approval|owner|credencial|senha|permissão|aprovação|limite|\bdono\b",
     re.IGNORECASE,
 )
-GIVE_UP = re.compile(r"^\W*(incomplete|i did not|i have not|not completed|unfinished)", re.IGNORECASE)
+GIVE_UP = re.compile(
+    r"^\W*(incomplete|i did not|i have not|not completed|unfinished)", re.IGNORECASE
+)
 REPORT_PATHS = (
     re.compile(r"DELIVERABLE\s*:\s*`?(/[^\n`]*?\.(?:md|txt|tsv|json))(?=[\s`(),;]|$)"),
     re.compile(r"DELIVERABLE\s*:[^\n]*?`?([^\s`]+/[^\s`]*\.(?:md|txt|tsv|json))"),
@@ -57,6 +66,7 @@ REPORT_PATHS = (
 )
 REPORT_TAIL_BYTES = 65536
 _HOOK_LOG = None
+
 
 def _resolve_project() -> Path:
     """Return the lg-tv root from an override, AGENTS.md, or the install depth."""
@@ -70,11 +80,18 @@ def _resolve_project() -> Path:
 
 
 PROJECT = _resolve_project()
-TASK_ROOT = Path(os.environ.get("UNIT_FINISH_GATE_TASK_ROOT") or (PROJECT / "tmp" / "stremio-webos25"))
+TASK_ROOT = Path(
+    os.environ.get("UNIT_FINISH_GATE_TASK_ROOT") or (PROJECT / "tmp" / "stremio-webos25")
+)
 STATE_DIR = Path(
-    (os.environ.get("UNIT_FINISH_GATE_STATE") if os.environ.get("UNIT_FINISH_GATE_TEST") == "1" else None)
+    (
+        os.environ.get("UNIT_FINISH_GATE_STATE")
+        if os.environ.get("UNIT_FINISH_GATE_TEST") == "1"
+        else None
+    )
     or (Path(tempfile.gettempdir()) / "unit-finish-gate-state")
 )
+
 
 def _is_verdict(last: str) -> bool:
     """Return True for DONE, PASS, FAIL or a BLOCKED line that names a real blocker."""
@@ -83,7 +100,7 @@ def _is_verdict(last: str) -> bool:
         return False
     if match.group(1).lower() != "blocked":
         return True
-    return bool(BLOCKER_KINDS.search(last[match.end():]))
+    return bool(BLOCKER_KINDS.search(last[match.end() :]))
 
 
 def _hook_log():
@@ -102,14 +119,80 @@ def _hook_log():
 def _log(decision: str, reason: str, session: str) -> None:
     """Append one hook log line; a failed write never changes the decision."""
     try:
-        _hook_log().log_invocation("unit-finish-gate", "Stop", decision, reason[:200], session=session)
+        _hook_log().log_invocation(
+            "unit-finish-gate", "Stop", decision, reason[:200], session=session
+        )
     except Exception:  # noqa: BLE001, S110 - logging must never change the gate decision
         pass
+
 
 def _skip(session: str, reason: str) -> dict:
     """Record a skip and allow the stop."""
     _log("skip", reason, session)
     return {}
+
+
+def _cursor_event(event: dict) -> bool:
+    """Return True when stdin is a Cursor stop payload."""
+    # Official Cursor fields: cursor_version on every hook, stop-specific loop_count.
+    if event.get("cursor_version"):
+        return True
+    if event.get("hook_event_name") == "stop":
+        return True
+    return "conversation_id" in event and "loop_count" in event
+
+
+def _session(event: dict) -> str:
+    """Return the host session id (Claude/Codex session_id, Cursor conversation_id)."""
+    # Cursor sessionStart documents session_id as the same value as conversation_id.
+    return str(event.get("session_id") or event.get("conversation_id") or "unknown")
+
+
+def _event_cwd(event: dict) -> Path:
+    """Return the working folder from cwd, Cursor workspace_roots, or the project."""
+    # Cursor stop stdin has workspace_roots, not cwd; CURSOR_PROJECT_DIR is the env fallback.
+    cwd = event.get("cwd")
+    if isinstance(cwd, str) and cwd:
+        return Path(cwd)
+    roots = event.get("workspace_roots")
+    if isinstance(roots, list) and roots and isinstance(roots[0], str) and roots[0]:
+        return Path(roots[0])
+    env = os.environ.get("CURSOR_PROJECT_DIR")
+    return Path(env) if env else PROJECT
+
+
+def _refuse(event: dict, reason: str) -> dict:
+    """Return the host Stop/stop answer that continues an unfinished unit."""
+    # Cursor consumes followup_message; Claude and Codex consume decision/reason.
+    if _cursor_event(event):
+        return {"followup_message": reason}
+    return {"decision": "block", "reason": reason}
+
+
+def _content_text(content: object) -> str:
+    """Flatten a transcript content field to text."""
+    # Cursor parts are {type: text, text}; tool_use parts have no text and are skipped.
+    if isinstance(content, str):
+        return content
+    if not isinstance(content, list):
+        return ""
+    return "".join(part.get("text", "") for part in content if isinstance(part, dict))
+
+
+def _row_message(row: dict) -> tuple[str, str] | None:
+    """Return (role, text) from one Codex, Claude or Cursor transcript row."""
+    # Cursor rows are {role, message.content}; they have no type field.
+    payload = row.get("payload")
+    payload = payload if isinstance(payload, dict) else {}
+    if row.get("type") == "response_item" and payload.get("type") == "message":
+        return str(payload.get("role") or ""), _content_text(payload.get("content", []))
+    role = row.get("type") if row.get("type") in ("user", "assistant") else row.get("role")
+    if role not in ("user", "assistant"):
+        return None
+    message = row.get("message")
+    message = message if isinstance(message, dict) else row
+    return str(role), _content_text(message.get("content", ""))
+
 
 def _inside(path: Path, root: Path) -> bool:
     """Return whether path resolves inside root."""
@@ -120,28 +203,55 @@ def _inside(path: Path, root: Path) -> bool:
     return True
 
 
+def _transcript_given(event: dict) -> Path | None:
+    """Return a transcript path from the event or CURSOR_TRANSCRIPT_PATH, if it exists."""
+    # Official Cursor common schema includes transcript_path; the env var is the documented fallback.
+    for raw in (event.get("transcript_path"), os.environ.get("CURSOR_TRANSCRIPT_PATH")):
+        if isinstance(raw, str) and raw and Path(raw).is_file():
+            return Path(raw)
+    return None
+
+
+def _cursor_transcript(session: str) -> Path | None:
+    """Return the newest Cursor agent transcript named by conversation id."""
+    # Live files are ~/.cursor/projects/<id>/agent-transcripts/agent-<uuid>/agent-<uuid>.jsonl.
+    cursor = Path.home() / ".cursor" / "projects"
+    name = session if session.startswith("agent-") else f"agent-{session}"
+    matches = [
+        path
+        for path in cursor.glob(f"*/agent-transcripts/{name}/{name}.jsonl")
+        if _inside(path, cursor)
+    ]
+    return max(matches, key=lambda path: path.stat().st_mtime) if matches else None
+
+
 def _find_rollout(event: dict) -> Path | None:
     """Return the rollout file of this session, from the event or by session id."""
-    given = event.get("transcript_path")
-    if given and Path(given).is_file():
-        return Path(given)
-    session = str(event.get("session_id") or "")
+    given = _transcript_given(event)
+    if given is not None:
+        return given
+    session = str(event.get("session_id") or event.get("conversation_id") or "")
     if not SESSION_RE.match(session):
         return None
     home = Path.home() / ".codex"
     matches = [
-        path for folder in ("sessions", "archived_sessions")
-        for path in (home / folder).rglob(f"rollout-*{session}*.jsonl") if _inside(path, home)
+        path
+        for folder in ("sessions", "archived_sessions")
+        for path in (home / folder).rglob(f"rollout-*{session}*.jsonl")
+        if _inside(path, home)
     ]
     if matches:
         return max(matches, key=lambda path: path.stat().st_mtime)
     claude = Path.home() / ".claude" / "projects"
     matches = [path for path in claude.glob(f"*/{session}.jsonl") if _inside(path, claude)]
-    return max(matches, key=lambda path: path.stat().st_mtime) if matches else None
+    if matches:
+        return max(matches, key=lambda path: path.stat().st_mtime)
+    return _cursor_transcript(session)
 
 
 def _messages(rollout: Path) -> list[tuple[str, str]]:
     """Return (role, text) of every message item in the rollout, in order."""
+    # One parser covers Codex response_item rows, Claude type rows and Cursor role rows.
     found = []
     with rollout.open(encoding="utf-8") as stream:
         for line in stream:
@@ -151,22 +261,9 @@ def _messages(rollout: Path) -> list[tuple[str, str]]:
                 continue
             if not isinstance(row, dict):
                 continue
-            payload = row.get("payload")
-            payload = payload if isinstance(payload, dict) else {}
-            if row.get("type") == "response_item" and payload.get("type") == "message":
-                content = payload.get("content", [])
-                if not isinstance(content, list):
-                    continue
-                text = "".join(part.get("text", "") for part in content if isinstance(part, dict))
-                found.append((payload.get("role", ""), text))
-            elif row.get("type") in ("user", "assistant"):
-                message = row.get("message")
-                if not isinstance(message, dict):
-                    continue
-                content = message.get("content", "")
-                if isinstance(content, list):
-                    content = "".join(part.get("text", "") for part in content if isinstance(part, dict))
-                found.append((row["type"], str(content)))
+            item = _row_message(row)
+            if item is not None:
+                found.append(item)
     return found
 
 
@@ -199,16 +296,20 @@ def _deliverable(brief: str, cwd: Path) -> tuple[Path | None, str]:
 
 
 def _launch_briefs(messages: list[tuple[str, str]]) -> list[str]:
-    """Return T3 user messages whose first body line is the worker role marker."""
+    """Return T3 user messages whose launch body carries the worker role marker."""
     found = []
     for role, text in messages:
-        if role != "user" or not text.lstrip().startswith("[T3 Code"):
+        if role != "user":
             continue
         body = [ln.strip() for ln in text.lstrip("\ufeff").splitlines() if ln.strip()]
-        # Only a launch brief opens with the role line; a later steering mention must not replace it.
-        # T3 may add one "Act as the ... sub-agent" line before the role line.
-        if any(ln.startswith(WORKER_MARK) for ln in body[1:3]):
-            found.append(text)
+        # Cursor wraps the prompt in a timestamp; the T3 header is not at byte 0.
+        # Only the three lines after that header may carry the role; a later quote must not.
+        for index, line in enumerate(body):
+            if not line.startswith("[T3 Code"):
+                continue
+            if any(item.startswith(WORKER_MARK) for item in body[index + 1 : index + 4]):
+                found.append(text)
+                break
     return found
 
 
@@ -272,7 +373,9 @@ def _early_context_stop(final: str, last: str, rollout: Path) -> str:
     final_last = next((ln for ln in reversed(final.splitlines()) if ln.strip()), "")
     early_line = next((line for line in (last, final_last) if EARLY_STOP.search(line)), "")
     cause = early_line.partition(":")[2]
-    outside_cause = OWNER_SIDE.search(cause) or (BLOCKER_KINDS.search(cause) and not CONTEXT_CLAIM.search(cause))
+    outside_cause = OWNER_SIDE.search(cause) or (
+        BLOCKER_KINDS.search(cause) and not CONTEXT_CLAIM.search(cause)
+    )
     if _is_verdict(early_line) and outside_cause:
         early_line = ""
     # A unit that says its own work is not done, with no outside blocker, has not earned a verdict.
@@ -285,7 +388,11 @@ def _early_context_stop(final: str, last: str, rollout: Path) -> str:
     # A bare blocked verdict names nothing, whatever words the rest of the report uses.
     bare = not final_last.partition(":")[2].strip()
     unnamed = bool(verdict) and verdict.group(1).lower() == "blocked" and not outside and bare
-    if not (early_line or unnamed or (gave_up and (verdict is None or verdict.group(1).lower() in ("fail", "blocked")))):
+    if not (
+        early_line
+        or unnamed
+        or (gave_up and (verdict is None or verdict.group(1).lower() in ("fail", "blocked")))
+    ):
         return ""
     share = _context_use(rollout)
     if share is None and unnamed and not early_line:
@@ -295,7 +402,8 @@ def _early_context_stop(final: str, last: str, rollout: Path) -> str:
     return (
         f"you stopped early (context budget or unfinished work) but your context is only {share:.0%} used "
         f"(the stop is allowed from {CONTEXT_STOP_FLOOR:.0%}); the budget in the brief is a ceiling, "
-        "not a target. Save your notes and continue with the next unfinished step now")
+        "not a target. Save your notes and continue with the next unfinished step now"
+    )
 
 
 def _count_path(session: str) -> Path:
@@ -344,7 +452,9 @@ def _write_blocks(session: str, brief: str, count: int) -> bool:
     return True
 
 
-def _pick_problem(final: str, last: str, named: tuple[Path | None, str], rollout: Path) -> tuple[str, int] | None:
+def _pick_problem(
+    final: str, last: str, named: tuple[Path | None, str], rollout: Path
+) -> tuple[str, int] | None:
     """Return the refusal reason and its continuation cap, or None when the stop is allowed."""
     report, rejected = named
     # A rejected deliverable keeps the gate closed instead of treating the report as unnamed.
@@ -354,17 +464,26 @@ def _pick_problem(final: str, last: str, named: tuple[Path | None, str], rollout
     if rejected:
         return rejected, MAX_BLOCKS
     if report is None:
-        return ("your final message reports the task as not done", MAX_BLOCKS_NO_REPORT) if GIVE_UP.match(final) else None
+        return (
+            ("your final message reports the task as not done", MAX_BLOCKS_NO_REPORT)
+            if GIVE_UP.match(final)
+            else None
+        )
     if _is_verdict(last):
         return None
     if not report.is_file():
         return f"the report file {report} does not exist yet", MAX_BLOCKS
-    return f"the last line of {report} is not DONE, PASS, FAIL or BLOCKED: <blocker> (it is: {last[:80]!r})", MAX_BLOCKS
+    return (
+        f"the last line of {report} is not DONE, PASS, FAIL or BLOCKED: <blocker> (it is: {last[:80]!r})",
+        MAX_BLOCKS,
+    )
 
 
 def decide(event: dict) -> dict:
     """Return the hook answer for one Stop event."""
-    session = str(event.get("session_id") or "unknown")
+    session = _session(event)
+    if _cursor_event(event) and event.get("status") == "aborted":
+        return _skip(session, "cursor stop aborted")
     rollout = _find_rollout(event)
     if rollout is None:
         return _skip(session, "no rollout for this session")
@@ -372,12 +491,15 @@ def decide(event: dict) -> dict:
     briefs = _launch_briefs(messages)
     if not briefs:
         return _skip(session, "no delegated brief in this session")
-    brief, report, rejected = _select_brief(briefs, Path(event.get("cwd") or PROJECT))
+    brief, report, rejected = _select_brief(briefs, _event_cwd(event))
     final = (event.get("last_assistant_message") or "").strip()
     if not final:
-        assistant = [text for role, text in messages if role == "assistant"]
+        assistant = [text for role, text in messages if role == "assistant" and text.strip()]
         final = assistant[-1].strip() if assistant else ""
     count = _blocks_so_far(session, brief)
+    loop = event.get("loop_count")
+    if isinstance(loop, int) and loop > count:
+        count = loop
     last = _last_line(report) if report is not None and report.is_file() else ""
     picked = _pick_problem(final, last, (report, rejected), rollout)
     if picked is None:
@@ -400,7 +522,7 @@ def decide(event: dict) -> dict:
         f"into the report as a listed item, not into an INCOMPLETE stop. Continuation {count + 1} of {limit}."
     )
     _log("deny", problem, session)
-    return {"decision": "block", "reason": reason}
+    return _refuse(event, reason)
 
 
 def check_report(path: str) -> int:
@@ -409,6 +531,7 @@ def check_report(path: str) -> int:
     verdict = _is_verdict(last)
     sys.stdout.write(f"{'FINISHED' if verdict else 'UNFINISHED'}: {path} last line: {last!r}\n")
     return 0 if verdict else 1
+
 
 def main() -> int:
     """Read a Stop event; --check-report exits 1 for an unfinished report."""
@@ -422,6 +545,7 @@ def main() -> int:
         answer = {}
     sys.stdout.write(json.dumps(answer))
     return 0
+
 
 if __name__ == "__main__":
     raise SystemExit(main())
