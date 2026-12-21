@@ -19,6 +19,10 @@ stremio-webos/brand/wordmark.svg	product artwork	App and web brand assets	BombaF
 stremio-webos/brand/splash.svg	product artwork	App and web brand assets	BombaFlix identity	permanent	Restored from the product integration branch
 stremio-webos/tools/check-brand-build.cjs	tool	Check viewer-facing BombaFlix labels and assets in every local target	Product packaging	permanent	Required by make build before packaging
 stremio-webos/service/manifest.json	config	BombaFlix standalone web app metadata	Web package	permanent	Built by the Theater make target
+stremio-webos/tools/target-profiles/scan-html.mjs	tool	Extract inline HTML script/style for profile checker	checker-evidence-fix	permanent	
+stremio-webos/service/lan-pair-host.js	module	Host-name allow helpers split from lan-pair.js so that module stays under the 400-line cap	regression-fix worker	permanent	
+stremio-webos/service/webos-compat.js	code	Old-engine fills for Promise.allSettled and globalThis, loaded first by index.html	delegated worker	permanent	
+stremio-webos/tools/check-compat-build.cjs	code	Build gate: compat script shipped and first, no @layer rules in service/www	delegated worker	permanent	
 stremio-webos/**	product	Product repository tracked by git	product tasks	permanent	history in git
 tmp/stremio-webos25/REQUESTS.md	plan document	Owner requests by topic	orchestrator	permanent	rewritten as one final version
 tmp/stremio-webos25/REQUESTS_INBOX.md	raw input	Raw owner messages	orchestrator	consolidate	folded into REQUESTS.md topics, then deleted
@@ -153,6 +157,8 @@ tmp/stremio-webos25/tools/target-sims/**	code	headless Chromium 63 engine launch
 tmp/stremio-webos25/tools/save-restore/save_restore_common.mjs	module	shared save restore helpers	unit	permanent	
 tmp/stremio-webos25/tools/plan-assembler/tests/check-master/test_apply_fix_shards.py	test	shard applier tests	unit	permanent	
 tmp/stremio-webos25/tools/plan-assembler/tests/check-master/test_assemble_coverage.py	test	coverage assembler tests	unit	permanent	
+tmp/stremio-webos25/tools/guards/status_freshness_gate.py	hook	Claude Code status freshness gate: deny stale orchestrator tool calls until a short owner status is sent	status freshness unit	permanent	limit in status_freshness.json; registration JSON in status-gate-evidence.md
+tmp/stremio-webos25/tools/guards/status_freshness.json	config	Named limitMinutes setting for the status freshness gate, default 15	status freshness unit	permanent	
 tmp/stremio-webos25/tools/**	tool	Scripts, checkers and tests of the project	orchestrator	permanent	one folder per subject, each with a README line in the tools index
 tmp/stremio-webos25/harness/consolidation/MASTER/NAMING_STANDARD.md	documentation	Canonical naming standard for task X-050	tooling owner	permanent	
 tmp/stremio-webos25/harness/consolidation/MASTER/records/version-agent_X-047.md	evidence	Agent configuration version inventory for X-047	orchestrator	permanent	Paths and verification findings only
@@ -1060,6 +1066,42 @@ tmp/stremio-webos25/harness/implementation/target-gate-notes.md	notes	Worker not
 tmp/stremio-webos25/harness/implementation/target-gate-evidence.md	evidence	Evidence for macapp and samsung gate classification fix	target-gate unit	permanent	Local checks for target-gate unit, retained with the target verification record
 tmp/stremio-webos25/harness/implementation/shell-checker-fix-notes.md	notes	Working notes of the macapp and checker review fix unit	unit	transient	
 tmp/stremio-webos25/harness/implementation/shell-checker-fix-evidence.md	evidence	Finding-by-finding evidence for the macapp and checker review fixes	unit	consolidate	
+tmp/stremio-webos25/harness/implementation/lan-trust-notes.md	note	LAN trust implementation notes for pairing security fixes	lan-trust worker	transient	
+tmp/stremio-webos25/harness/implementation/lan-trust-evidence.md	evidence	LAN pairing trust review fixes: finding table, verdicts and loopback proof	lan-trust worker	transient	
+tmp/stremio-webos25/harness/implementation/samsung-shell-fix-notes.md	notes	Working notes for the Samsung shell fix unit	samsung-shell-fix worker	transient	
+tmp/stremio-webos25/harness/implementation/subtitle-ai-fix-notes.md	notes	Notes of the subtitle, sync, AI and cache fix unit	subtitle-ai-fix unit	transient	
+tmp/stremio-webos25/harness/implementation/subtitle-ai-fix-evidence.md	evidence	Per-finding evidence of the subtitle, sync, AI and cache fix unit	subtitle-ai-fix unit	permanent	
+tmp/stremio-webos25/harness/implementation/proxy-discovery-fix-notes.md	doc	implementation notes of the proxy and discovery fix unit	unit	delete	
+tmp/stremio-webos25/harness/implementation/proxy-discovery-fix-evidence.md	doc	evidence of the proxy and discovery fix unit (per finding)	unit	permanent	
+tmp/stremio-webos25/harness/implementation/install-build-fix-notes.md	doc	Working notes of the install/build fix unit	install-build-fix worker	transient	
+tmp/stremio-webos25/harness/implementation/install-build-fix-evidence.md	doc	Evidence per finding for the install/build review fixes	install-build-fix worker	permanent	
+tmp/stremio-webos25/harness/implementation/secure-link-fix-notes.md	unit notes	working notes of the secure link and service fix unit	secure-link fix unit	transient	
+tmp/stremio-webos25/harness/implementation/secure-link-fix-evidence.md	evidence	per-finding evidence of the secure link and service fix unit, with the pairing design and open items	secure-link fix unit	permanent	
+tmp/stremio-webos25/harness/implementation/player-overlay-fix-evidence.md	evidence	Per-finding verdict, change and proof for the 22 player overlay review findings	player-overlay-fix-worker	transient	
+tmp/stremio-webos25/harness/implementation/player-overlay-fix-notes.md	notes	Working notes of the player overlay review fixes	player-overlay-fix-worker	transient	
+tmp/stremio-webos25/harness/implementation/patches-brand-fix-notes.md	implementation notes	Notes of the patches and brand-tool fix unit	patches-brand-fix unit	transient	
+tmp/stremio-webos25/harness/implementation/patches-brand-fix-evidence.md	implementation evidence	Evidence per review finding for the patches and brand-tool fix unit	patches-brand-fix unit	transient	
+tmp/stremio-webos25/harness/implementation/screens-fix-notes.md	unit notes	Notes of the screens review-fix unit: findings mapped, done, pending	screens-fix unit	transient	
+tmp/stremio-webos25/harness/implementation/screens-fix-evidence.md	evidence	Per-finding evidence of the screens review fixes (pages and core)	screens-fix unit	permanent	
+tmp/stremio-webos25/harness/implementation/player-search-patch-evidence.md	evidence	Per-finding verdicts, fixes and before/after node proof for review findings 7-11, 20, 22 (player and search patches)	player-search patch implementation unit	permanent	
+tmp/stremio-webos25/harness/implementation/player-search-patch-notes.md	notes	Working notes and pending checks of the player and search patch unit	player-search patch implementation unit	transient	
+tmp/stremio-webos25/harness/implementation/samsung-shell-fix-evidence.md	evidence	Evidence for the Samsung shell fix unit	samsung-shell-fix worker	permanent	
+tmp/stremio-webos25/harness/implementation/overlay-screens-fix-notes.md	notes	Working notes of the overlay screens review fixes	overlay-screens-fix-worker	transient	
+tmp/stremio-webos25/harness/implementation/subtitle-cache-fix-notes.md	notes	Notes of the subtitle and cache F7-F20 fix unit	subtitle-cache-fix unit	transient	
+tmp/stremio-webos25/harness/implementation/checker-evidence-fix-notes.md	note	Unit notes	checker-evidence-fix	transient	
+tmp/stremio-webos25/harness/implementation/checker-evidence-fix-evidence.md	evidence	Deliverable evidence	checker-evidence-fix	transient	
+tmp/stremio-webos25/harness/implementation/overlay-screens-fix-evidence.md	evidence	Per-finding verdict, change and proof for the overlay screens review findings	overlay-screens-fix-worker	transient	
+tmp/stremio-webos25/harness/implementation/subtitle-cache-fix-evidence.md	evidence	Per-finding evidence of the subtitle and cache F7-F20 fix unit	subtitle-cache-fix unit	permanent	
+tmp/stremio-webos25/harness/implementation/regression-fix-notes.md	notes	Regression-fix worker notes: source confirmation, safe-fix choices, and handoff	regression-fix worker	transient	
+tmp/stremio-webos25/harness/implementation/regression-fix-evidence.md	evidence	Per-finding verdicts, proofs, and unverified items for the regression-review fixes	regression-fix worker	transient	
+tmp/stremio-webos25/harness/implementation/host-services-fix-notes.md	evidence	Worker notes for adversarial host-services mac fix unit	orchestrator	transient	
+tmp/stremio-webos25/harness/implementation/host-services-fix-evidence.md	evidence	Validation evidence for adversarial host-services mac fix	orchestrator	consolidate	
+tmp/stremio-webos25/harness/implementation/bundle-compat-evidence.md	evidence	Bundle compatibility triage for the Samsung engine (bundle-compat-evidence.md)	delegated worker	transient	
+tmp/stremio-webos25/harness/implementation/bundle-compat-notes.md	evidence	Bundle compatibility triage for the Samsung engine (bundle-compat-notes.md)	delegated worker	transient	
+tmp/stremio-webos25/harness/implementation/status-gate-notes.md	notes	Handoff notes for the status freshness gate hook	status freshness unit	transient	
+tmp/stremio-webos25/harness/implementation/status-gate-evidence.md	evidence	Proof outputs and hook registration JSON for the status freshness gate	status freshness unit	transient	
+tmp/stremio-webos25/harness/implementation/subsync-split-notes.md	note	Sync service module split notes	worker unit	transient	
+tmp/stremio-webos25/harness/implementation/subsync-split-evidence.md	note	Sync service module split evidence	worker unit	transient	
 tmp/stremio-webos25/harness/**	harness data	Gate, TV batch, tests and run data (first match wins: earlier specific rows keep their own lifecycle)	orchestrator	transient	classified at the reorganization: used by the final plan or deleted
 tmp/stremio-webos25/shots/**	evidence	Screenshots of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
 tmp/stremio-webos25/videos/**	evidence	Videos of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
