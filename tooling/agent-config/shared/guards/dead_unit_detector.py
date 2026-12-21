@@ -16,15 +16,21 @@ import subagent_cap_state as state
 import unit_finish_gate as finish
 
 TAIL_LINES = 3
+# Cancelled, interrupted and killed children were stopped on purpose; they are relaunched, not pinged.
+ENDED_STATUSES = ("completed", "errored", "failed")
 NOTHING_BLOCKED = re.compile(r"blocked\W*:\s*(?:none|nothing|nada|nenhum)", re.IGNORECASE)
 
 
-def classify(final: str | None, tool_actions: int, provider_error: bool = False) -> str | None:
+def classify(
+    final: str | None, tool_actions: int, provider_error: bool = False, report_done: bool = False
+) -> str | None:
     """Return a concise dead-unit reason, or None for a healthy completion."""
     if provider_error:
         return "provider error"
     if tool_actions == 0:
         return "no tool actions"
+    if report_done:
+        return None
     if not final:
         return "no final verdict"
     lines = final.splitlines()
@@ -34,24 +40,52 @@ def classify(final: str | None, tool_actions: int, provider_error: bool = False)
     verdict = next((line for line in reversed(lines) if finish.VERDICT.match(line)), "")
     if not verdict:
         return "no final DONE/PASS/FAIL/BLOCKED verdict"
-    if verdict.strip(" *_`").upper().startswith("BLOCKED") and not verdict.partition(":")[2].strip():
+    reason = verdict.partition(":")[2].strip()
+    if verdict.strip(" *_`").upper().startswith("BLOCKED") and (not reason or finish.EARLY_STOP.search(verdict)):
         return "BLOCKED without an external blocker"
     return None
 
 
-def ended_children(parent: str, db: Path) -> list[tuple[str, str | None, int, bool]]:
+def _report_done(conn: sqlite3.Connection, thread_id: str) -> bool:
+    """Return True when the report named in the launch brief ends with a verdict."""
+    messages = []
+    for (payload,) in conn.execute(
+        "SELECT payload_json FROM orchestration_v2_projection_messages WHERE thread_id=? AND role='user' "
+        "ORDER BY created_at", (thread_id,)
+    ):
+        messages.append(("user", _text(payload)))
+    # The stored first message of a child may lack the T3 header that the live gate sees.
+    first = messages[:1] if messages and finish.WORKER_MARK in messages[0][1] else []
+    briefs = finish._launch_briefs(messages) or [text for _, text in first]
+    if not briefs:
+        return False
+    report = finish._select_brief(briefs, finish.PROJECT)[1]
+    return bool(report and report.is_file() and finish._is_verdict(finish._last_line(report)))
+
+
+def _text(payload: str | None) -> str:
+    """Return the text field of a projection payload, or an empty string."""
+    try:
+        obj = json.loads(payload or "")
+    except ValueError:
+        return ""
+    text = obj.get("text") if isinstance(obj, dict) else None
+    return text if isinstance(text, str) else ""
+
+
+def ended_children(parent: str, db: Path) -> list[tuple[str, str | None, int, bool, bool]]:
     """Read recent direct ended children, omitting threads already followed up or replaced."""
     uri = f"{db.resolve().as_uri()}?mode=ro"
     with sqlite3.connect(uri, uri=True, timeout=2) as conn:
         cutoff = (dt.datetime.now(dt.UTC) - dt.timedelta(hours=3)).isoformat()
-        marks = ",".join("?" for _ in state.TERMINAL_STATUSES)
+        marks = ",".join("?" for _ in ENDED_STATUSES)
         rows_by_child = {}
         for row in conn.execute(
             "SELECT s.subagent_id,s.child_thread_id,s.provider,s.status,s.completed_at,t.title,t.payload_json "
             "FROM orchestration_v2_projection_subagents s LEFT JOIN orchestration_v2_projection_threads t "
             "ON t.thread_id=s.child_thread_id WHERE s.thread_id=? AND s.origin='app_owned' "
             f"AND s.status IN ({marks}) AND s.completed_at>=?",
-            (parent, *sorted(state.TERMINAL_STATUSES), cutoff),
+            (parent, *ENDED_STATUSES, cutoff),
         ).fetchall():
             cid = str(row[1] or row[0])
             previous = rows_by_child.get(cid)
@@ -82,18 +116,12 @@ def ended_children(parent: str, db: Path) -> list[tuple[str, str | None, int, bo
                 "SELECT payload_json FROM orchestration_v2_projection_turn_items WHERE thread_id=? "
                 "AND type='assistant_message' AND status='completed' ORDER BY ordinal DESC LIMIT 1", (cid,)
             ).fetchone()
-            final = None
-            if message and message[0]:
-                try:
-                    obj = json.loads(message[0])
-                except ValueError:
-                    obj = {}
-                text = obj.get("text") if isinstance(obj, dict) else None
-                if isinstance(text, str):
-                    kept = [line.strip() for line in text.splitlines() if line.strip()]
-                    final = "\n".join(kept[-TAIL_LINES:]) or None
+            kept = [line.strip() for line in _text(message and message[0]).splitlines() if line.strip()]
+            # A verdict may open the reply or close it.
+            final = "\n".join(kept[:1] + kept[1:][-TAIL_LINES:]) or None
             is_error = str(status).lower() in {"failed", "errored"}
-            output.append((str(title or "untitled delegated unit"), final, actions, is_error))
+            label = " ".join(str(title or "untitled delegated unit").split())[:80]
+            output.append((label, final, actions, is_error, _report_done(conn, cid)))
         return output
 
 
@@ -105,9 +133,13 @@ def main() -> int:
     parser.add_argument("--limit", type=int, default=4)
     args = parser.parse_args()
     found = []
-    ended = ended_children(args.parent_thread, args.db)
-    for child, final, actions, error in ended:
-        reason = classify(final, actions, error)
+    try:
+        ended = ended_children(args.parent_thread, args.db)
+    except (sqlite3.Error, OSError) as error:
+        print(f"dead unit check skipped: {type(error).__name__}", file=sys.stderr)
+        return 0
+    for child, final, actions, error, report_done in ended:
+        reason = classify(final, actions, error, report_done)
         if reason:
             found.append((child, reason))
     if args.summary:
