@@ -41,7 +41,6 @@
             'login.guest': 'Guest login',
             'login.exitGuest': 'Sign in',
             'login.guestFailed': 'Could not start a guest session',
-            'settings.login.exitGuest': 'Leave guest and sign in',
             'settings.servers.pair': 'Secure link to the computer (quantum-safe)', 'settings.pair.none': 'Not paired, press OK', 'settings.pair.paired': 'Paired with {name}', 'settings.pair.code': 'Code {code}: type it on the computer with pair.sh', 'settings.pair.done': 'Secure link paired with {name}',
             'settings.restart.enabled': 'Blue button starts over from the beginning',
             'logview.title': 'Debug log', 'logview.detail.essential': 'Essential detail', 'logview.detail.detailed': 'Standard detail', 'logview.detail.everything': 'Full detail',

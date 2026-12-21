@@ -41,7 +41,6 @@
             'login.guest': 'Entrar como convidado',
             'login.exitGuest': 'Entrar na conta',
             'login.guestFailed': 'Não foi possível entrar como convidado',
-            'settings.login.exitGuest': 'Sair do modo convidado',
             'settings.servers.pair': 'Link seguro com o computador (resistente a quântico)', 'settings.pair.none': 'Sem pareamento, aperte OK', 'settings.pair.paired': 'Pareado com {name}', 'settings.pair.code': 'Código {code}: digite no computador com pair.sh', 'settings.pair.done': 'Link seguro pareado com {name}',
             'settings.restart.enabled': 'Botão azul recomeça do início',
             'logview.title': 'Registro de depuração', 'logview.detail.essential': 'Detalhe essencial', 'logview.detail.detailed': 'Detalhe padrão', 'logview.detail.everything': 'Detalhe completo',

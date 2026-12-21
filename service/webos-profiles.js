@@ -253,7 +253,7 @@
         editing = null;
         stacked = window.__twkPanels.current() === 'settings';
         dismissible = stacked || overLogin();
-        restoreLoginFocus = overLogin();
+        restoreLoginFocus = overLogin() && !stacked;
         gate = document.body.appendChild(element('div', 'twk-profiles'));
         // Whatever plays behind the picker stops (the billboard trailer)
         window.dispatchEvent(new CustomEvent('twk-profiles-open'));

@@ -6,12 +6,13 @@
     var SAVED_PROFILE = 'twk.guest.savedProfile';
     var SAVED_LIBRARY = 'twk.guest.savedLibrary';
     var LIBRARY = 'library_recent';
-    var API_HOST = 'api.strem.io';
+    var EMPTY_LIBRARY = '{"items":{}}';
     var KEYS = { up: 38, down: 40, enter: 13 };
     var button = null;
     var observer = null;
     var writing = false;
     var storageWrapped = false;
+    var guestNavFocus = false;
 
     function t(key, vars) {
         return window.__twkI18n.t(key, vars);
@@ -81,7 +82,7 @@
         writing = true;
         try {
             localStorage.setItem(key, value);
-            return true;
+            return localStorage.getItem(key) === value;
         } catch (_e) {
             if (shared && shared.logStorageWriteFailure) shared.logStorageWriteFailure();
             return false;
@@ -96,6 +97,10 @@
         writing = false;
     }
 
+    function readStore(key) {
+        try { return localStorage.getItem(key); } catch (_e) { return null; }
+    }
+
     function notify(key) {
         if (shared && shared.notify) shared.notify(t(key), 4000);
     }
@@ -105,32 +110,49 @@
         location.reload();
     }
 
+    function isBackupKey(key) {
+        return key === SAVED_PROFILE || key === SAVED_LIBRARY;
+    }
+
+    function accountId(profile) {
+        var auth = (profile && profile.auth) || {};
+        return String((auth.user && auth.user._id) || auth.key || '');
+    }
+
     function snapshotViewerData(profile) {
-        var library = '';
-        try { library = localStorage.getItem(LIBRARY); } catch (_e) {}
-        if (realAuth(profile.auth)) {
-            if (!writeItem(SAVED_PROFILE, JSON.stringify(profile))) return false;
-        } else {
-            removeItem(SAVED_PROFILE);
-        }
-        if (library) {
-            if (!writeItem(SAVED_LIBRARY, library)) return false;
-        } else {
-            removeItem(SAVED_LIBRARY);
-        }
-        return writeItem(LIBRARY, JSON.stringify({ items: {} }));
+        var library = readStore(LIBRARY);
+        var prior = parseJson(readStore(SAVED_PROFILE), null);
+        // A leftover library of another account must not be restored into this one
+        if (prior && realAuth(profile.auth) && accountId(prior) !== accountId(profile)) removeItem(SAVED_LIBRARY);
+        if (realAuth(profile.auth) && !writeItem(SAVED_PROFILE, JSON.stringify(profile))) return false;
+        if (library && library !== EMPTY_LIBRARY && !writeItem(SAVED_LIBRARY, library)) return false;
+        return writeItem(LIBRARY, EMPTY_LIBRARY);
     }
 
     function restoreViewerData() {
-        var saved = null;
-        var library = null;
-        try { saved = localStorage.getItem(SAVED_PROFILE); } catch (_e) {}
-        try { library = localStorage.getItem(SAVED_LIBRARY); } catch (_e) {}
-        var profileOk = writeItem('profile', saved || JSON.stringify(emptyProfile()));
+        var saved = readStore(SAVED_PROFILE);
+        var library = readStore(SAVED_LIBRARY);
+        if (saved == null && library == null) return true;
+        var profileOk = saved == null ? true : writeItem('profile', saved);
         var libraryOk = library == null ? true : writeItem(LIBRARY, library);
-        removeItem(SAVED_PROFILE);
-        removeItem(SAVED_LIBRARY);
-        return profileOk && libraryOk;
+        if (!profileOk || !libraryOk) return false;
+        if (saved != null) removeItem(SAVED_PROFILE);
+        if (library != null) removeItem(SAVED_LIBRARY);
+        return true;
+    }
+
+    function recoverLeftoverBackup() {
+        var saved = readStore(SAVED_PROFILE);
+        var library = readStore(SAVED_LIBRARY);
+        var liveLib;
+        if (saved == null && library == null) return;
+        if (isGuest()) return;
+        if (realAuth(readProfile().auth)) {
+            liveLib = readStore(LIBRARY);
+            if (library != null && (!liveLib || liveLib === EMPTY_LIBRARY)) writeItem(LIBRARY, library);
+            return;
+        }
+        restoreViewerData();
     }
 
     function enterGuest() {
@@ -148,46 +170,34 @@
     }
 
     function exitGuest() {
-        if (isGuest() && !restoreViewerData()) notify('login.guestFailed');
+        if (isGuest() && !restoreViewerData()) {
+            notify('login.guestFailed');
+            return;
+        }
         go('#/login');
-    }
-
-    function isStremioApi(url) {
-        return String(url || '').indexOf(API_HOST) !== -1;
-    }
-
-    function apiStub(url) {
-        var path = String(url || '');
-        var body = /getUser|loginWithToken/i.test(path) ? { result: guestUser() } : { result: {} };
-        var payload = JSON.stringify(body);
-        return Promise.resolve({
-            ok: true,
-            status: 200,
-            json: function () { return Promise.resolve(body); },
-            text: function () { return Promise.resolve(payload); },
-            clone: function () { return this; }
-        });
-    }
-
-    function wrapFetch() {
-        if (typeof window.fetch !== 'function') return;
-        var original = window.fetch;
-        window.fetch = function (input, init) {
-            var url = typeof input === 'string' ? input : (input && input.url);
-            if (isGuest() && isStremioApi(url)) return apiStub(url);
-            return original.apply(this, arguments);
-        };
     }
 
     function wrapStorage() {
         if (storageWrapped || !window.localStorage) return;
-        var original = localStorage.setItem.bind(localStorage);
-        localStorage.setItem = function (key, value) {
-            if (!writing && key === 'profile' && isGuest() && !isGuestProfile(parseJson(value, null))) {
-                exitGuest();
-                return;
+        var originalSet = localStorage.setItem.bind(localStorage);
+        var originalGet = localStorage.getItem.bind(localStorage);
+        var originalRemove = localStorage.removeItem.bind(localStorage);
+        var originalClear = localStorage.clear.bind(localStorage);
+        localStorage.removeItem = function (key) {
+            if (!writing && isBackupKey(key)) return;
+            return originalRemove(key);
+        };
+        localStorage.clear = function () {
+            var saved = originalGet(SAVED_PROFILE);
+            var library = originalGet(SAVED_LIBRARY);
+            originalClear();
+            writing = true;
+            try {
+                if (saved != null) originalSet(SAVED_PROFILE, saved);
+                if (library != null) originalSet(SAVED_LIBRARY, library);
+            } finally {
+                writing = false;
             }
-            return original(key, value);
         };
         storageWrapped = true;
     }
@@ -210,23 +220,28 @@
     }
 
     function guestFocused() {
-        return !!(button && (document.activeElement === button || button.classList.contains('twk-focus')));
+        return !!(button && guestNavFocus);
     }
 
     function theaterOnLast() {
         var last = lastLoginNav();
-        var focused = document.querySelector('[focused="true"], [focused]');
+        var root = loginRoot();
+        var focused = root && root.querySelector
+            ? root.querySelector('[nav-id][focused="true"], [nav-id][focused]')
+            : null;
         return !last || !focused || focused === last || last.contains(focused);
     }
 
     function focusGuest() {
         if (!button) return;
+        guestNavFocus = true;
         button.classList.add('twk-focus');
         if (typeof button.focus === 'function') button.focus();
     }
 
     function blurGuest() {
         var last = lastLoginNav();
+        guestNavFocus = false;
         if (!button) return;
         button.classList.remove('twk-focus');
         if (typeof button.blur === 'function') button.blur();
@@ -234,7 +249,7 @@
     }
 
     function focusLogin() {
-        if (!onLogin()) return;
+        if (!onLogin() || (window.__twkPanels && window.__twkPanels.current())) return;
         if (button) focusGuest();
         else {
             var last = lastLoginNav();
@@ -274,6 +289,7 @@
     }
 
     function hide() {
+        guestNavFocus = false;
         if (button && button.parentNode) button.parentNode.removeChild(button);
         button = null;
         stopObserver();
@@ -298,13 +314,14 @@
             root.appendChild(button);
         }
         if (button && button.parentNode) return;
+        guestNavFocus = false;
         button = shared.button('twk-guest-login', t('login.guest'), enterGuest);
         root.appendChild(button);
     }
 
     function start() {
-        wrapFetch();
         wrapStorage();
+        recoverLeftoverBackup();
         show();
         window.addEventListener('hashchange', show);
         window.addEventListener('keydown', onLoginKey, true);

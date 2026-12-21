@@ -177,7 +177,7 @@
         view.label(t('settings.title'), t('settings.keys'));
         groupTitles.forEach(function (entry) { entry.node.textContent = t(entry.key); });
         rows.forEach(function (entry, i) {
-            entry.label.textContent = t('settings.' + entry.key);
+            entry.label.textContent = t(entry.key === 'login.exitGuest' ? entry.key : 'settings.' + entry.key);
             if (entry.action || entry.options) {
                 entry.value.textContent = entry.key === 'servers.pair' ? pairLabel() : entry.action ? t('settings.open') : t('choice.' + entry.choices + '.' + entry.on);
                 entry.value.className = 'twk-item-value twk-good';
