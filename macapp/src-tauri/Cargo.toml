@@ -1,8 +1,8 @@
 [package]
 name = "cinder"
 version = "0.1.0"
-description = "Cinder macOS shell"
-authors = ["Cinder"]
+description = "BombaFlix macOS shell"
+authors = ["BombaFlix"]
 edition = "2021"
 
 [lib]

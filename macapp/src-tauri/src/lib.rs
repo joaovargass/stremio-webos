@@ -21,13 +21,13 @@ pub fn run() {
             Ok(())
         })
         .run(tauri::generate_context!())
-        .expect("error while running Cinder");
+        .expect("error while running BombaFlix");
 }
 
 fn config_json() -> Result<String, String> {
     let url = resolve()?;
     let value = serde_json::json!({
-        "productName": "Cinder",
+        "productName": "BombaFlix",
         "title": home_url::TITLE,
         "url": url.as_str(),
         "scheme": url.scheme(),

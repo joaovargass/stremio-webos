@@ -193,7 +193,7 @@ samsung-package:
 	echo "==> Samsung widget $$wgt"
 
 macapp-build:
-	@echo "==> Building Cinder macOS app (ad-hoc, no launch)..."
+	@echo "==> Building BombaFlix macOS app (ad-hoc, no launch)..."
 	@set -e; \
 	test -x "$(MACAPP_CARGO_HOME)/bin/cargo-tauri" || { \
 		echo "ERROR: cargo-tauri missing at $(MACAPP_CARGO_HOME)/bin/cargo-tauri" >&2; \
@@ -203,8 +203,8 @@ macapp-build:
 		CARGO_TARGET_DIR="$(MACAPP_TARGET)" CI=1 \
 		PATH="$(MACAPP_CARGO_HOME)/bin:$$PATH"; \
 	cd macapp && cargo tauri build --debug --bundles app --ci; \
-	test -d "$(MACAPP_TARGET)/debug/bundle/macos/Cinder.app"; \
-	echo "==> Cinder.app $(MACAPP_TARGET)/debug/bundle/macos/Cinder.app"
+	test -d "$(MACAPP_TARGET)/debug/bundle/macos/BombaFlix.app"; \
+	echo "==> BombaFlix.app $(MACAPP_TARGET)/debug/bundle/macos/BombaFlix.app"
 
 deploy: package
 	@set -e; \

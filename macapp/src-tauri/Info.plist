@@ -21,6 +21,6 @@
     </dict>
   </dict>
   <key>NSLocalNetworkUsageDescription</key>
-  <string>Cinder connects to your Cinder home server on this Mac or the local network.</string>
+  <string>BombaFlix connects to its home server on this Mac or the local network.</string>
 </dict>
 </plist>

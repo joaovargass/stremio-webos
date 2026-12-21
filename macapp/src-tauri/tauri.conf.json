@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Cinder",
+  "productName": "BombaFlix",
   "version": "0.1.0",
   "identifier": "com.joaovargass.cinder",
   "build": {
@@ -13,7 +13,7 @@
       {
         "label": "main",
         "create": false,
-        "title": "Cinder",
+        "title": "BombaFlix",
         "url": "http://127.0.0.1:8080/",
         "width": 1280,
         "height": 800,

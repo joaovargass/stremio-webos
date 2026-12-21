@@ -1,7 +1,7 @@
 use tauri::Url;
 
 pub const DEFAULT_URL: &str = "http://127.0.0.1:8080/";
-pub const TITLE: &str = "Cinder";
+pub const TITLE: &str = "BombaFlix";
 pub const MIN_WIDTH: f64 = 960.0;
 pub const MIN_HEIGHT: f64 = 600.0;
 pub const INNER_WIDTH: f64 = 1280.0;
@@ -18,11 +18,15 @@ pub fn resolve() -> Result<Url, String> {
 }
 
 pub fn parse(raw: &str) -> Result<Url, String> {
-    let url = Url::parse(raw).map_err(|err| format!("invalid home server URL {raw:?}: {err}"))?;
+    let url = Url::parse(raw).map_err(|err| format!("invalid home server URL: {err}"))?;
     match url.scheme() {
-        "http" | "https" => Ok(url),
-        scheme => Err(format!(
-            "home server URL must use http or https, not {scheme}"
-        )),
+        "http" | "https" => {}
+        scheme => {
+            return Err(format!("home server URL must use http or https, not {scheme}"));
+        }
     }
+    if !url.username().is_empty() || url.password().is_some() {
+        return Err("home server URL must not include username or password".into());
+    }
+    Ok(url)
 }
