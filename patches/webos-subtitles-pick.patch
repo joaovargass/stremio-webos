@@ -9,7 +9,7 @@
 +                        if (!be() && !(null != o && o.subtitleTrack) && window.__stremioPickSubtitles && (function() {
 +                            try {
 +                                var p = window.__stremioPickSubtitles($e(), _e(), Ge(), e);
-+                                return p && (p.embedded ? C.selectSubtitlesTrack(p.embedded) : C.selectExtraSubtitlesTrack(p.extra), me(!0), !0);
++                                return p && (p.embedded != null ? (C.selectSubtitlesTrack(p.embedded), me(!0), !0) : p.extra != null && (C.selectExtraSubtitlesTrack(p.extra), me(!0), !0));
 +                            } catch (_err) { return !1; }
 +                        })());
 +                        else if (!be())

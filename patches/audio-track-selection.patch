@@ -38,9 +38,10 @@
                              return g ? null : Math.round(100 * v);
                          case "audioTracks":
 -                            return null !== h && Array.isArray(h.audioTracks) ? h.audioTracks.map((function(e) {
-+                            if (null !== h && Array.isArray(h.audioTracks)) return h.audioTracks.map((function(e) {
++                            if (null !== h && Array.isArray(h.audioTracks)) return h.audioTracks.map((function(e, __bi) {
                                  return Object.freeze({
-                                     id: "EMBEDDED_" + String(e.id),
+-                                    id: "EMBEDDED_" + String(e.id),
++                                    id: "EMBEDDED_" + String(__bi),
                                      lang: "string" == typeof e.lang && e.lang.length > 0 ? e.lang : "string" == typeof e.name && e.name.length > 0 ? e.name : String(e.id),
 @@ -18866,9 +18892,32 @@
                                      origin: "EMBEDDED",
