@@ -48,7 +48,9 @@ run_lint() {
   printf '%s\n' "==> eslint"
   node_modules/.bin/eslint --no-config-lookup --config eslint.config.mjs .
   printf '%s\n' "==> stylelint"
-  node_modules/.bin/stylelint "service/*.css" "macapp/dist/retry.css" --config stylelint.config.mjs
+  git ls-files '*.css' >"$WORK/css.txt"
+  test -s "$WORK/css.txt" || { printf '%s\n' 'ERROR: no tracked CSS files found' >&2; exit 1; }
+  run_each "$WORK/css.txt" stylelint_file
   run_file_kinds
 }
 
@@ -72,23 +74,32 @@ lint_shell_file() {
   esac
 }
 
+stylelint_file() {
+  node_modules/.bin/stylelint "$1" --config stylelint.config.mjs
+}
+
 run_file_kinds() {
   # Docs: https://www.shellcheck.net/wiki/Home
   need_cmd shellcheck
   printf '%s\n' "==> shellcheck"
-  {
-    find .githooks -type f -print
-    find_src -name '*.sh' -type f
-  } | sort -u >"$WORK/sh.txt"
+  if ! git ls-files '*.sh' >"$WORK/sh.txt"; then
+    printf '%s\n' 'ERROR: shell file discovery failed' >&2
+    exit 1
+  fi
+  if ! git ls-files .githooks/* tooling/agent-config/githooks/* >>"$WORK/sh.txt"; then
+    printf '%s\n' 'ERROR: hook file discovery failed' >&2
+    exit 1
+  fi
+  sort -u "$WORK/sh.txt" -o "$WORK/sh.txt"
+  test -s "$WORK/sh.txt" || { printf '%s\n' 'ERROR: no tracked shell files found' >&2; exit 1; }
   run_each "$WORK/sh.txt" lint_shell_file
 
   # Docs: https://docs.astral.sh/ruff/linter/
-  if command -v ruff >/dev/null 2>&1; then
-    printf '%s\n' "==> ruff"
-    ruff check tools mac/patch-server.py
-  else
-    printf '%s\n' "==> ruff skipped (not installed)"
-  fi
+  need_cmd ruff
+  printf '%s\n' "==> ruff"
+  git ls-files '*.py' ':!:tooling/**' >"$WORK/py.txt"
+  test -s "$WORK/py.txt" || { printf '%s\n' 'ERROR: no tracked Python files found' >&2; exit 1; }
+  xargs ruff check --force-exclude <"$WORK/py.txt"
 
   # Docs: plutil(1) Darwin, -lint
   need_cmd plutil
@@ -124,9 +135,13 @@ xmllint_file() {
 
 run_syntax() {
   need_cmd node
+  need_cmd python3
+  printf '%s\n' '==> python syntax'
+  git ls-files '*.py' >"$WORK/py-syntax.txt"
+  xargs python3 -c 'import ast, pathlib, sys; [ast.parse(pathlib.Path(p).read_text(encoding="utf-8"), filename=p) for p in sys.argv[1:]]' <"$WORK/py-syntax.txt"
   printf '%s\n' "==> node --check"
   list="$WORK/js.txt"
-  find app service samsung mac macapp tools \
+  find app service samsung mac macapp tools tooling \
     \( -name node_modules -o -name www -o -name bin -o -name dist \) -prune -o \
     \( -name '*.js' -o -name '*.cjs' -o -name '*.mjs' \) -type f -print >"$list"
   while IFS= read -r file; do
