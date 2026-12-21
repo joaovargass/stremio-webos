@@ -141,6 +141,7 @@ FILES: tuple[tuple[str, Path], ...] = (
     ("shared/guards/subagent_cap_policy.py", TMP / "tools" / "guards" / "subagent_cap_policy.py"),
     ("shared/guards/delegate-models.json", TMP / "tools" / "guards" / "delegate-models.json"),
     ("shared/guards/unit_finish_gate.py", TMP / "tools" / "guards" / "unit_finish_gate.py"),
+    ("shared/guards/dead_unit_detector.py", TMP / "tools" / "guards" / "dead_unit_detector.py"),
     ("shared/guards/git_guard_host.py", TMP / "tools" / "guards" / "git_guard_host.py"),
     ("shared/guards/claude_delete_guard.py", TMP / "tools" / "guards" / "claude_delete_guard.py"),
     ("shared/guards/status_freshness_gate.py", TMP / "tools" / "guards" / "status_freshness_gate.py"),

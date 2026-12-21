@@ -185,12 +185,16 @@ tmp/stremio-webos25/tools/guards/status_freshness.json	config	Named limitMinutes
 tmp/stremio-webos25/tools/guards/git_guard_host.py	hook	Host adapter that runs the shared git guard and owner-push check on Codex, Cursor and OpenCode payloads	unit	permanent	
 tmp/stremio-webos25/tools/guards/claude_delete_guard.py	hook	Claude delete guard: deny deletions and discarding moves outside scratch roots; allow inline file writes	unit	permanent	
 tmp/stremio-webos25/tools/iphone-linux/install_linux.sh	script	Owner run script: precondition checks then interactive whole-disk Orchard install of Omarchy A on the iPhone 8	iPhone Linux preparation unit	permanent	
+tmp/stremio-webos25/tools/guards/dead_unit_detector.py	script	Detect delegated units that stop without doing assigned work	orchestrator	permanent	
+tmp/stremio-webos25/tools/agent-hooks/emit_standing_context.py	script	Render standing context including dead unit alerts	orchestrator	permanent	
 tmp/stremio-webos25/tools/**	tool	Scripts, checkers and tests of the project	orchestrator	permanent	one folder per subject, each with a README line in the tools index
 tmp/stremio-webos25/harness/consolidation/MASTER/NAMING_STANDARD.md	documentation	Canonical naming standard for task X-050	tooling owner	permanent	
 tmp/stremio-webos25/harness/consolidation/MASTER/records/version-agent_X-047.md	evidence	Agent configuration version inventory for X-047	orchestrator	permanent	Paths and verification findings only
 tmp/stremio-webos25/harness/consolidation/MASTER/records/probe-agent_X-044.md	record	Sanitized account-window probe and dispatch evidence for Probe agent account windows before dispatch (X-044)	Probe agent account windows before dispatch (X-044)	permanent	
 tmp/stremio-webos25/harness/consolidation/MASTER/records/keep-mac_X-045.md	documentation	Bounded Mac background job rule and acceptance evidence	X-045	permanent	
 tmp/stremio-webos25/harness/consolidation/MASTER/linux-health-probe/server-boundary.md	design record	Boot and recovery boundary of the Linux home server: boot chain, power, data, network roles, watchdog boundary, closure items and deferred TV checks	IPT-016 worker	permanent	
+tmp/stremio-webos25/harness/consolidation/MASTER/linux-health-probe/linux_health_probe.py	tool	Bounded read-only SSH health probe of the installed Linux-on-A11 server	IPT-033 worker	permanent	
+tmp/stremio-webos25/harness/consolidation/MASTER/linux-health-probe/evidence/run-bounded_IPT-033.md	evidence	Shared redacted evidence for the bounded Linux health probe IPT-033	IPT-033 worker	permanent	
 tmp/stremio-webos25/harness/consolidation/MASTER/**	plan	The live plan	assembler	permanent	changed only through the assembler
 tmp/stremio-webos25/harness/consolidation/coverage-plan/assembler/p3-work/P4/agent-configuration-documents-repair_r521/**	work folder (unit)	Agent-configuration repair unit: staged documents, owner-item list, evidence TSV, triage report and helper scripts (until the orchestrator applies the staged files, then Trash)	agent-configuration repair unit (R-521)	transient	staged/ mirrors live paths; cp commands listed in REPORT.md
 tmp/stremio-webos25/harness/consolidation/coverage-plan/assembler/p3-work/P4/plan-coverage-for-owner-requests-of-2026-12-17_r523/review_ledger_rows.py	script (python)	Ledger evidence validator and writer for the owner chat ledger (worklist, match, status, save) (R-523) (Trash after the ledger unit consumes the evidence)	orchestrator	transient	R-523 unit; run with python3 -B -I
@@ -373,7 +377,9 @@ tmp/stremio-webos25/harness/consolidation/netflix-audit/p2-output/anonymous-p2-2
 tmp/stremio-webos25/harness/consolidation/netflix-audit/p2-output/anonymous-p2-20261221c/events.jsonl	evidence	Append-only events for anonymous P2 private-window run anonymous-p2-20261221c	anonymous-p2 wave executor	transient	
 tmp/stremio-webos25/harness/consolidation/netflix-audit/p2-output/anonymous-p2-20261221c/closure.jsonl	evidence	Append-only closure rows for anonymous P2 private-window run anonymous-p2-20261221c	anonymous-p2 wave executor	transient	
 tmp/stremio-webos25/harness/consolidation/iphone-home-server/GUIA-LINUX.md	guide	Owner guide in Portuguese for the whole-disk Linux install on the iPhone 8	iPhone Linux preparation unit	permanent	
+tmp/stremio-webos25/harness/consolidation/iphone-home-server/proposals/host-fixture-artifacts/**	artifact	Host-only R77 fixture build and selftest outputs; no device I/O	IPT-032 worker	transient	
 tmp/stremio-webos25/harness/consolidation/**	plan work	Plan consolidation inputs and handoffs	orchestrator	consolidate	folded into the plan, then deleted
+tmp/stremio-webos25/harness/complaints/complaint-register.md	register	Register owner complaints and enforcing mechanisms	orchestrator	permanent	
 tmp/stremio-webos25/harness/complaints/**	register	Complaint register	orchestrator	permanent	reviewed at every audit tick
 tmp/stremio-webos25/harness/creation-register.md	register	Creation register of agent-made items	orchestrator	permanent	reviewed at every audit tick
 tmp/stremio-webos25/harness/registry/**	register	Path registry	orchestrator	permanent	extended by the reorganization
@@ -1277,6 +1283,10 @@ tmp/stremio-webos25/harness/implementation/path-rules-evidence.md	evidence	Evide
 tmp/stremio-webos25/harness/implementation/accounts-design-notes.md	note	Research notes for BombaFlix accounts and access control	accounts research unit	transient	
 tmp/stremio-webos25/harness/implementation/guest-data-safety-notes.md	notes	Worker notes for guest data-safety defects in guest login	guest-data-safety unit	transient	
 tmp/stremio-webos25/harness/implementation/guest-data-safety-evidence.md	evidence	Chromium 68 before/after proof of guest data-safety defects 1-5	guest-data-safety unit	transient	
+tmp/stremio-webos25/harness/implementation/accounts-plan-apply-notes.md	note	Worker notes for putting the BombaFlix accounts plan into MASTER	accounts-plan-apply unit	transient	
+tmp/stremio-webos25/harness/implementation/dead-unit-detector-evidence.md	evidence	Evidence for dead unit detector	orchestrator	permanent	
+tmp/stremio-webos25/harness/implementation/dead-unit-detector-notes.md	notes	Implementation handoff notes for dead unit detector	orchestrator	permanent	
+tmp/stremio-webos25/harness/implementation/iphone-linux-health-notes.md	note	Worker notes for IPT-032 runner safety close and IPT-033 read-only Linux health probe	IPT-032-033 worker	transient	
 tmp/stremio-webos25/harness/**	harness data	Gate, TV batch, tests and run data (first match wins: earlier specific rows keep their own lifecycle)	orchestrator	transient	classified at the reorganization: used by the final plan or deleted
 tmp/stremio-webos25/shots/**	evidence	Screenshots of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
 tmp/stremio-webos25/videos/**	evidence	Videos of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted

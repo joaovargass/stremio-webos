@@ -60,7 +60,23 @@ def live_lanes() -> str:
         )
     except (OSError, subprocess.SubprocessError):
         return ""
-    return result.stdout if result.returncode == 0 else ""
+    if result.returncode != 0:
+        return ""
+    text = result.stdout
+    parent = os.environ.get("T3CODE_THREAD_ID") or os.environ.get("T3_PARENT_THREAD_ID")
+    detector = TOOLS_DIR.parent / "guards" / "dead_unit_detector.py"
+    if parent and detector.is_file():
+        try:
+            dead = subprocess.run(
+                [sys.executable, "-B", "-I", str(detector), parent],
+                capture_output=True, text=True, timeout=8, check=False,
+            )
+        except (OSError, subprocess.SubprocessError):
+            dead = None
+        if dead is not None and dead.returncode == 1 and dead.stdout.strip():
+            # This text goes into every prompt of every provider, so it stays short.
+            text += "".join(dead.stdout.splitlines(keepends=True)[:5])
+    return text
 
 
 def snapshot_digest() -> str:
