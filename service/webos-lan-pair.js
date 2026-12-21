@@ -313,6 +313,10 @@
             var node = grid.appendChild(element('button', 'twk-nf-key', text));
             node.type = 'button';
             node.tabIndex = -1;
+            if (label !== 'del' && label !== 'ok') {
+                node.setAttribute('data-twk-secret', '1');
+                node.setAttribute('aria-label', 'pairing key');
+            }
             node.addEventListener('click', function (event) {
                 event.stopPropagation();
                 keyFocus = i;

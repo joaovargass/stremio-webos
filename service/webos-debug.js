@@ -71,7 +71,27 @@
             .replace(/\bAuthorization:\s*Basic\s+\S+/gi, 'Authorization: Basic [REDACTED]')
             .replace(/\bCookie:\s*[^\n]+/gi, 'Cookie: [REDACTED]')
             .replace(/"((?:token|password|secret|api[_-]?key|refresh_token|access_token))"\s*:\s*"[^"]*"/gi, '"$1":"[REDACTED]"')
+            .replace(/"code"\s*:\s*"\d{4,}"/gi, '"code":"[REDACTED]"')
             .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[EMAIL]');
+    }
+
+    function isSecretControl(node) {
+        // Pairing keys, password fields, and anything marked secret never contribute their value to a log line
+        if (!node || !node.matches) return false;
+        if (node.matches('input[type="password"],[data-twk-secret]')) return true;
+        return !!(node.closest && node.closest('[data-twk-secret],.twk-lan-pair-keys'));
+    }
+
+    function secretControlName(node, panelName) {
+        var suffix = panelName ? ' (' + panelName + ')' : '';
+        if (node.matches && node.matches('input[type="password"]')) return 'password field' + suffix;
+        return 'pairing key' + suffix;
+    }
+
+    function keyName(code, secret) {
+        // Named remote keys stay; a typed character on a secret control is only "typed key"
+        if (secret && KEY_NAMES[code] === undefined) return 'typed key';
+        return KEY_NAMES[code] || 'key ' + code;
     }
 
     function controlLabel(node) {
@@ -79,13 +99,13 @@
         var current = node;
         while (current && current !== document.body) {
             if (current.matches && current.matches('button,a,[role="button"],[role="link"],input,select,[data-nav-id],[nav-id],.twk-item')) {
+                var panel = current.closest && current.closest('.twk-panel');
+                var panelName = panel && panel.getAttribute('aria-label');
+                if (isSecretControl(current)) return secretControlName(current, panelName);
                 var label = current.getAttribute('aria-label') || current.getAttribute('title') || current.getAttribute('data-testid') || current.id;
                 if (!label && current.matches('button,a,[role="button"],[role="link"],.twk-item')) label = current.textContent;
                 if (!label && current.hasAttribute('nav-id')) label = 'control ' + current.getAttribute('nav-id');
                 label = safeText(label || current.tagName.toLowerCase()).replace(/\s+/g, ' ').trim();
-                // Controls of a tweak panel name the panel too, since several panels share the same Close button
-                var panel = current.closest && current.closest('.twk-panel');
-                var panelName = panel && panel.getAttribute('aria-label');
                 return (label.slice(0, 100) || current.tagName.toLowerCase()) + (panelName ? ' (' + panelName + ')' : '');
             }
             current = current.parentElement;
@@ -234,7 +254,7 @@
 
     function onKeyDown(e) {
         // Every key is low-level evidence; OK and the colour and media keys also log what they activated, once settled
-        var name = KEY_NAMES[e.keyCode] || 'key ' + e.keyCode;
+        var name = keyName(e.keyCode, isSecretControl(document.activeElement));
         add('keys', 'verbose', name);
         if (e.repeat || [13, 403, 404, 405, 406, 415, 19, 413].indexOf(e.keyCode) === -1) return;
         var target = document.activeElement;
