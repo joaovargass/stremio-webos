@@ -1,7 +1,6 @@
 (function () {
     var STORAGE_URL = 'cinder.serverUrl';
     var STORAGE_GOOD = 'cinder.lastGoodUrl';
-    var DEFAULT_URL = 'http://127.0.0.1:8090/';
     var PROBE_TIMEOUT_MS = 5000;
     var RETRY_EVERY_S = 5;
     var READY_TIMEOUT_MS = 20000;
@@ -296,19 +295,32 @@
         tryConnect();
     }
 
-    function boot() {
+    function configuredUrl() {
         var stored = readStore(STORAGE_URL);
         var good = readStore(STORAGE_GOOD);
         state.lastGood = isAllowedUrl(good) ? good : '';
-        state.probeUrl = isAllowedUrl(stored) ? stored : (state.lastGood || DEFAULT_URL);
-        state.draft = state.probeUrl;
-        state.url = state.probeUrl;
+        if (isAllowedUrl(stored)) return stored;
+        return state.lastGood;
+    }
+
+    function boot() {
+        var url = configuredUrl();
+        if (!url) {
+            state.probeUrl = '';
+            state.draft = '';
+            state.url = '';
+            setProbe();
+            showRetrySafe('Enter the home server address.', true);
+            return;
+        }
+        state.probeUrl = url;
+        state.draft = url;
+        state.url = url;
         setProbe();
         tryConnect();
     }
 
     shell.state = state;
-    shell.DEFAULT_URL = DEFAULT_URL;
     shell.RETRY_EVERY_S = RETRY_EVERY_S;
     shell.READY_TIMEOUT_MS = READY_TIMEOUT_MS;
     shell.onClientReady = onClientReady;

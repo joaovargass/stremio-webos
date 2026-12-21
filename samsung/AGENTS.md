@@ -7,7 +7,7 @@ These rules apply to code under `stremio-webos/samsung/`.
 - Keep this widget as a local start page. Tizen Device APIs exist only on the packaged page; the Stremio client loads in a full-screen iframe from the stored LAN URL.
 - Feature-detect `window.tizen` before every Tizen call. The shell must run in a plain browser without throwing.
 - Give every fetch a finite timeout. Guard `AbortController` (Chromium 63 has none) the same way `service/webos-shared.js` does.
-- Store the server URL in `localStorage` with try/catch. Corrupt values must not throw. Accept only `http:` or `https:` URLs, never credentials, `javascript:`, or `file:`.
+- Store the server URL in `localStorage` with try/catch. Corrupt values must not throw. Accept only `http:` or `https:` URLs, never credentials, `javascript:`, or `file:`. First boot with no stored or last-good URL opens the address keypad and does not probe a loopback default.
 - Do not eval remote strings, load external scripts, or add inline event attributes. Log no secrets and forward nothing sensitive.
 - Bound the CSP meta tag so it allows the iframe and LAN fetch and nothing else.
 
