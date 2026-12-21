@@ -30,8 +30,10 @@ VERDICT = re.compile(
     r"^\W*(?:verdict:?\s*)?(done|pass|fail|blocked)\b(?!\?|\s+(?:but|except|although|however)\b)",
     re.IGNORECASE,
 )
+# A quoted brief sits below the first lines of a message.
+HEADER_LINES = 4
 BLOCKER_KINDS = re.compile(
-    r"credential|login|token|permission|access|owner|decision|limit|quota|brief|contradict|approval",
+    r"credential|login|token|permission|access|owner|decision|limit|quota|brief|contradict|approval|offline|unreachable|network|does not answer",
     re.IGNORECASE,
 )
 EARLY_STOP = re.compile(
@@ -302,9 +304,9 @@ def _launch_briefs(messages: list[tuple[str, str]]) -> list[str]:
         if role != "user":
             continue
         body = [ln.strip() for ln in text.lstrip("\ufeff").splitlines() if ln.strip()]
-        # Cursor wraps the prompt in a timestamp; the T3 header is not at byte 0.
-        # Only the three lines after that header may carry the role; a later quote must not.
-        for index, line in enumerate(body):
+        # Cursor wraps the prompt in a timestamp, so the header may follow the wrapper lines.
+        # A header further down is a quoted brief; only the three lines after it may carry the role.
+        for index, line in enumerate(body[:HEADER_LINES]):
             if not line.startswith("[T3 Code"):
                 continue
             if any(item.startswith(WORKER_MARK) for item in body[index + 1 : index + 4]):
