@@ -31,9 +31,8 @@ VERDICT = re.compile(
     re.IGNORECASE,
 )
 # Host wrappers come before the T3 header; a header further down than this is a quoted brief.
-HOST_WRAPPERS = re.compile(
-    r"<(timestamp|t3_code_orchestration_instructions)>.*?</\1>|^<user_query>$", re.DOTALL | re.MULTILINE
-)
+# Only blocks that open the message are wrappers; the same tags quoted later are content.
+HOST_WRAPPERS = re.compile(r"\A(?:\s*(?:<user_query>|<([\w-]+)[^>]*>.*?</\1>))+", re.DOTALL)
 HEADER_LINES = 3
 BLOCKER_KINDS = re.compile(
     r"credential|login|token|permission|access|owner|decision|limit|quota|brief|contradict|approval|offline|unreachable|network|does not answer|absent|time[sd]? ?out|reserved",
