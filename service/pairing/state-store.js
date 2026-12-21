@@ -67,7 +67,12 @@ StateStore.prototype.acquireLock = function () {
   for (attempt = 0; attempt < 2; attempt += 1) {
     try {
       fs.mkdirSync(lockFile, 0o700);
-      this.lockFd = fs.openSync(path.join(lockFile, 'owner'), 'wx', 0o600);
+      try {
+        this.lockFd = fs.openSync(path.join(lockFile, 'owner'), 'wx', 0o600);
+      } catch (openErr) {
+        try { fs.rmdirSync(lockFile); } catch (cleanupErr) {}
+        throw openErr;
+      }
       fs.writeSync(this.lockFd, JSON.stringify({ token: this.lockToken, pid: process.pid, started_at: this.processStartedAt, heartbeat: this.now() }));
       fs.fsyncSync(this.lockFd);
       break;
@@ -88,7 +93,7 @@ StateStore.prototype.acquireLock = function () {
       try { lockStat = fs.statSync(lockFile); } catch (statErr) { if (statErr.code === 'ENOENT') continue; throw statErr; }
       var age = this.now() - (owner && typeof owner.heartbeat === 'number' ? owner.heartbeat : lockStat.mtime.getTime());
       if (owner && owner.pid && isProcessAlive(owner.pid)) {
-        if (owner.pid !== process.pid || owner.started_at === this.processStartedAt) throw new Error('pairing state is locked by another process');
+        if (typeof owner.started_at !== 'number' || owner.started_at >= this.processStartedAt) throw new Error('pairing state is locked by another process');
       }
       if (age < LOCK_RECOVERY_AGE_MS && (!owner || typeof owner.token !== 'string')) throw new Error('pairing state lock is being initialized or is corrupt');
       // Rename the observed stale directory aside; only remove it if its owner
@@ -126,7 +131,7 @@ StateStore.prototype.releaseLock = function () {
         fs.rmdirSync(lockDir);
       }
     } catch (err) {
-      if (err.code !== 'ENOENT') throw err;
+      // Ignore unreadable or malformed owner records during close.
     }
   }
 };

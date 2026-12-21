@@ -222,6 +222,39 @@ function storeChecks(suite) {
       });
     });
   }).then(function () {
+    return suite.okAsync('alive owner from before boot is stale', function () {
+      return withFixture('preboot-lock', function (dir) {
+        var file = path.join(dir, 'pairing-state.json');
+        var lockDir = file + '.lock';
+        fs.mkdirSync(lockDir);
+        fs.writeFileSync(path.join(lockDir, 'owner'), JSON.stringify({ token: 'old', pid: process.pid, started_at: 1, heartbeat: Date.now() }));
+        var store = new StateStore({ file: file }).open();
+        store.close();
+      });
+    });
+  }).then(function () {
+    return suite.okAsync('close ignores unreadable owner record', function () {
+      return withFixture('unreadable-owner', function (dir) {
+        var file = path.join(dir, 'pairing-state.json');
+        var store = new StateStore({ file: file }).open();
+        fs.unlinkSync(path.join(file + '.lock', 'owner'));
+        fs.mkdirSync(path.join(file + '.lock', 'owner'));
+        assert.doesNotThrow(function () { store.close(); });
+      });
+    });
+  }).then(function () {
+    return suite.okAsync('owner open failure removes new lock folder', function () {
+      return withFixture('owner-open-failure', function (dir) {
+        var file = path.join(dir, 'pairing-state.json');
+        var owner = path.join(file + '.lock', 'owner');
+        var original = fs.openSync;
+        fs.openSync = function (p) { if (p === owner) { var e = new Error('denied'); e.code = 'EACCES'; throw e; } return original.apply(fs, arguments); };
+        try { assert.throws(function () { new StateStore({ file: file }).open(); }, /denied/); }
+        finally { fs.openSync = original; }
+        assert.strictEqual(fs.existsSync(file + '.lock'), false);
+      });
+    });
+  }).then(function () {
     return suite.okAsync('state updates use a separate temp file and atomic rename', function () {
       return withFixture('atomic-write', function (dir) {
         var file = path.join(dir, 'pairing-state.json');
