@@ -124,8 +124,10 @@
             });
         }).then(function (body) {
             if (session !== s) return;
+            if (!body || !Array.isArray(body.cues)) throw new Error('the reply has no cue list');
             applyEmbedsubsBody(s, video, cfg, body, replace);
-        }, function (err) {
+        }).catch(function (err) {
+            // A reply that fails while it is applied must also release the request, or the track never asks again
             if (session !== s) return;
             applyEmbedsubsError(s, cfg, err);
         });

@@ -202,7 +202,8 @@
             return true;
         });
         // Languages addons and OpenSubtitles offer for this video, once the OpenSubtitles lookup has answered
-        if (extraCache[key]) external = { key: key, langs: merged.map(function (track) { return baseLang(track.lang); }) };
+        // Tracks inside the file are not offered by an addon: they must not make a profile language count as offered
+        if (extraCache[key]) external = { key: key, langs: merged.filter(function (track) { return inStream.indexOf(track) === -1; }).map(function (track) { return baseLang(track.lang); }) };
         var hints = (state.selected && state.selected.stream && state.selected.stream.behaviorHints) || {};
         merged.forEach(function (track, i) {
             track.__order = i;

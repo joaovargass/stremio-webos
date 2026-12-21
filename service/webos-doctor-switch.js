@@ -78,12 +78,23 @@
         return has(current) === false || has(stream) === true;
     }
 
+    function atTopResolution(pool, evidence) {
+        // A lower resolution is a fallback only: when a source at the best resolution already keeps up, the lower ones are dropped
+        var top = 0;
+        pool.forEach(function (s) { top = Math.max(top, core.resolutionOf(s)); });
+        var keepsUp = pool.some(function (s) {
+            var result = evidence.assess(s);
+            return top && core.resolutionOf(s) === top && evidence.measured(result.verdict) && result.ratio >= (config.raceMinRatio || 0.8);
+        });
+        return keepsUp ? pool.filter(function (s) { return core.resolutionOf(s) === top; }) : pool;
+    }
+
     function choose(list, current, unplayable, beforePicture) {
         // The candidate worth switching to, or null: one measured clearly better than the current source, any live one when the current cannot play or is proven dead
         var evidence = window.__twkEvidence;
         var now = current ? evidence.assess(current) : { verdict: 'unknown', ratio: null };
         // A source the TV cannot play leaves whatever subtitles the next one carries
-        var pool = unplayable ? list : list.filter(function (s) { return keepsSubtitles(s, current); });
+        var pool = atTopResolution(unplayable ? list : list.filter(function (s) { return keepsSubtitles(s, current); }), evidence);
         var best = pool.map(function (s) { return { stream: s, result: evidence.assess(s) }; })
             .filter(function (c) { return c.result.verdict !== 'dead'; })
             .sort(function (a, b) { return evidenceValue(b.result) - evidenceValue(a.result); })[0];
@@ -224,13 +235,28 @@
         return true;
     }
 
+    function streamingOrigin() {
+        // The server that streams the playing file; the page may be served from another origin
+        var video = document.querySelector('video');
+        var torrent = video ? core.shared.sourceTorrent(video.currentSrc || video.src || '') : null;
+        return torrent ? torrent[1] : core.shared.pageServerUrl(window.__STREMIO_SERVER_URL__ || 'http://127.0.0.1:11470').replace(/\/$/, '');
+    }
+
+    function stillOnVideo(videoId) {
+        // A reply that arrives after the viewer left this title changes nothing
+        return videoId === core.currentVideoId() && core.onPlayer();
+    }
+
     function explainExhausted(videoId) {
         // Out of automatic attempts: when no tried torrent reached a single peer the network is the cause, and a direct link still plays
         Promise.all([core.rankedStreams(), core.currentStream()]).then(function (results) {
+            if (!stillOnVideo(videoId)) return;
             var tried = (state.tried[videoId] || []).concat(results[1] ? [results[1]] : []).filter(function (s) { return s && s.infoHash; });
+            var origin = streamingOrigin();
             return Promise.all(tried.map(function (s) {
-                return fetchJson('/' + s.infoHash.toLowerCase() + '/' + (s.fileIdx || 0) + '/stats.json');
+                return fetchJson(origin + '/' + s.infoHash.toLowerCase() + '/' + (s.fileIdx || 0) + '/stats.json');
             })).then(function (stats) {
+                if (!stillOnVideo(videoId)) return;
                 var noPeers = tried.length >= 2 && stats.every(function (st) { return !st || !(st.peers > 0); });
                 if (!noPeers) {
                     var lanOff = window.STREMIO_TWEAKS && window.STREMIO_TWEAKS.servers && window.STREMIO_TWEAKS.servers.useLan === false;
@@ -324,7 +350,7 @@
         // The new player opens at the saved library position; keep the one the viewer is at instead
         var video = document.querySelector('video');
         var at = video ? video.__lastTime || video.currentTime || 0 : 0;
-        core.pendingResume = { ms: Math.round(at * 1000), until: Date.now() + 30000 };
+        core.pendingResume = { ms: Math.round(at * 1000), videoId: core.currentVideoId(), until: Date.now() + 120000 };
         // Replacing the player entry reloads the player and keeps the title page under it for Back
         core.navigate(path, true);
     }

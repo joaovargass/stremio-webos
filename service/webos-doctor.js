@@ -51,7 +51,9 @@
     function notePlaybackProgress(video) {
         var time = video.currentTime;
         var last = video.__twkLastPlayhead;
-        if (typeof last === 'number' && time > last && time - last < 2) {
+        // One sampling period of media time, plus a margin for a tick that runs late
+        var maxStepS = (config.checkEveryMs || 2000) / 1000 + 3;
+        if (typeof last === 'number' && time > last && time - last < maxStepS) {
             video.__twkPlayedS = (video.__twkPlayedS || 0) + (time - last);
         }
         video.__twkLastPlayhead = time;
@@ -61,6 +63,12 @@
         // After the verify period, a routed video must have moved or its torrent must download on the computer
         if (core.lanCheck && core.lanCheck.hash !== hash) core.lanCheck = null;
         if (!core.lanCheck) return true;
+        // A paused viewer is not a failed route: the verify window restarts at every paused tick
+        if (video.paused) {
+            core.lanCheck.at = Date.now();
+            core.lanCheck.played = video.__twkPlayedS || 0;
+            return true;
+        }
         if (Date.now() - core.lanCheck.at < (config.lanVerifyMs || 15000)) return true;
         var check = core.lanCheck;
         core.lanCheck = null;
@@ -68,12 +76,20 @@
         return played > 1 || !!(stats && stats.name && stats.downloadSpeed > 0);
     }
 
+    function stillOnVideo(videoId, video) {
+        // A reply that arrives after the viewer left this title, or after a source switch replaced the element, describes the old source
+        return videoId === core.currentVideoId() && onPlayer() && document.querySelector('video') === video;
+    }
+
     function leaveLan(video, hash) {
         // Bring a video the computer could not deliver back to the TV; a video already watched goes on to the next source
         console.warn('[doctor] the LAN server delivered nothing, back to the TV', hash);
         core.toast(t('doctor.computerFailed'), 6000);
-        var watched = !!state.started[core.currentVideoId()];
+        var videoId = core.currentVideoId();
+        var watched = !!state.started[videoId];
         fetch('/__tweaks/route?hash=' + hash + '&to=default', { method: 'POST' }).then(function (r) { return r.json(); }).catch(function () { return null; }).then(function (route) {
+            // The route is back on the TV either way; the reload and the remedy act only while the viewer still watches this video
+            if (!stillOnVideo(videoId, video)) return;
             if (!route || !route.seamless) reloadInPlace(video);
             if (watched) core.remedy(video, hash, null, 'computerNoData');
         });
@@ -241,6 +257,7 @@
         if (core.busy || !config.enabled || !onPlayer()) return;
         var video = document.querySelector('video');
         if (!video) return;
+        var videoId = core.currentVideoId();
         var src = video.currentSrc || video.src || '';
         // An HLS conversion of a torrent keeps reporting that torrent: its swarm still feeds the picture
         var torrent = shared.sourceTorrent(src);
@@ -258,7 +275,8 @@
             ]).then(function (results) {
                 try {
                     if (core.lastCurrent) window.__twkEvidence.note(core.lastCurrent, results[0]);
-                    evaluate(video, results[0], results[1], torrent ? torrent[2].toLowerCase() : null, results[3]);
+                    // A late reply for a title or element the viewer already left must not act on the new one
+                    if (stillOnVideo(videoId, video)) evaluate(video, results[0], results[1], torrent ? torrent[2].toLowerCase() : null, results[3]);
                 } catch (err) {
                     console.warn('[doctor] tick failed', err);
                 }
@@ -292,6 +310,8 @@
         }
         core.playerActive = active;
         core.playerVideoId = videoId;
+        // A resume position belongs to the player it was set for; leaving the player drops it
+        if (!active) core.pendingResume = null;
         core.lastTime = null;
         core.stalledSince = null;
         core.loadingSince = null;
@@ -315,6 +335,8 @@
     // A switched source starts where the viewer was: the resume position is handed to the reload hook of the player
     document.addEventListener('loadstart', function (e) {
         if (!core.pendingResume || !(e.target instanceof HTMLMediaElement) || !onPlayer()) return;
+        // Only the player element of the video the switch was made for takes the position; other media elements leave it
+        if (e.target !== document.querySelector('video') || core.pendingResume.videoId !== core.currentVideoId()) return;
         if (Date.now() < core.pendingResume.until) e.target.__twkResumeMs = core.pendingResume.ms;
         core.pendingResume = null;
     }, true);
