@@ -1,5 +1,6 @@
 // Host, Origin, peer and device-token policy for /__tweaks.
-// Loopback peers keep the current surface. A LAN peer needs bindLan, a home
+// Loopback trust needs a loopback peer, a loopback Host, no forwarded
+// headers, and Origin absent or loopback. A LAN peer needs bindLan, a home
 // address, an allowed Host/Origin, and a hashed device token from lan-pair-store.
 var url = require('url');
 var state = require('./state');
@@ -12,7 +13,7 @@ var pairFails = {};
 
 function reply(res, code, body) {
     if (res.headersSent) return false;
-    res.writeHead(code, { 'Content-Type': 'application/json' });
+    res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
     res.end(JSON.stringify(body));
     return false;
 }
@@ -86,11 +87,10 @@ function addPublicOrigin(hosts, origins, origin) {
 
 function allowedLists() {
     var port = listenPort();
-    var hosts = ['127.0.0.1:' + port, 'localhost:' + port];
-    var origins = ['http://127.0.0.1:' + port, 'http://localhost:' + port];
+    var hosts = ['127.0.0.1:' + port, 'localhost:' + port, '[::1]:' + port];
+    var origins = ['http://127.0.0.1:' + port, 'http://localhost:' + port, 'http://[::1]:' + port];
     if (!servers().bindLan) return { hosts: hosts, origins: origins };
-    hosts.push('[::1]:' + port);
-    origins.push('http://[::1]:' + port);
+    // bindLan is the explicit plain-HTTP LAN pairing design until TLS exists.
     net.tvAddresses().forEach(function(item) {
         var host = net.urlHost(net.normalizeHost(item.address)) + ':' + port;
         hosts.push(host);
@@ -129,6 +129,53 @@ function hostOk(req) {
     return !!normalized && allowedHosts().indexOf(normalized) !== -1;
 }
 
+function hasProxyHeaders(req) {
+    if (headerCount(req, 'forwarded') || headerCount(req, 'x-real-ip')) return true;
+    var raw = req.rawHeaders;
+    var i;
+    if (raw && raw.length) {
+        for (i = 0; i < raw.length; i += 2) {
+            if (String(raw[i]).toLowerCase().indexOf('x-forwarded-') === 0) return true;
+        }
+        return false;
+    }
+    return Object.keys(req.headers || {}).some(function(key) {
+        return String(key).toLowerCase().indexOf('x-forwarded-') === 0;
+    });
+}
+
+function loopbackHostOk(req) {
+    if (headerCount(req, 'host') !== 1) return false;
+    var port = listenPort();
+    var host = normalizedHostHeader(req);
+    return host === '127.0.0.1:' + port || host === 'localhost:' + port || host === '[::1]:' + port;
+}
+
+function loopbackOriginOk(req) {
+    var origin = req.headers.origin;
+    if (!origin) return true;
+    origin = String(origin);
+    if (origin.toLowerCase() === 'null') return false;
+    var port = listenPort();
+    return origin === 'http://127.0.0.1:' + port || origin === 'http://localhost:' + port || origin === 'http://[::1]:' + port;
+}
+
+function trustedLocal(req) {
+    return net.isLoopbackPeer(req.socket && req.socket.remoteAddress) && loopbackHostOk(req) && !hasProxyHeaders(req) && loopbackOriginOk(req);
+}
+
+function pairHeaderOk(req) {
+    return headerCount(req, 'x-lan-pair') === 1 && String(req.headers['x-lan-pair']) === '1';
+}
+
+function tokenTransportOk(req) {
+    if (trustedLocal(req)) return true;
+    if (!servers().bindLan) return false;
+    var origin = String(req.headers.origin || '');
+    if (!origin) return true;
+    return origin.indexOf('http://') === 0 || origin.indexOf('https://') === 0;
+}
+
 function tokenFromReq(req) {
     var header = String(req.headers.authorization || '');
     if (!/^Bearer /i.test(header)) return '';
@@ -141,10 +188,11 @@ function tokenMatches(token) {
 }
 
 function absentOriginAllowed(req) {
-    var addr = req.socket && req.socket.remoteAddress;
-    if (net.isLoopbackPeer(addr)) return true;
     var token = tokenFromReq(req);
-    return !!(token && tokenMatches(token));
+    if (token && tokenMatches(token)) return true;
+    var method = String(req.method || 'GET').toUpperCase();
+    if (method === 'GET' || method === 'HEAD') return trustedLocal(req);
+    return trustedLocal(req) && pairHeaderOk(req);
 }
 
 function originOk(req) {
@@ -172,6 +220,7 @@ function pruneFails(now) {
 }
 
 function noteFail(req) {
+    if (trustedLocal(req)) return;
     var addr = peerAddr(req);
     if (!addr) return;
     var now = Date.now();
@@ -190,36 +239,35 @@ function peerLocked(req) {
 }
 
 function peerGate(req) {
+    if (trustedLocal(req)) return true;
     var addr = req.socket && req.socket.remoteAddress;
-    if (net.isLoopbackPeer(addr)) return true;
+    if (net.isLoopbackPeer(addr)) return false;
     return !!servers().bindLan && net.isHomeNetwork(addr);
 }
 
 function tokenGate(req) {
-    var addr = req.socket && req.socket.remoteAddress;
-    if (net.isLoopbackPeer(addr)) return true;
-    if (peerLocked(req)) return false;
+    if (trustedLocal(req)) return true;
+    if (!tokenTransportOk(req)) return false;
     var token = tokenFromReq(req);
-    if (tokenMatches(token)) return true;
+    if (token && tokenMatches(token)) return true;
+    if (peerLocked(req)) return false;
     if (token) noteFail(req);
     return false;
 }
 
-function tweaksAllowed(req, res, postOnly) {
+function tweaksAllowed(req, res, getOk) {
     if (req.method === 'OPTIONS') return forbid(res);
     if (!peerGate(req)) return forbid(res);
     if (!hostOk(req)) return forbid(res);
     if (!originOk(req)) return forbid(res);
     if (!fetchSiteOk(req)) return forbid(res);
     if (!tokenGate(req)) return forbid(res);
-    if (postOnly && req.method !== 'POST') return forbid(res);
+    if (!getOk && req.method !== 'POST') return forbid(res);
     return true;
 }
 
 function loopbackOnly(req, res) {
-    var addr = req.socket && req.socket.remoteAddress;
-    if (!net.isLoopbackPeer(addr)) return forbid(res);
-    if (!hostOk(req)) return forbid(res);
+    if (!trustedLocal(req)) return forbid(res);
     if (!originOk(req)) return forbid(res);
     if (!fetchSiteOk(req)) return forbid(res);
     return true;
@@ -231,15 +279,16 @@ function claimAccessOk(req, res) {
     if (!hostOk(req)) return forbid(res);
     if (!originOk(req)) return forbid(res);
     if (!fetchSiteOk(req)) return forbid(res);
+    if (!tokenTransportOk(req)) return forbid(res);
     if (peerLocked(req)) return forbid(res);
     return true;
 }
 
-function readJsonBody(req, res, callback) {
+function readJsonBody(req, res, callback, maxBytes) {
     var chunks = [];
     var size = 0;
     var done = false;
-    var limit = servers().bodyMaxBytes || 262144;
+    var limit = maxBytes || servers().bodyMaxBytes || 262144;
     function finish(text) {
         if (done) return;
         done = true;
@@ -278,7 +327,7 @@ function finishClaim(req, res, body) {
         return internalError(res);
     }
     if (result && result.token) {
-        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
         return res.end(JSON.stringify({ token: result.token }));
     }
     if (result && result.error) return internalError(res);
@@ -290,7 +339,7 @@ function serveClaim(req, res) {
     if (!claimAccessOk(req, res)) return;
     readJsonBody(req, res, function(body) {
         finishClaim(req, res, body);
-    });
+    }, servers().claimMaxBytes || 1024);
 }
 
 function serveRevoke(req, res) {
@@ -299,6 +348,7 @@ function serveRevoke(req, res) {
     if (!hostOk(req)) return forbid(res);
     if (!originOk(req)) return forbid(res);
     if (!fetchSiteOk(req)) return forbid(res);
+    if (!tokenTransportOk(req)) return forbid(res);
     if (peerLocked(req)) return forbid(res);
     try {
         var token = tokenFromReq(req);
@@ -317,6 +367,7 @@ module.exports = {
     allowedHosts: allowedHosts,
     hostOk: hostOk,
     originOk: originOk,
+    trustedLocal: trustedLocal,
     peerHome: peerHome,
     tokenFromReq: tokenFromReq,
     tokenMatches: tokenMatches,

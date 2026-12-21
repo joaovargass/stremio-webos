@@ -17,11 +17,12 @@
 # contains a comma. Same-origin GET/HEAD with no Origin (top-level navigation)
 # may proceed.
 #
-# lan-pair.js allows Host 127.0.0.1:<service-port> and Origin
-# http://127.0.0.1:<service-port>. After the HTTPS Origin and Host match,
-# those fields are rewritten to the service listen port so www, auth, and
-# status succeed. Loopback-only routes are not proxied: logs, pair keys,
-# LAN pair window/claim/revoke/forget, device-info, and status?health.
+# After the HTTPS Origin and Host match, Host and Origin are rewritten to
+# the service listen port so www and streaming succeed. Forwarded headers
+# stay on those requests so lan-pair.js never grants loopback trust through
+# this proxy. All /__tweaks (including /__tweaks/forget and trailing slashes)
+# and /device-info stay off the proxy. GET navigation without Origin cannot
+# reach those paths.
 {
 	admin off
 	skip_install_trust
@@ -40,10 +41,10 @@ https://127.0.0.1:{$HTTPS_PORT:8443} {
 	@dup_origin `{http.request.header.Origin}.contains(",")`
 	@dup_host `{http.request.header.Host}.contains(",")`
 	@local_only {
-		path /__tweaks/logs /__tweaks/logs/* /__tweaks/pair /__tweaks/pair/* /__tweaks/lan-pair /__tweaks/lan-pair/* /device-info
+		path /__tweaks /__tweaks/* /device-info /device-info/*
 	}
 	@health {
-		path /__tweaks/status
+		path /__tweaks/status /__tweaks/status*
 		query health=* health=
 	}
 	@allow_same_origin {
@@ -57,6 +58,7 @@ https://127.0.0.1:{$HTTPS_PORT:8443} {
 		header Host 127.0.0.1:{$HTTPS_PORT:8443}
 		header !Origin
 		method GET HEAD
+		not path /__tweaks /__tweaks/* /device-info /device-info/*
 	}
 
 	route {
@@ -79,7 +81,9 @@ https://127.0.0.1:{$HTTPS_PORT:8443} {
 			reverse_proxy 127.0.0.1:{$SERVICE_PORT:8080} {
 				header_up Host 127.0.0.1:{$SERVICE_PORT:8080}
 				header_up Origin http://127.0.0.1:{$SERVICE_PORT:8080}
-				header_up -X-Real-IP
+				header_up X-Forwarded-For {remote_host}
+				header_up X-Forwarded-Proto {scheme}
+				header_up X-Forwarded-Host {host}
 			}
 		}
 		handle @allow_get_nav {
@@ -89,7 +93,9 @@ https://127.0.0.1:{$HTTPS_PORT:8443} {
 			reverse_proxy 127.0.0.1:{$SERVICE_PORT:8080} {
 				header_up Host 127.0.0.1:{$SERVICE_PORT:8080}
 				header_up -Origin
-				header_up -X-Real-IP
+				header_up X-Forwarded-For {remote_host}
+				header_up X-Forwarded-Proto {scheme}
+				header_up X-Forwarded-Host {host}
 			}
 		}
 		handle {

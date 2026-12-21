@@ -259,12 +259,13 @@ function isHomeNetwork(hostname) {
     if (host === 'localhost') return true;
     var nums = ipv4Nums(host);
     if (nums) {
-        if (ipv4IsUnspecified(nums)) return true;
+        if (ipv4IsUnspecified(nums)) return false;
         if (ipv4HomeByRange(nums)) return true;
     }
     var groups = ipv6Groups(host);
     if (groups) {
-        if (v6GroupsUnspecified(groups) || v6GroupsLoopback(groups)) return true;
+        if (v6GroupsUnspecified(groups)) return false;
+        if (v6GroupsLoopback(groups)) return true;
         if ((groups[0] & 0xffc0) === 0xfe80 || (groups[0] & 0xfe00) === 0xfc00) return true;
     }
     var bits = ipBits(normalizeHost(host));

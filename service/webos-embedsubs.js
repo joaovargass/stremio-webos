@@ -117,7 +117,7 @@
         var to = at + (cfg.aheadMs || 600000);
         s.loading = true;
         var query = 'media=' + encodeURIComponent(video.src) + '&track=' + s.track + '&from=' + Math.round(from) + '&to=' + Math.round(to);
-        shared.fetchWithTimeout('/__tweaks/embedsubs?' + query, {}, (cfg.timeoutMs || 40000) + 5000).then(function (r) {
+        shared.fetchWithTimeout('/__tweaks/embedsubs?' + query, { method: 'POST' }, (cfg.timeoutMs || 40000) + 5000).then(function (r) {
             return r.json().then(function (body) {
                 if (!r.ok) throw new Error(body.error || 'status ' + r.status);
                 return body;

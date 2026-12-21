@@ -1,5 +1,6 @@
 var dns = require('dns');
 var url = require('url');
+var nodeNet = require('net');
 var state = require('./state');
 var net = require('./network-addresses');
 
@@ -21,8 +22,8 @@ function forbid(res) {
     return false;
 }
 
-function tweaksAllowed(req, res, postOnly) {
-    return lanPair.tweaksAllowed(req, res, postOnly);
+function tweaksAllowed(req, res, getOk) {
+    return lanPair.tweaksAllowed(req, res, getOk);
 }
 
 function hostKey(hostname, port, protocol) {
@@ -84,6 +85,13 @@ function resolvedIsHome(addresses) {
     });
 }
 
+function knownMayPin(parsed, addresses) {
+    var host = String(parsed.hostname || '').replace(/^\[|\]$/g, '');
+    if (net.isLoopbackHost(host) || net.isLocal(parsed)) return true;
+    if (nodeNet.isIP(host) !== 0) return true;
+    return !resolvedIsHome(addresses);
+}
+
 function withFetchTarget(target, allowPublic, callback) {
     var parsed = parseFetchTarget(target);
     if (!parsed) return callback(false);
@@ -91,7 +99,7 @@ function withFetchTarget(target, allowPublic, callback) {
     dns.lookup(net.normalizeHost(parsed.hostname), { all: true }, function(err, addresses) {
         if (err || !addresses || !addresses.length) return callback(false);
         var pin = { address: net.normalizeHost(addresses[0].address), family: addresses[0].family };
-        if (known) return callback(true, parsed, pin);
+        if (known) return callback(knownMayPin(parsed, addresses), parsed, pin);
         if (!allowPublic || resolvedIsHome(addresses)) return callback(false);
         callback(true, parsed, pin);
     });
@@ -203,7 +211,6 @@ function clearRoutes() {
 }
 
 function applyPlaybackOverrides(overrides) {
-    if (typeof overrides['servers.useLan'] === 'boolean') state.tweaks.servers.useLan = overrides['servers.useLan'];
     if (typeof overrides['readAhead.enabled'] === 'boolean') state.readAhead.config.enabled = overrides['readAhead.enabled'];
     if (typeof overrides['peerBoost.enabled'] === 'boolean') {
         state.tweaks.peerBoost = Object.assign({}, state.tweaks.peerBoost, { enabled: overrides['peerBoost.enabled'] });
@@ -211,7 +218,6 @@ function applyPlaybackOverrides(overrides) {
     if (typeof overrides['readAhead.mergeSources'] === 'boolean') state.readAhead.config.mergeSources = overrides['readAhead.mergeSources'];
     state.tweaks.subtitles = state.tweaks.subtitles || {};
     if (typeof overrides['subtitles.convert'] === 'boolean') state.tweaks.subtitles.convert = overrides['subtitles.convert'];
-    if (typeof overrides['subtitles.allowHttp'] === 'boolean') state.tweaks.subtitles.allowHttp = overrides['subtitles.allowHttp'];
     if (typeof overrides['subtitles.syncOnTv'] === 'boolean') state.tweaks.subtitles.syncOnTv = overrides['subtitles.syncOnTv'];
     if (typeof overrides['answerCache.enabled'] === 'boolean') state.answerSettings.enabled = overrides['answerCache.enabled'];
     if (typeof overrides['answerCache.hlsStart.singleGroup'] === 'boolean') {
@@ -222,6 +228,11 @@ function applyPlaybackOverrides(overrides) {
 }
 
 function applyLoopbackOverrides(overrides) {
+    if (typeof overrides['servers.useLan'] === 'boolean') state.tweaks.servers.useLan = overrides['servers.useLan'];
+    if (typeof overrides['subtitles.allowHttp'] === 'boolean') {
+        state.tweaks.subtitles = state.tweaks.subtitles || {};
+        state.tweaks.subtitles.allowHttp = overrides['subtitles.allowHttp'];
+    }
     state.tweaks.devMode = state.tweaks.devMode || {};
     if (typeof overrides['devMode.keepAlive'] === 'boolean') state.tweaks.devMode.keepAlive = overrides['devMode.keepAlive'];
     if (typeof overrides['servers.secure'] === 'boolean') state.tweaks.servers.secure = overrides['servers.secure'];
@@ -250,7 +261,7 @@ function serveOverrides(req, res) {
     if (!requirePost(req, res)) return;
     readBody(req, res, function(overrides) {
         applyPlaybackOverrides(overrides);
-        if (net.isLoopbackPeer(req.socket && req.socket.remoteAddress)) applyLoopbackOverrides(overrides);
+        if (lanPair.trustedLocal(req)) applyLoopbackOverrides(overrides);
         if (!net.lanAllowed()) {
             clearRoutes();
             require('./servers').selectUpstream();

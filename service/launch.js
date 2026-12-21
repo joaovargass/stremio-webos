@@ -51,6 +51,12 @@ service.register('start', function(message) {
     }
 });
 
+function requestPath(req) {
+    var path = String(req.url || '').split('?')[0];
+    if (path.length > 1 && path.charAt(path.length - 1) === '/') return path.slice(0, -1);
+    return path;
+}
+
 function afterLoopback(req, res, fn) {
     return lanPair.loopbackOnly(req, res) ? fn() : undefined;
 }
@@ -79,12 +85,13 @@ function dispatchLanPairForget(req, res) {
 }
 
 function dispatchRequest(req, res) {
-    var urlPath = req.url.split('?')[0];
+    if (!lanPair.hostOk(req)) return control.forbid(res);
+    var urlPath = requestPath(req);
     if (urlPath.indexOf('/__tweaks/') === 0) {
         if (urlPath === '/__tweaks/lan-pair/claim') return lanPair.serveClaim(req, res);
         if (urlPath === '/__tweaks/lan-pair/revoke') return lanPair.serveRevoke(req, res);
-        var postOnly = urlPath === '/__tweaks/route' || urlPath === '/__tweaks/warm' || urlPath === '/__tweaks/mirror' || urlPath === '/__tweaks/forget' || urlPath === '/__tweaks/subsync' || urlPath === '/__tweaks/pair/keys' || urlPath === '/__tweaks/overrides' || urlPath === '/__tweaks/lan-pair/window' || urlPath === '/__tweaks/lan-pair/forget' || (urlPath === '/__tweaks/ai' && req.method !== 'GET');
-        if (!control.tweaksAllowed(req, res, postOnly)) return;
+        var getOk = urlPath === '/__tweaks/status' || urlPath === '/__tweaks/logs' || urlPath === '/__tweaks/pair' || urlPath === '/__tweaks/ai';
+        if (!control.tweaksAllowed(req, res, getOk)) return;
         if (urlPath === '/__tweaks/lan-pair/window') return dispatchLanPairWindow(req, res);
         if (urlPath === '/__tweaks/lan-pair/forget') return dispatchLanPairForget(req, res);
         if (urlPath === '/__tweaks/status') return dispatchStatus(req, res);
@@ -147,6 +154,7 @@ function handleRequest(req, res) {
 
 var server = http.createServer(handleRequest);
 var serverTweaks = state.tweaks.servers || {};
+server.maxConnections = serverTweaks.maxConnections || 128;
 server.headersTimeout = serverTweaks.headersTimeoutMs || 30000;
 server.requestTimeout = serverTweaks.requestTimeoutMs || 60000;
 server.on('error', function(err) {

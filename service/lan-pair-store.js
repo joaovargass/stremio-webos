@@ -9,6 +9,8 @@ var state = require('./state');
 var liveWindow = null;
 var devicesCache = null;
 var devicesCorrupt = false;
+var lastFlushMs = {};
+var LAST_USED_FLUSH_MS = 60000;
 
 function servers() {
     return state.tweaks.servers || {};
@@ -131,14 +133,15 @@ function idleExpired(row) {
 
 function randomPairCode() {
     var n = secure.PAIR_CODE_DIGITS;
-    var out = '';
-    while (out.length < n) {
-        var byte = crypto.randomBytes(1)[0];
-        if (byte >= 250) continue;
-        out += String(byte % 10);
+    for (;;) {
+        var out = '';
+        while (out.length < n) {
+            var byte = crypto.randomBytes(1)[0];
+            if (byte >= 250) continue;
+            out += String(byte % 10);
+        }
+        if (out.charAt(0) !== '0') return out;
     }
-    if (out.charAt(0) === '0') out = '1' + out.slice(1);
-    return out;
 }
 
 function codesEqual(left, right) {
@@ -158,6 +161,7 @@ function persistWindow(window) {
         code: window.code,
         expiresAt: window.expiresAt,
         attempts: window.attempts,
+        lockedUntil: window.lockedUntil || 0,
         consumed: !!window.consumed
     });
     var stat = windowStat();
@@ -170,12 +174,6 @@ function closeWindow() {
     try {
         writePrivate(windowPath(), { consumed: true, expiresAt: 0, attempts: windowFailLimit() });
     } catch (_) {}
-}
-
-function consumeWindow() {
-    liveWindow = null;
-    try { fs.unlinkSync(windowPath()); return; } catch (_) {}
-    writePrivate(windowPath(), { consumed: true, expiresAt: 0, attempts: windowFailLimit() });
 }
 
 function readWindow() {
@@ -198,6 +196,7 @@ function readWindow() {
         code: String(file.code),
         expiresAt: expiresAt,
         attempts: Number(file.attempts) || 0,
+        lockedUntil: Number(file.lockedUntil) || 0,
         consumed: false,
         mtimeMs: stat.mtimeMs
     };
@@ -209,6 +208,7 @@ function openWindow() {
         code: randomPairCode(),
         expiresAt: Date.now() + windowMs(),
         attempts: 0,
+        lockedUntil: 0,
         consumed: false
     };
     persistWindow(window);
@@ -217,15 +217,32 @@ function openWindow() {
 
 function noteWindowFail(window) {
     window.attempts++;
-    if (window.attempts >= windowFailLimit()) closeWindow();
-    else persistWindow(window);
+    if (window.attempts >= windowFailLimit()) {
+        window.lockedUntil = Date.now() + windowMs();
+        window.attempts = 0;
+    }
+    persistWindow(window);
+}
+
+function takeWindowFile() {
+    var claiming = windowPath() + '.claiming';
+    try {
+        fs.renameSync(windowPath(), claiming);
+    } catch (err) {
+        if (err.code === 'ENOENT') return false;
+        throw err;
+    }
+    liveWindow = null;
+    try { fs.unlinkSync(claiming); } catch (_) {}
+    return true;
 }
 
 function claimDevice(code, name) {
     var window = readWindow();
     if (!window) return { denied: true };
+    if (window.lockedUntil && Date.now() < window.lockedUntil) return { denied: true };
     if (window.attempts >= windowFailLimit()) {
-        closeWindow();
+        noteWindowFail(window);
         return { denied: true };
     }
     if (!secure.pairCodeOk(code) || !codesEqual(code, window.code)) {
@@ -234,15 +251,19 @@ function claimDevice(code, name) {
     }
     var loaded = loadDevices();
     if (!loaded) return { error: 'internal' };
+    try {
+        if (!takeWindowFile()) return { denied: true };
+    } catch (_) {
+        return { error: 'internal' };
+    }
     var raw = crypto.randomBytes(32);
     loaded.devices[tokenIdOf(raw)] = {
         tokenHash: tokenHashOf(raw).toString('hex'),
-        name: String(name || '').slice(0, 80),
+        name: String(name || '').replace(/[^\x20-\x7e]/g, '').slice(0, 80),
         pairedAt: new Date().toISOString(),
         lastUsed: new Date().toISOString()
     };
     try {
-        consumeWindow();
         saveDevices(loaded);
     } catch (_) {
         return { error: 'internal' };
@@ -257,8 +278,13 @@ function matchToken(token) {
     if (!store) return false;
     var row = store.devices[tokenIdOf(raw)];
     if (!row || idleExpired(row) || !hashesEqual(row.tokenHash, raw)) return false;
+    var id = tokenIdOf(raw);
+    var now = Date.now();
     row.lastUsed = new Date().toISOString();
-    try { saveDevices(store); } catch (_) {}
+    if (!lastFlushMs[id] || now - lastFlushMs[id] >= LAST_USED_FLUSH_MS) {
+        lastFlushMs[id] = now;
+        try { saveDevices(store); } catch (_) {}
+    }
     return true;
 }
 
