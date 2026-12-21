@@ -6,7 +6,7 @@
         viewmodes="maximized">
 
   <tizen:application id="CinderSh01.Cinder" package="CinderSh01" required_version="5.0"/>
-  <name>Cinder</name>
+  <name>BombaFlix</name>
   <icon src="icon.png"/>
 
   <!-- The packaged shell is always the start page: it owns the fallback UI and Tizen APIs. -->

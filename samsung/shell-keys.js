@@ -1,5 +1,5 @@
 (function () {
-    var shell = window.__cinderShell;
+    var shell = window.__twkShell;
     if (!shell || !shell.state) return;
     var state = shell.state;
     var BACK_DOUBLE_MS = 2000;
@@ -28,9 +28,8 @@
         return code;
     }
 
-    function clientOrigin() {
-        if (!state.iframe || !state.iframe.src) return '';
-        try { return new URL(state.iframe.src).origin; } catch (err) { return ''; }
+    function isWebOrigin(origin) {
+        return typeof origin === 'string' && /^https?:\/\/[^\/]+$/.test(origin);
     }
 
     function registerRemoteKeys() {
@@ -134,7 +133,7 @@
         return wrap;
     }
 
-    function showRetry(message) {
+    function showRetry(message, manualOnly) {
         var root = shell.shellRoot();
         var box = document.createElement('div');
         var retryBtn;
@@ -144,42 +143,42 @@
         root.className = 'shell';
         shell.clearNode(root);
         box.className = 'retry';
-        shell.addLine(box, 'retry-title', 'Can\'t reach Cinder');
+        shell.addLine(box, 'retry-title', 'Can\'t reach BombaFlix');
         shell.addLine(box, 'retry-text', message);
+        if (state.storageFailed) shell.addLine(box, 'retry-text', 'This device could not store the address.');
         shell.addLine(box, 'url-field', state.draft).id = 'url-field';
         box.appendChild(buildKeypad());
-        shell.addLine(box, 'countdown', '').id = 'countdown';
+        shell.addLine(box, 'countdown', manualOnly ? 'Press Retry to try again.' : '').id = 'countdown';
         root.appendChild(box);
         retryBtn = box.querySelector('.key-retry');
         if (retryBtn) retryBtn.focus();
-        shell.startRetryClock();
+        if (manualOnly) shell.stopRetryClock();
+        else shell.startRetryClock();
         shell.setProbe();
     }
 
-    function forwardKey(code) {
+    // Returns the sequence number of the posted key, or 0 when nothing was sent.
+    function sendKey(code) {
         var frame = state.iframe;
-        var origin = clientOrigin();
-        var mapped = mapKey(code);
-        if (!frame || !frame.contentWindow || !origin) return false;
+        var origin = state.clientOrigin;
+        var seq = state.keySeq + 1;
+        if (!frame || !frame.contentWindow || !state.clientReady || !isWebOrigin(origin)) return 0;
         try {
-            frame.contentWindow.postMessage({ type: 'shell-key', keyCode: mapped }, origin);
-            return true;
+            frame.contentWindow.postMessage({ type: 'shell-key', keyCode: mapKey(code), seq: seq }, origin);
         } catch (err) {
-            return false;
+            return 0;
         }
+        state.keySeq = seq;
+        return seq;
     }
 
-    function clearPendingBack() {
-        if (state.pendingBack && state.pendingBack.timer) {
-            clearTimeout(state.pendingBack.timer);
-        }
-        state.pendingBack = null;
+    function forwardKey(code) {
+        return sendKey(code) > 0;
     }
 
     function onBackAck(handled) {
         var pending = state.pendingBack;
-        clearPendingBack();
-        state.lastAck = { handled: !!handled, at: Date.now() };
+        shell.clearPendingBack();
         if (handled) {
             state.lastBackAt = 0;
             return;
@@ -189,7 +188,7 @@
             exitApp();
             return;
         }
-        state.lastBackAt = pending && pending.at ? pending.at : Date.now();
+        state.lastBackAt = Date.now();
     }
 
     function onClientBack(event) {
@@ -198,14 +197,14 @@
         if (event && event.preventDefault) event.preventDefault();
         if (state.pendingBack) {
             second = true;
-            clearPendingBack();
+            shell.clearPendingBack();
         } else if (state.lastBackAt && now - state.lastBackAt < BACK_DOUBLE_MS) {
             second = true;
         }
-        forwardKey(BACK_KEY);
         state.pendingBack = {
             at: now,
             second: second,
+            seq: sendKey(BACK_KEY),
             timer: setTimeout(function () { onBackAck(false); }, BACK_DOUBLE_MS)
         };
     }
@@ -217,12 +216,14 @@
             return;
         }
         state.lastBackEventAt = now;
-        if (state.mode !== 'client') {
-            if (event && event.preventDefault) event.preventDefault();
+        if (event && event.preventDefault) event.preventDefault();
+        if (state.mode === 'retry') {
             exitApp();
-            return;
+        } else if (state.mode === 'probe' || !state.clientReady) {
+            shell.cancelAttempt();
+        } else {
+            onClientBack(event);
         }
-        onClientBack(event);
     }
 
     function onRetryKey(code, event) {
@@ -241,7 +242,8 @@
     function onKeyDown(event) {
         var code = event.keyCode;
         if (code === BACK_KEY) {
-            onBack(event);
+            if (event.repeat) event.preventDefault();
+            else onBack(event);
             return;
         }
         if (state.mode === 'retry') {
@@ -257,17 +259,17 @@
 
     function onMessage(event) {
         var data = event.data;
-        var origin = clientOrigin();
+        var pending = state.pendingBack;
         if (!state.iframe || event.source !== state.iframe.contentWindow) return;
-        if (!origin || event.origin !== origin) return;
-        if (!data) return;
+        if (!isWebOrigin(event.origin) || !data) return;
         if (data.type === 'shell-ready') {
-            if (typeof shell.onClientReady === 'function') shell.onClientReady();
+            shell.onClientOrigin(event.origin);
+            shell.onClientReady();
             return;
         }
-        if (data.type !== 'shell-key-ack') return;
-        if (typeof data.handled !== 'boolean') return;
-        if (state.pendingBack) onBackAck(data.handled);
+        if (data.type !== 'shell-key-ack' || typeof data.handled !== 'boolean') return;
+        if (event.origin !== state.clientOrigin) return;
+        if (pending && pending.seq && data.seq === pending.seq) onBackAck(data.handled);
     }
 
     shell.showRetry = showRetry;

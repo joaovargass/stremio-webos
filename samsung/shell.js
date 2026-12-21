@@ -5,13 +5,16 @@
     var PROBE_TIMEOUT_MS = 5000;
     var RETRY_EVERY_S = 5;
     var READY_TIMEOUT_MS = 20000;
+    var READY_GROWTH_MAX = 3;
+    var LOAD_GRACE_MS = 2000;
     var state = {
         mode: 'probe', url: '', draft: '', lastGood: '', probeUrl: '',
         retryLeft: RETRY_EVERY_S, lastBackAt: 0, lastBackEventAt: 0, buttons: [],
         retryTimer: null, readyTimer: null, iframe: null, clientReady: false,
-        pendingBack: null, lastAck: null, exitCount: 0
+        pendingBack: null, exitCount: 0, clientOrigin: '', readyCount: 0, loadCount: 0, loadTimer: null,
+        probeGen: 0, keySeq: 0, notReady: 0, storageFailed: false
     };
-    var shell = window.__cinderShell || {};
+    var shell = window.__twkShell || {};
 
     function copyInit(init) {
         var out = {};
@@ -33,7 +36,10 @@
     function readStore(key) {
         var raw;
         var parsed;
-        try { raw = localStorage.getItem(key); } catch (err) { return ''; }
+        try { raw = localStorage.getItem(key); } catch (err) {
+            state.storageFailed = true;
+            return '';
+        }
         if (raw == null || raw === '') return '';
         try { parsed = JSON.parse(raw); } catch (err) {
             return isAllowedUrl(raw) ? raw : '';
@@ -43,7 +49,9 @@
         return '';
     }
     function writeStore(key, value) {
-        try { localStorage.setItem(key, JSON.stringify(value)); } catch (err) { return; }
+        try { localStorage.setItem(key, JSON.stringify(value)); } catch (err) {
+            state.storageFailed = true;
+        }
     }
     function fetchWithTimeout(target, init, timeoutMs) {
         var ms = timeoutMs || PROBE_TIMEOUT_MS;
@@ -122,6 +130,7 @@
         state.retryTimer = setInterval(function () {
             state.retryLeft -= 1;
             if (state.retryLeft <= 0) {
+                if (state.draft) state.probeUrl = state.draft;
                 tryConnect();
                 return;
             }
@@ -136,15 +145,16 @@
 
     function readyTimeoutMs() {
         var value = shell.READY_TIMEOUT_MS;
-        if (typeof value === 'number' && value > 0) return value;
-        return READY_TIMEOUT_MS;
+        var base = typeof value === 'number' && value > 0 ? value : READY_TIMEOUT_MS;
+        return base * Math.min(state.notReady + 1, READY_GROWTH_MAX);
     }
 
     function onReadyTimeout(url) {
         if (state.clientReady || state.mode !== 'client') return;
         clearReadyTimer();
         removeClient();
-        showRetrySafe('No answer from ' + url);
+        state.notReady += 1;
+        showRetrySafe('Server answered at ' + url + ' but BombaFlix did not finish loading.', true);
     }
 
     function startReadyWatch(url) {
@@ -159,18 +169,60 @@
         if (state.mode !== 'client' || state.clientReady) return;
         if (!state.iframe) return;
         state.clientReady = true;
+        state.notReady = 0;
         clearReadyTimer();
         if (state.url) rememberGood(state.url);
         setProbe();
     }
 
+    function clearPendingBack() {
+        if (state.pendingBack && state.pendingBack.timer) clearTimeout(state.pendingBack.timer);
+        state.pendingBack = null;
+    }
+
     function removeClient() {
         clearReadyTimer();
+        clearPendingBack();
+        state.lastBackAt = 0;
         if (state.iframe && state.iframe.parentNode) {
             state.iframe.parentNode.removeChild(state.iframe);
         }
         state.iframe = null;
         state.clientReady = false;
+        state.clientOrigin = '';
+        state.readyCount = 0;
+        state.loadCount = 0;
+        if (state.loadTimer) clearTimeout(state.loadTimer);
+        state.loadTimer = null;
+    }
+
+    // Every document the bridge serves posts one ready and fires one load. A load without
+    // a matching ready after the grace period means the frame left the bridge behind.
+    function checkFrameLiveness() {
+        state.loadTimer = null;
+        if (!state.clientReady || state.readyCount >= state.loadCount) return;
+        state.clientReady = false;
+        state.clientOrigin = '';
+        startReadyWatch(state.url);
+        setProbe();
+    }
+
+    function onFrameLoad(frame) {
+        if (state.iframe !== frame) return;
+        state.loadCount += 1;
+        if (state.loadTimer) clearTimeout(state.loadTimer);
+        state.loadTimer = setTimeout(checkFrameLiveness, LOAD_GRACE_MS);
+    }
+
+    function onClientOrigin(origin) {
+        state.clientOrigin = origin;
+        state.readyCount += 1;
+    }
+
+    function cancelAttempt() {
+        state.probeGen += 1;
+        removeClient();
+        showRetrySafe('Connection cancelled.', true);
     }
 
     function showConnecting(url) {
@@ -199,21 +251,15 @@
         root.className = 'shell is-hidden';
         clearNode(root);
         frame.className = 'client';
-        frame.setAttribute('title', 'Cinder');
+        frame.setAttribute('title', 'BombaFlix');
         frame.setAttribute('allowfullscreen', 'true');
         frame.setAttribute('allow', 'autoplay; encrypted-media; fullscreen');
+        frame.addEventListener('load', function () { onFrameLoad(frame); });
         frame.src = url;
         document.body.appendChild(frame);
         state.iframe = frame;
         startReadyWatch(url);
         setProbe();
-    }
-
-    function rememberTyped(url) {
-        writeStore(STORAGE_URL, url);
-        state.url = url;
-        state.probeUrl = url;
-        state.draft = url;
     }
 
     function rememberGood(url) {
@@ -225,12 +271,14 @@
         state.draft = url;
     }
 
-    function showRetrySafe(message) {
-        if (typeof shell.showRetry === 'function') shell.showRetry(message);
+    function showRetrySafe(message, manualOnly) {
+        if (typeof shell.showRetry === 'function') shell.showRetry(message, manualOnly);
     }
 
     function tryConnect() {
         var url = state.probeUrl;
+        var gen = state.probeGen + 1;
+        state.probeGen = gen;
         stopRetryClock();
         if (!isAllowedUrl(url)) {
             showRetrySafe('That address is not a valid http or https URL.');
@@ -238,8 +286,8 @@
         }
         showConnecting(url);
         probeUrl(url, PROBE_TIMEOUT_MS).then(function (ok) {
+            if (gen !== state.probeGen) return;
             if (ok) {
-                rememberTyped(url);
                 showClient(url);
                 return;
             }
@@ -258,7 +306,7 @@
         var good = readStore(STORAGE_GOOD);
         state.lastGood = isAllowedUrl(good) ? good : '';
         state.probeUrl = isAllowedUrl(stored) ? stored : (state.lastGood || DEFAULT_URL);
-        state.draft = state.lastGood || state.probeUrl;
+        state.draft = state.probeUrl;
         state.url = state.probeUrl;
         setProbe();
         tryConnect();
@@ -269,6 +317,9 @@
     shell.RETRY_EVERY_S = RETRY_EVERY_S;
     shell.READY_TIMEOUT_MS = READY_TIMEOUT_MS;
     shell.onClientReady = onClientReady;
+    shell.onClientOrigin = onClientOrigin;
+    shell.cancelAttempt = cancelAttempt;
+    shell.clearPendingBack = clearPendingBack;
     shell.shellRoot = shellRoot;
     shell.clearNode = clearNode;
     shell.addLine = addLine;
@@ -284,5 +335,5 @@
     shell.mode = function () { return state.mode; };
     shell.url = function () { return state.url; };
     shell.draft = function () { return state.draft; };
-    window.__cinderShell = shell;
+    window.__twkShell = shell;
 })();

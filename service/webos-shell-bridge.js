@@ -49,9 +49,15 @@
     }
 
     function reply(event, handled) {
-        if (!event.origin || event.origin === 'null') return;
+        var data = event.data;
+        // A shell served from file:// has the opaque origin "null"; only window.parent reaches here.
+        var target = event.origin === 'null' ? '*' : event.origin;
+        if (!event.origin) return;
         try {
-            event.source.postMessage({ type: TYPE_ACK, handled: handled }, event.origin);
+            event.source.postMessage({
+                type: TYPE_ACK, handled: handled, keyCode: data.keyCode,
+                seq: typeof data.seq === 'number' ? data.seq : 0
+            }, target);
         } catch (err) {
             return;
         }
@@ -65,7 +71,7 @@
         var up;
         var handled;
         if (event.source !== window.parent) return;
-        if (!event.origin || event.origin === 'null') return;
+        if (!event.origin) return;
         if (!isShellKey(data)) return;
         keyCode = data.keyCode;
         before = window.__twkPanels && typeof window.__twkPanels.current === 'function'
@@ -79,8 +85,10 @@
         reply(event, handled);
     }
 
+    // The referrer is the previous document after an in-frame navigation, so prefer the real parent origin.
     function parentTarget() {
-        var ref = document.referrer;
+        var ancestors = window.location.ancestorOrigins;
+        var ref = ancestors && ancestors.length ? ancestors[0] : document.referrer;
         var parsed;
         if (!ref) return '*';
         try { parsed = new URL(ref); } catch (err) { return '*'; }
@@ -97,14 +105,11 @@
         }
     }
 
-    function onPageLoaded() {
+    // Ready means interactive: slow subresources must not delay the handshake.
+    if (document.readyState !== 'loading') {
         postReady();
-    }
-
-    if (document.readyState === 'complete') {
-        onPageLoaded();
     } else {
-        window.addEventListener('load', onPageLoaded);
+        document.addEventListener('DOMContentLoaded', postReady);
     }
 
     window.addEventListener('message', handleShellKey);
