@@ -20,7 +20,8 @@
         this.shell = shell;
         this.query = '';
         this.zone = 'keys';
-        this.key = 0;
+        // Index of the focused keyboard key; never named `key`, which the layer sets to the route key of the screen
+        this.cursor = 0;
         this.result = 0;
         this.items = [];
         this.alive = true;
@@ -40,8 +41,8 @@
             var label = letter === 'space' ? t('netflix.space') : letter === 'delete' ? '' : letter.toUpperCase();
             var node = keys.appendChild(element('div', 'twk-nf-key' + (letter.length > 1 ? ' twk-nf-key-wide' : ''), label));
             if (letter === 'delete') node.appendChild(shared.icon('backspace', 'twk-nf-key-icon'));
-            node.addEventListener('mouseenter', function () { self.zone = 'keys'; self.key = i; self.paint(); });
-            node.addEventListener('click', function (e) { e.stopPropagation(); self.key = i; self.press(); });
+            node.addEventListener('mouseenter', function () { self.zone = 'keys'; self.cursor = i; self.paint(); });
+            node.addEventListener('click', function (e) { e.stopPropagation(); self.cursor = i; self.press(); });
             return node;
         });
         var right = this.root.appendChild(element('div', 'twk-nf-results'));
@@ -140,7 +141,7 @@
         var self = this;
         this.queryLine.textContent = this.query || t('netflix.searchPrompt');
         this.queryLine.classList.toggle('twk-faint', !this.query);
-        this.keyNodes.forEach(function (node, i) { node.classList.toggle('twk-focus', self.active !== false && self.zone === 'keys' && i === self.key); });
+        this.keyNodes.forEach(function (node, i) { node.classList.toggle('twk-focus', self.active !== false && self.zone === 'keys' && i === self.cursor); });
         (this.tiles || []).forEach(function (tile, i) { tile.classList.toggle('twk-focus', self.active !== false && self.zone === 'results' && i === self.result); });
         var row = Math.floor(this.result / GRID_COLUMNS);
         this.grid.style.transform = 'translateY(calc(-' + Math.max(0, row - 1) + ' * var(--twk-nf-search-row)))';
@@ -148,7 +149,7 @@
 
     SearchScreen.prototype.press = function () {
         // Type the focused key, delete a letter or add a space, then search again
-        var letter = LETTERS.concat(['space', 'delete'])[this.key];
+        var letter = LETTERS.concat(['space', 'delete'])[this.cursor];
         if (letter === 'delete') this.query = this.query.slice(0, -1);
         else this.query += letter === 'space' ? ' ' : letter;
         this.paint();
@@ -179,12 +180,12 @@
 
     SearchScreen.prototype.keyboardKey = function (code, repeat, keys) {
         // Arrows walk the six-column keyboard; the wide Space and Delete keys share the last row
-        var col = this.key < LETTERS.length ? this.key % COLUMNS : (this.key - LETTERS.length) * 3;
+        var col = this.cursor < LETTERS.length ? this.cursor % COLUMNS : (this.cursor - LETTERS.length) * 3;
         if (code === KEYS.enter && !repeat) return this.press();
-        if (code === KEYS.left) { if (col === 0) return this.shell.openMenu(); this.key = this.key < LETTERS.length ? this.key - 1 : LETTERS.length; }
-        else if (code === KEYS.right) { if (this.key === keys - 1 || (this.key < LETTERS.length && col === COLUMNS - 1)) { if (this.items.length) this.zone = 'results'; } else this.key++; }
-        else if (code === KEYS.up) { if (this.key >= LETTERS.length) this.key = LETTERS.length - COLUMNS + col; else if (this.key >= COLUMNS) this.key -= COLUMNS; }
-        else if (code === KEYS.down) { if (this.key < LETTERS.length - COLUMNS) this.key += COLUMNS; else if (this.key < LETTERS.length) this.key = LETTERS.length + (col < 3 ? 0 : 1); }
+        if (code === KEYS.left) { if (col === 0) return this.shell.openMenu(); this.cursor = this.cursor < LETTERS.length ? this.cursor - 1 : LETTERS.length; }
+        else if (code === KEYS.right) { if (this.cursor === keys - 1 || (this.cursor < LETTERS.length && col === COLUMNS - 1)) { if (this.items.length) this.zone = 'results'; } else this.cursor++; }
+        else if (code === KEYS.up) { if (this.cursor >= LETTERS.length) this.cursor = LETTERS.length - COLUMNS + col; else if (this.cursor >= COLUMNS) this.cursor -= COLUMNS; }
+        else if (code === KEYS.down) { if (this.cursor < LETTERS.length - COLUMNS) this.cursor += COLUMNS; else if (this.cursor < LETTERS.length) this.cursor = LETTERS.length + (col < 3 ? 0 : 1); }
         this.paint();
     };
 
