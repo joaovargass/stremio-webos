@@ -77,10 +77,11 @@
     }
 
     function isTextField(node) {
-        // Backspace edits text; it is not Back while an input, textarea or contenteditable has the focus
+        // Backspace edits text: only text inputs, textareas and contenteditable take it (checkboxes and buttons do not)
         if (!node || node === document.body) return false;
         var tag = (node.tagName || '').toLowerCase();
-        if (tag === 'input' || tag === 'textarea') return true;
+        if (tag === 'input') return ['text', 'search', 'url', 'tel', 'email', 'password', 'number'].indexOf((node.type || '').toLowerCase()) !== -1;
+        if (tag === 'textarea') return true;
         return !!node.isContentEditable;
     }
 
@@ -201,7 +202,7 @@
         if (window.__twkLanPair) window.__twkLanPair.attachToken(target, options);
         if (controller) options.signal = controller.signal;
         timer = setTimeout(function () { if (controller) controller.abort(); }, ms);
-        var pending = fetch(target, options);
+        try { var pending = fetch(target, options); } catch (err) { clearTimeout(timer); return Promise.reject(err); }
         if (!controller) {
             pending = Promise.race([
                 pending,
@@ -220,9 +221,9 @@
         });
     }
     function fetchJson(target, timeoutMs) {
-        // JSON or null on any failure; a server holding the request (a torrent without metadata) must not freeze the caller
-        return fetchWithTimeout(target, {}, timeoutMs)
-            .then(function (response) { return response.json(); })
+        // JSON or null on any failure, a 403 included; a held request must not freeze the caller. Sent through the export so the pairing wrapper sees it
+        return ((window.__twkShared || {}).fetchWithTimeout || fetchWithTimeout)(target, {}, timeoutMs)
+            .then(function (response) { return response.ok ? response.json() : null; })
             .catch(function () { return null; });
     }
 

@@ -32,6 +32,9 @@
     var keyHandler = null;
     var claimSeq = 0;
     var claimBusy = false;
+    var bootTries = 0;
+    var BOOT_RETRY_MS = 200;
+    var BOOT_TRIES_MAX = 50;
 
     function loopbackPage() {
         var host = location.hostname;
@@ -56,10 +59,6 @@
             shared.logStorageWriteFailure();
             return false;
         }
-    }
-
-    function clearToken() {
-        try { localStorage.removeItem(STORAGE_KEY); } catch (_e) {}
     }
 
     function parseSameOrigin(target) {
@@ -156,9 +155,16 @@
     }
 
     function onKeypadKey(event) {
-        if (!shown) return;
-        if (shared.isTextField(document.activeElement)) return;
+        // Only while the keypad is the top panel; Back closes it even when a text field elsewhere has the focus
+        if (!shown || window.__twkPanels.current() !== PANEL) return;
         var codeKey = event.keyCode;
+        if (KEYS.back === codeKey || KEYS.escape === codeKey) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            closeKeypad();
+            return;
+        }
+        if (shared.isTextField(document.activeElement)) return;
         if (codeKey >= DIGIT_START && codeKey <= DIGIT_END) {
             event.preventDefault();
             event.stopImmediatePropagation();
@@ -170,11 +176,6 @@
         if (KEYS.up === codeKey) return moveKey(0, -1, event);
         if (KEYS.down === codeKey) return moveKey(0, 1, event);
         if (KEYS.enter === codeKey) return pressKey(event);
-        if (KEYS.back === codeKey || KEYS.escape === codeKey) {
-            event.preventDefault();
-            event.stopImmediatePropagation();
-            closeKeypad();
-        }
     }
 
     function moveKey(dx, dy, event) {
@@ -236,18 +237,26 @@
         claimBusy = true;
         var seq = ++claimSeq;
         claim(code, deviceName()).then(function (response) {
-            if (seq !== claimSeq) return null;
             if (!response || !response.ok) {
                 failClaim(seq);
                 return null;
             }
             return response.json();
         }).then(function (body) {
-            if (seq !== claimSeq || !claimBusy) return;
-            acceptClaim(seq, body && typeof body.token === 'string' ? body.token.toLowerCase() : '');
+            var token = body && typeof body.token === 'string' ? body.token.toLowerCase() : '';
+            if (seq !== claimSeq || !claimBusy) return keepLateToken(token);
+            acceptClaim(seq, token);
         }).catch(function () {
             failClaim(seq);
         });
+    }
+
+    function keepLateToken(token) {
+        // The server has already created this device when a claim answers after the keypad closed: keep its token
+        // unless a token is stored, so the device is not left as a phantom entry on the TV
+        if (!token || readToken()) return;
+        if (!writeToken(token)) return;
+        if (window.__twkSendServiceOverrides) window.__twkSendServiceOverrides();
     }
 
     function claim(pairCode, name) {
@@ -259,11 +268,12 @@
     }
 
     function onForbidden(target, response, sentToken) {
+        // A 403 has several causes (transport gates, the pairing lock, a revoked token) and the answer does not say which,
+        // so the stored token is kept: a still-valid device keeps working, and a claim that succeeds replaces the token
         if (!sentToken) return;
         if (loopbackPage() || !response || response.status !== 403) return;
         if (!authorizedTweaksUrl(target)) return;
         if (readToken() !== sentToken) return;
-        clearToken();
         openKeypad();
     }
 
@@ -323,8 +333,11 @@
     }
 
     function scheduleBoot() {
+        // Waits for the shared helpers and the translations; a bounded retry keeps a missing script from pinning a TV core
         if (boot()) return;
-        setTimeout(scheduleBoot, 0);
+        bootTries++;
+        if (bootTries >= BOOT_TRIES_MAX) return;
+        setTimeout(scheduleBoot, BOOT_RETRY_MS);
     }
 
     scheduleBoot();

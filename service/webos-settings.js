@@ -192,29 +192,38 @@
         return pairState.paired.length ? t('settings.pair.paired', { name: pairState.paired[0].name || '-' }) : t('settings.pair.none');
     }
 
+    function jsonPost(body) {
+        // A JSON body needs its Content-Type: the service parses it only when the header says so
+        return { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body };
+    }
+
     function syncPairKeys() {
         // The service keeps the pairing keys in memory, so the page holds the copy and hands it back when the service has none
         var saved = null;
         try { saved = JSON.parse(localStorage.getItem(PAIRING_KEY) || 'null'); } catch (_e) {}
         var options = { method: 'POST', body: JSON.stringify(saved && saved.pairings ? saved : { pairings: [] }) };
-        return fetch('/__tweaks/pair/keys', options).then(function (r) { return r.json(); }).then(function (keys) {
-            if (keys.pairings && keys.pairings.length) { try { localStorage.setItem(PAIRING_KEY, JSON.stringify(keys)); } catch (_e) {} }
+        return fetch('/__tweaks/pair/keys', jsonPost(options.body)).then(function (r) { return r.json(); }).then(function (keys) {
+            if (keys && keys.pairings && keys.pairings.length) { try { localStorage.setItem(PAIRING_KEY, JSON.stringify(keys)); } catch (_e) {} }
         }, function () {});
     }
 
     function pairRequest(action) {
         // Read the pairing state from the service, or send it a change, then repaint the row
         var wasPairing = !!(pairState && pairState.pairing);
-        return fetch('/__tweaks/pair', action ? { method: 'POST', body: JSON.stringify({ action: action }) } : {}).then(function (r) { return r.json(); }).then(function (state) {
-            pairState = state;
-            if (wasPairing && !state.pairing && state.paired.length) {
-                syncPairKeys();
-                shared.notify(t('settings.pair.done', { name: state.paired[0].name || '-' }), 4000);
+        return fetch('/__tweaks/pair', action ? jsonPost(JSON.stringify({ action: action })) : {}).then(function (r) { return r.json(); }).then(function (state) {
+            // A restarting service or an error page answers with something else: the row keeps its state and the poll goes on
+            var valid = !!state && Array.isArray(state.paired);
+            if (valid) {
+                pairState = state;
+                if (wasPairing && !state.pairing && state.paired.length) {
+                    syncPairKeys();
+                    shared.notify(t('settings.pair.done', { name: state.paired[0].name || '-' }), 4000);
+                }
+                if (view) paint();
             }
-            if (view) paint();
             // While a code is shown the state is read again until the computer has taken it
             clearTimeout(pairTimer);
-            if (open && state.pairing) pairTimer = setTimeout(function () { pairRequest(); }, 2000);
+            if (open && (valid ? state.pairing : wasPairing)) pairTimer = setTimeout(function () { pairRequest(); }, 2000);
         }, function () {});
     }
 
