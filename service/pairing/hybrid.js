@@ -67,10 +67,15 @@ function importPrivate(raw) {
 }
 
 function sharedSecret(privateKeyRaw, peerPublicRaw) {
-  var secret = crypto.diffieHellman({
-    privateKey: importPrivate(privateKeyRaw),
-    publicKey: importPublic(peerPublicRaw)
-  });
+  var secret;
+  try {
+    secret = crypto.diffieHellman({
+      privateKey: importPrivate(privateKeyRaw),
+      publicKey: importPublic(peerPublicRaw)
+    });
+  } catch (err) {
+    errors.fail('x25519', 'X25519 key agreement failed');
+  }
   if (isZero(secret)) errors.fail('x25519', 'X25519 shared secret is all zero');
   return secret;
 }

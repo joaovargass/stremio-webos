@@ -199,6 +199,10 @@ function callerLengthChecks(suite) {
     expectPairing(function () { enc.parseM7(m7); }, 'parse');
     expectPairing(function () { enc.parseM7(m7, 0); }, 'parse');
   });
+  suite.ok('M6 and M7 reject non-protocol KEM lengths', function () {
+    harness.expectThrow(function () { enc.parseM6(m6, 1183); }, 'parse');
+    harness.expectThrow(function () { enc.parseM7(m7, 1087); }, 'parse');
+  });
 }
 
 function run() {

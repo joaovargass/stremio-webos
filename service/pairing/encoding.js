@@ -188,7 +188,7 @@ function encodeM5(xp) {
 }
 
 function parseM6(buf, ekLength) {
-  needCount(ekLength, 'encapsulation length');
+  if (ekLength !== EK_LEN) errors.fail('parse', 'M6 encapsulation length must be fixed');
   var tag = takeLabel(buf, 0, 'M6');
   var xd = takeFixed(buf, tag.offset, X_LEN);
   var md = takeFixed(buf, xd.offset, ekLength);
@@ -203,7 +203,7 @@ function encodeM6(xd, md) {
 }
 
 function parseM7(buf, ctLength) {
-  needCount(ctLength, 'ciphertext length');
+  if (ctLength !== CT_LEN) errors.fail('parse', 'M7 ciphertext length must be fixed');
   var tag = takeLabel(buf, 0, 'M7');
   var ct = takeFixed(buf, tag.offset, ctLength);
   var maskedM = takeFixed(buf, ct.offset, MASK_LEN);

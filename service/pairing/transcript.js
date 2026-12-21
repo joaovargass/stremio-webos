@@ -96,11 +96,14 @@ function transcriptHash(p) {
 }
 
 function maskForM(ssm, th7Value) {
+  if (!Buffer.isBuffer(ssm) || ssm.length !== 32) throw new Error('ssm must be 32 bytes');
   var prk = hkdfExtract(enc.label('m-mask'), ssm);
   return hkdfExpand(prk, th7Value, 32);
 }
 
 function deriveKeys(p) {
+  if (!Buffer.isBuffer(p.ssx) || p.ssx.length !== 32) throw new Error('ssx must be 32 bytes');
+  if (!Buffer.isBuffer(p.ssm) || p.ssm.length !== 32) throw new Error('ssm must be 32 bytes');
   var th = transcriptHash(p);
   var salt = sha256([enc.label('pair-salt'), p.ctx]);
   var prk = hkdfExtract(salt, Buffer.concat([p.ssx, p.ssm]));

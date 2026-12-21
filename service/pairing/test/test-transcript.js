@@ -74,6 +74,24 @@ function hkdfChecks(suite) {
 }
 
 function scheduleChecks(suite) {
+  suite.ok('fixed transcript vectors bind TH7, TH, Cp and Cd in design order', function () {
+    var p = {
+      ctx: Buffer.from('ctx-fixed'), np: Buffer.alloc(16, 1), nd: Buffer.alloc(16, 2),
+      xp: Buffer.alloc(32, 3), xd: Buffer.alloc(32, 4), md: Buffer.alloc(1184, 5),
+      ct: Buffer.alloc(1088, 6), ck: Buffer.alloc(32, 7), cp: Buffer.alloc(32, 8),
+      cd: Buffer.alloc(32, 9)
+    };
+    assert.strictEqual(transcript.th7(p).toString('hex'),
+      'b76affb3a5c43c646e0dfa503350a45197f1669883ca3e9392bad66ef771e8ce');
+    assert.strictEqual(transcript.transcriptHash(p).toString('hex'),
+      '513928dd3f8ce4ade29bd0f871ab99729eea86492065cb1250d60ad00d63f5d1');
+    p.cp = Buffer.alloc(32, 10);
+    assert.strictEqual(transcript.transcriptHash(p).toString('hex'),
+      '2bb5a121efa1888b41f6942cc52cc03696cb500d8844deecd7c7c234e3e36489');
+    p.cp = Buffer.alloc(32, 8); p.cd = Buffer.alloc(32, 11);
+    assert.strictEqual(transcript.transcriptHash(p).toString('hex'),
+      'ac68acf30f21afbae62364024604179ebb15c03784c4b9282ea08ec07dcbbee5');
+  });
   suite.ok('commitments bind ctx, nonces and the committed value', function () {
     var base = {
       ctx: Buffer.alloc(8, 1), np: Buffer.alloc(16, 2), nd: Buffer.alloc(16, 3),
