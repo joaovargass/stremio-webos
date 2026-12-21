@@ -6,11 +6,14 @@ function missingWebosService(err) {
     return !!(err && err.code === 'MODULE_NOT_FOUND' && /Cannot find module 'webos-service'/.test(String(err.message || '')));
 }
 
+var usingNodeHost = false;
+
 function loadServiceModule() {
     try {
         return require('webos-service');
     } catch (err) {
         if (!missingWebosService(err)) throw err;
+        usingNodeHost = true;
         return require('./node-host');
     }
 }
@@ -100,24 +103,55 @@ function dispatchRequest(req, res) {
     }
     if (urlPath === '/device-info') return afterLoopback(req, res, function() { return diagnostics.serveDeviceInfo(res); });
     if (urlPath === '/subtitles.vtt' && (state.tweaks.subtitles || {}).convert !== false) return subtitleRoutes.serveSubtitles(req, res);
-    staticFiles.serveStatic(urlPath, res, function() { proxy.proxyToStreaming(req, res); });
+    staticFiles.serveStatic(urlPath, res, runGuarded('Streaming proxy', function() {
+        proxy.proxyToStreaming(req, res);
+    }));
 }
 
-var server = http.createServer(function(req, res) {
+function logServiceError(label, err) {
+    console.error('[service] ' + label + ': ' + (err && err.message ? err.message : err));
+}
+
+function failResponse(res, err) {
+    logServiceError('Request failed', err);
+    if (res.headersSent) return res.destroy();
+    res.writeHead(500, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ error: 'internal error' }));
+}
+
+function settleGuarded(label, result) {
+    if (result && typeof result.then === 'function') {
+        result.then(undefined, function(err) { logServiceError(label, err); });
+    }
+}
+
+function runGuarded(label, fn) {
+    return function() {
+        try {
+            settleGuarded(label, fn.apply(null, arguments));
+        } catch (err) {
+            logServiceError(label, err);
+        }
+    };
+}
+
+function handleRequest(req, res) {
+    req.on('error', function(err) { failResponse(res, err); });
+    res.on('error', function(err) { logServiceError('Response', err); });
     try {
         dispatchRequest(req, res);
     } catch (err) {
-        console.error('[service] Request failed: ' + err.message);
-        if (res.headersSent) return res.destroy();
-        res.writeHead(500, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'internal error' }));
+        failResponse(res, err);
     }
-});
+}
+
+var server = http.createServer(handleRequest);
 var serverTweaks = state.tweaks.servers || {};
 server.headersTimeout = serverTweaks.headersTimeoutMs || 30000;
 server.requestTimeout = serverTweaks.requestTimeoutMs || 60000;
 server.on('error', function(err) {
     console.error('[service] HTTP server error: ' + err.message);
+    if (usingNodeHost && !state.ready) process.exit(1);
 });
 server.listen(state.proxyUrl.port, state.proxyUrl.hostname, function() {
     state.ready = true;
@@ -129,7 +163,7 @@ server.listen(state.proxyUrl.port, state.proxyUrl.hostname, function() {
 process.env.FFMPEG_BIN = path.join(__dirname, 'bin', 'ffmpeg');
 process.env.FFPROBE_BIN = path.join(__dirname, 'bin', 'ffprobe');
 
-servers.probe('http://127.0.0.1:11470/', function(running) {
+function afterProbe(running) {
     if (!running) {
         appCache.seedServerSettings();
         appCache.pruneCache((state.tweaks.servers || {}).keepTorrentFolders || 30);
@@ -137,14 +171,16 @@ servers.probe('http://127.0.0.1:11470/', function(running) {
         require('./server.js');
     }
     servers.selectUpstream();
-    setTimeout(appCache.applyTorrentProfile, running ? 0 : 5000);
+    setTimeout(runGuarded('Torrent profile', appCache.applyTorrentProfile), running ? 0 : 5000);
     if (state.tweaks.servers.recheckIntervalMs) {
-        setInterval(servers.selectUpstream, state.tweaks.servers.recheckIntervalMs);
+        setInterval(runGuarded('Upstream probe', servers.selectUpstream), state.tweaks.servers.recheckIntervalMs);
     }
-    setInterval(torrents.removeIdleTorrents, 60000);
+    setInterval(runGuarded('Idle torrents', torrents.removeIdleTorrents), 60000);
     var devMode = state.tweaks.devMode || {};
     if (devMode.everyHours) {
-        setTimeout(devmode.renewDevMode, devMode.startDelayMs);
-        setInterval(devmode.renewDevMode, devMode.everyHours * 3600000);
+        setTimeout(runGuarded('Developer Mode renewal', devmode.renewDevMode), devMode.startDelayMs);
+        setInterval(runGuarded('Developer Mode renewal', devmode.renewDevMode), devMode.everyHours * 3600000);
     }
-});
+}
+
+servers.probe('http://127.0.0.1:11470/', runGuarded('Startup continuation', afterProbe));

@@ -161,14 +161,36 @@ function collectBody(req, res, callback) {
     req.on('error', function() { finish(); });
 }
 
+function rejectInvalidJson(res) {
+    if (res.headersSent) return;
+    res.writeHead(400, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ error: 'invalid json' }));
+}
+
+function invokeBodyHandler(res, callback, parsed) {
+    try {
+        callback(parsed);
+    } catch (err) {
+        console.error('[service] Request failed: ' + err.message);
+        if (res.headersSent) return;
+        res.writeHead(500, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'internal error' }));
+    }
+}
+
 function readBody(req, res, callback) {
     collectBody(req, res, function(text) {
-        if (!text) return callback({});
-        try { callback(JSON.parse(text)); } catch (_) {
-            if (res.headersSent) return;
-            res.writeHead(400, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ error: 'invalid json' }));
+        var parsed;
+        if (!text) {
+            parsed = {};
+        } else {
+            try {
+                parsed = JSON.parse(text);
+            } catch (_) {
+                return rejectInvalidJson(res);
+            }
         }
+        invokeBodyHandler(res, callback, parsed);
     });
 }
 

@@ -36,17 +36,108 @@ function stripBrackets(hostname) {
     return String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '').split('%')[0];
 }
 
+function parseHexGroup(text) {
+    if (!/^[0-9a-f]{1,4}$/i.test(text)) return null;
+    var n = parseInt(text, 16);
+    if (!isFinite(n) || n < 0 || n > 0xffff) return null;
+    return n;
+}
+
+function zeroGroups(count) {
+    var out = [];
+    var i;
+    for (i = 0; i < count; i++) out.push(0);
+    return out;
+}
+
+function parseHexList(text) {
+    var parts = text.split(':');
+    var out = [];
+    var i;
+    var group;
+    for (i = 0; i < parts.length; i++) {
+        group = parseHexGroup(parts[i]);
+        if (group === null) return null;
+        out.push(group);
+    }
+    return out;
+}
+
+function expandIpv6(text, count) {
+    if (text === '::') return zeroGroups(count);
+    var halves = text.split('::');
+    if (halves.length > 2) return null;
+    var head = halves[0] === '' ? [] : parseHexList(halves[0]);
+    var tail = (halves.length === 1 || halves[1] === '') ? [] : parseHexList(halves[1]);
+    if (!head || !tail) return null;
+    if (halves.length === 1) return head.length === count ? head : null;
+    var missing = count - head.length - tail.length;
+    if (missing < 1) return null;
+    return head.concat(zeroGroups(missing), tail);
+}
+
+function wordsToIpv4(hi, lo) {
+    return ((hi >> 8) & 0xff) + '.' + (hi & 0xff) + '.' + ((lo >> 8) & 0xff) + '.' + (lo & 0xff);
+}
+
+function ipv4ToWords(dotted) {
+    var parts = dotted.split('.').map(function(n) { return +n; });
+    return [(parts[0] << 8) | parts[1], (parts[2] << 8) | parts[3]];
+}
+
+function splitIpv4Tail(host) {
+    var idx = host.lastIndexOf(':');
+    var tail = idx === -1 ? host : host.slice(idx + 1);
+    if (tail.indexOf('.') === -1) return { head: host, ipv4: null };
+    var dotted = ipv4FromDotted(tail);
+    if (!dotted) return null;
+    return { head: idx === -1 ? '' : host.slice(0, idx), ipv4: dotted };
+}
+
+function ipv6Groups(host) {
+    var split = splitIpv4Tail(host);
+    if (!split) return null;
+    var head = split.head === ':' ? '::' : split.head;
+    var groups = expandIpv6(head, split.ipv4 ? 6 : 8);
+    if (!groups) return null;
+    return split.ipv4 ? groups.concat(ipv4ToWords(split.ipv4)) : groups;
+}
+
+function groupsAreZero(groups) {
+    var i;
+    for (i = 0; i < groups.length; i++) {
+        if (groups[i]) return false;
+    }
+    return true;
+}
+
+function v6GroupsUnspecified(groups) {
+    return groups.length === 8 && groupsAreZero(groups);
+}
+
+function v6GroupsLoopback(groups) {
+    return groups.length === 8 && groups[0] === 0 && groups[1] === 0 && groups[2] === 0 && groups[3] === 0 && groups[4] === 0 && groups[5] === 0 && groups[6] === 0 && groups[7] === 1;
+}
+
+function ipv4FromMappedGroups(groups) {
+    if (!groups || groups.length !== 8) return null;
+    if (groups[0] || groups[1] || groups[2] || groups[3] || groups[4]) return null;
+    if (groups[5] !== 0xffff) return null;
+    return wordsToIpv4(groups[6], groups[7]);
+}
+
+function ipv4FromCompatGroups(groups) {
+    if (!groups || groups.length !== 8) return null;
+    if (groups[0] || groups[1] || groups[2] || groups[3] || groups[4] || groups[5]) return null;
+    if (groups[6] === 0 && groups[7] <= 1) return null;
+    return wordsToIpv4(groups[6], groups[7]);
+}
+
 function ipv4MappedFromV6(host) {
-    if (host === '::ffff:0:0' || host === '::ffff:0000:0000') return '0.0.0.0';
-    if (host.indexOf('::ffff:') !== 0) return null;
-    var tail = host.slice(7);
-    if (nodeNet.isIP(tail) === 4) return tail;
-    var parts = tail.split(':');
-    if (parts.length !== 2) return null;
-    var a = parseInt(parts[0], 16);
-    var b = parseInt(parts[1], 16);
-    if (!isFinite(a) || !isFinite(b) || a < 0 || b < 0 || a > 0xffff || b > 0xffff) return null;
-    return ((a >> 8) & 0xff) + '.' + (a & 0xff) + '.' + ((b >> 8) & 0xff) + '.' + (b & 0xff);
+    if (String(host).indexOf(':') === -1) return null;
+    var groups = ipv6Groups(host);
+    if (!groups) return null;
+    return ipv4FromMappedGroups(groups) || ipv4FromCompatGroups(groups);
 }
 
 function parseIpv4Octet(part) {
@@ -79,10 +170,10 @@ function normalizeHost(hostname) {
     var host = stripBrackets(hostname);
     var v4 = canonicalIpv4(host);
     if (v4) return v4;
-    if (nodeNet.isIP(host) === 6) {
-        if (host === '::' || host === '0:0:0:0:0:0:0:0') return '::';
-        return host;
-    }
+    var groups = ipv6Groups(host);
+    if (!groups) return host;
+    if (v6GroupsUnspecified(groups)) return '::';
+    if (v6GroupsLoopback(groups)) return '::1';
     return host;
 }
 
@@ -112,11 +203,13 @@ function ipv4Nums(host) {
 }
 
 function v6IsUnspecified(host) {
-    return host === '::' || host === '0:0:0:0:0:0:0:0';
+    var groups = ipv6Groups(host);
+    return !!(groups && v6GroupsUnspecified(groups));
 }
 
 function v6IsLoopback(host) {
-    return host === '::1';
+    var groups = ipv6Groups(host);
+    return !!(groups && v6GroupsLoopback(groups));
 }
 
 function isLoopbackHost(hostname) {
@@ -124,12 +217,7 @@ function isLoopbackHost(hostname) {
     if (host === 'localhost') return true;
     var nums = ipv4Nums(host);
     if (nums) return ipv4IsLoopback(nums);
-    if (nodeNet.isIP(host) === 6) {
-        if (v6IsLoopback(host)) return true;
-        var mapped = ipv4MappedFromV6(host);
-        if (mapped) return ipv4IsLoopback(mapped.split('.').map(function(n) { return +n; }));
-    }
-    return false;
+    return v6IsLoopback(host);
 }
 
 function isLocal(server) {
@@ -138,8 +226,7 @@ function isLocal(server) {
     if (isLoopbackHost(host)) return true;
     var nums = ipv4Nums(host);
     if (nums && ipv4IsUnspecified(nums)) return true;
-    if (nodeNet.isIP(host) === 6 && v6IsUnspecified(host)) return true;
-    return false;
+    return v6IsUnspecified(host);
 }
 
 function isLoopbackPeer(hostname) {
@@ -156,13 +243,11 @@ function allowed(candidate) {
 
 function ipBits(address) {
     var plain = normalizeHost(address);
-    if (/^\d+\.\d+\.\d+\.\d+$/.test(plain)) return plain.split('.').map(function(n) { return (+n).toString(2).padStart(8, '0'); }).join('');
-    if (plain.indexOf(':') === -1) return null;
-    var halves = plain.split('::');
-    var head = halves[0] ? halves[0].split(':') : [];
-    var tail = halves.length > 1 && halves[1] ? halves[1].split(':') : [];
-    var groups = head.concat(new Array(Math.max(0, 8 - head.length - tail.length)).fill('0'), tail);
-    return groups.map(function(g) { return parseInt(g, 16).toString(2).padStart(16, '0'); }).join('');
+    var nums = ipv4Nums(plain);
+    if (nums) return nums.map(function(n) { return n.toString(2).padStart(8, '0'); }).join('');
+    var groups = ipv6Groups(plain);
+    if (!groups) return null;
+    return groups.map(function(g) { return g.toString(2).padStart(16, '0'); }).join('');
 }
 
 function ipv4HomeByRange(nums) {
@@ -177,11 +262,10 @@ function isHomeNetwork(hostname) {
         if (ipv4IsUnspecified(nums)) return true;
         if (ipv4HomeByRange(nums)) return true;
     }
-    if (nodeNet.isIP(host) === 6) {
-        if (v6IsUnspecified(host) || v6IsLoopback(host)) return true;
-        if (/^fe80:/i.test(host) || /^f[cd][0-9a-f]{2}:/i.test(host)) return true;
-        var mappedNums = ipv4Nums(host);
-        if (mappedNums && (ipv4IsUnspecified(mappedNums) || ipv4HomeByRange(mappedNums))) return true;
+    var groups = ipv6Groups(host);
+    if (groups) {
+        if (v6GroupsUnspecified(groups) || v6GroupsLoopback(groups)) return true;
+        if ((groups[0] & 0xffc0) === 0xfe80 || (groups[0] & 0xfe00) === 0xfc00) return true;
     }
     var bits = ipBits(normalizeHost(host));
     if (!bits) return false;

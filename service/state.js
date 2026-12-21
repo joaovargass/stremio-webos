@@ -28,16 +28,30 @@ function mergeDefaults(base, over) {
     if (!over || typeof over !== 'object') return base;
     var out = Object.assign({}, base);
     Object.keys(over).forEach(function(key) {
+        if (key === '__proto__' || key === 'constructor' || key === 'prototype') return;
         if (over[key] && typeof over[key] === 'object' && !Array.isArray(over[key]) && base[key] && typeof base[key] === 'object') out[key] = mergeDefaults(base[key], over[key]);
         else out[key] = over[key];
     });
     return out;
 }
 
+function mergeOverlay(tweaks, overlay) {
+    if (!overlay || typeof overlay !== 'object' || Array.isArray(overlay)) {
+        console.error('[service] CINDER_TWEAKS overlay is not an object, so the base config is kept');
+        return tweaks;
+    }
+    return mergeDefaults(tweaks, overlay);
+}
+
 function overlayFromEnv(tweaks) {
     var overlayPath = process.env.CINDER_TWEAKS;
     if (!overlayPath) return tweaks;
-    return mergeDefaults(tweaks, JSON.parse(fs.readFileSync(overlayPath, 'utf8')));
+    try {
+        return mergeOverlay(tweaks, JSON.parse(fs.readFileSync(overlayPath, 'utf8')));
+    } catch (err) {
+        console.error('[service] Could not read CINDER_TWEAKS overlay, so the base config is kept: ' + err.message);
+        return tweaks;
+    }
 }
 
 function loadTweaks() {
@@ -49,7 +63,7 @@ function loadTweaks() {
         return overlayFromEnv(DEFAULT_TWEAKS);
     }
     var tweaks = overlayFromEnv(mergeDefaults(DEFAULT_TWEAKS, parsed));
-    if (!tweaks.servers) tweaks.servers = DEFAULT_TWEAKS.servers;
+    if (!tweaks.servers || typeof tweaks.servers !== 'object' || Array.isArray(tweaks.servers)) tweaks.servers = DEFAULT_TWEAKS.servers;
     if (!Array.isArray(tweaks.servers.candidates) || !tweaks.servers.candidates.length) tweaks.servers.candidates = DEFAULT_TWEAKS.servers.candidates.slice();
     if (!tweaks.servers.secureLink) tweaks.servers.secureLink = {};
     if (!tweaks.servers.coreUrl) tweaks.servers.coreUrl = DEFAULT_TWEAKS.servers.coreUrl;
@@ -58,6 +72,22 @@ function loadTweaks() {
     if (!tweaks.servers.lanPair) tweaks.servers.lanPair = { idleDays: 0 };
     if (!Array.isArray(tweaks.servers.publicOrigins)) tweaks.servers.publicOrigins = [];
     return tweaks;
+}
+
+function parsedCoreUrl(value) {
+    var parsed = url.parse(String(value || ''));
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+    if (!parsed.hostname) return null;
+    if (!parsed.port) parsed.port = parsed.protocol === 'https:' ? '443' : '80';
+    return parsed;
+}
+
+function loadProxyUrl(tweaks) {
+    var parsed = parsedCoreUrl(tweaks.servers.coreUrl);
+    if (parsed) return parsed;
+    console.error('[service] servers.coreUrl is invalid, so the default server is used');
+    tweaks.servers.coreUrl = DEFAULT_TWEAKS.servers.coreUrl;
+    return parsedCoreUrl(DEFAULT_TWEAKS.servers.coreUrl);
 }
 
 serviceLog.capture();
@@ -114,7 +144,7 @@ state.HLS_START_PATH = /^\/hlsv2\/([^/?]+)\/[^/?]+\/(?:init\.mp4|segment(\d+)\.m
 state.ready = false;
 state.pendingMessages = [];
 
-state.proxyUrl = url.parse(state.tweaks.servers.coreUrl);
+state.proxyUrl = loadProxyUrl(tweaks);
 state.PROXY_LOOPBACK = new RegExp(
     'http(%3A|:)(%2F|\\/)(%2F|\\/)' + state.proxyUrl.hostname.replace(/\./g, '\\.') + '(%3A|:)' + state.proxyUrl.port,
     'gi'
