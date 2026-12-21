@@ -47,8 +47,10 @@ stremio-webos/mac/subsync-urls.js	source	Validate and rewrite subtitle sync medi
 stremio-webos/CLAUDE.md	documentation	Document subtitle sync URL guard behavior	orchestrator	permanent	
 stremio-webos/service/pairing/lockout.js	module	Pairing lockout ladder, token bucket and paired-record helpers	Pairing lockout and state store (PW-03)	permanent	Pure functions on a plain object; tests use a scratch file only.
 stremio-webos/service/pairing/state-store.js	module	Atomic 0600 pairing state file with PID lock and in-process queue	Pairing lockout and state store (PW-03)	permanent	Scratch paths in tests; no TV APP_PATH write in this unit.
+stremio-webos/service/pairing/admission.js	module	Pairing /pair Host Origin method content-type body cap and timingSafeEqual admission	Pairing admission (PW-05)	permanent	Empty allowedHosts denies with 421. Pure functions, no listener.
 stremio-webos/service/pairing/*.js	module	Pairing protocol primitive errors and wire encoding	Pairing protocol primitives (PW-01)	permanent	Two pure CommonJS modules; no I/O or listener.
 stremio-webos/service/pairing/test/test-lockout.js	test	Fourteen lockout and state-store checks including persistence and owner clear	Pairing lockout and state store (PW-03)	permanent	Scratch pairing-state.json under test/.tmp; never lan-devices.json.
+stremio-webos/service/pairing/test/test-admission.js	test	Admission checks for Host Origin method content-type body cap timingSafeEqual and empty allowlist	Pairing admission (PW-05)	permanent	Draft 9 checks plus empty allowedHosts 421. Node 16.20.2.
 stremio-webos/service/pairing/test/**/*.js	test	Pairing encoding and transcript tests plus Node 12 harness	Pairing transcript and hybrid (PW-02)	permanent	test-encoding.js covers M1-M9 sizes and the encoding review defects; test-transcript.js is 11 SAS/HKDF checks.
 stremio-webos/**	product	Product repository tracked by git	product tasks	permanent	history in git
 tmp/stremio-webos25/REQUESTS.md	plan document	Owner requests by topic	orchestrator	permanent	rewritten as one final version
@@ -1297,6 +1299,10 @@ tmp/stremio-webos25/harness/implementation/cursor-finish-gate-notes.md	notes	Wor
 tmp/stremio-webos25/harness/implementation/cursor-finish-gate-evidence.md	evidence	Cursor finish-gate proof and the exact .cursor/hooks.json stop entry for the orchestrator	cursor-finish-gate unit	transient	DELIVERABLE named in the Cursor finish-gate brief; hooks.json not edited
 tmp/stremio-webos25/harness/implementation/ci-gaps-evidence.md	evidence	Evidence for local CI gap closure	orchestrator	permanent	
 tmp/stremio-webos25/harness/implementation/pairing-pw03-*.md	evidence	Pairing lockout and state store implementation notes and acceptance evidence	Pairing lockout and state store (PW-03)	permanent	14 lockout checks, mode 0600, scratch file only.
+tmp/stremio-webos25/harness/implementation/owner-addon-guide-notes.md	notes	Worker notes for the owner add-on guide	addon-guide worker	transient	
+tmp/stremio-webos25/harness/implementation/guest-per-account-notes.md	notes	Worker notes for per-account guest backup in guest login	guest-per-account unit	transient	
+tmp/stremio-webos25/harness/implementation/guest-per-account-evidence.md	evidence	Chromium 68 before/after proof of per-account guest backup	guest-per-account unit	transient	
+tmp/stremio-webos25/harness/implementation/pairing-pw05-*.md	evidence	Pairing admission implementation notes and acceptance evidence	Pairing admission (PW-05)	permanent	Node 16.20.2 admission checks including empty allowedHosts deny.
 tmp/stremio-webos25/harness/**	harness data	Gate, TV batch, tests and run data (first match wins: earlier specific rows keep their own lifecycle)	orchestrator	transient	classified at the reorganization: used by the final plan or deleted
 tmp/stremio-webos25/shots/**	evidence	Screenshots of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
 tmp/stremio-webos25/videos/**	evidence	Videos of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
@@ -1348,3 +1354,4 @@ tmp/stremio-webos25/runs/reproducible-lg_ATT-002/evidence.log.sha256	evidence	AT
 tmp/stremio-webos25/agent-config/model-tiers.json	config	Model tier catalogue with launch-time discovery	CFGP-029 implementation	permanent	
 tmp/stremio-webos25/runs/periodic-audit-*/process-list.tsv	audit-run	Read-only process lists with parent, owner, location and command for scheduled audits	orchestrator	transient	Keep until the corresponding process findings are verified and folded into the audit record
 .opencode/instructions/**	agent configuration	OpenCode thin pointers to folder AGENTS.md and repository standards	path-scoped-rules unit	permanent	versioned copy in stremio-webos/tooling/agent-config
+tmp/stremio-webos25/guides/guia-addons.md	guide	Owner pt-BR steps to add, check and remove Stremio-protocol add-ons on the BombaFlix account	addon-guide worker	permanent	Includes ad-page copy-link steps; no unofficial catalog named
