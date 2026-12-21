@@ -86,7 +86,7 @@ function assToTags(text) {
     return text
         .replace(/\\N|\\n/g, '\n')
         .replace(/\\h/g, ' ')
-        .replace(/\{([^}]*)\}/g, function(match, body) {
+        .replace(/\{([^{}]{0,1024})\}/g, function(match, body) {
             if (body.indexOf('\\') === -1) return match;
             var tags = '';
             body.replace(/\\([ibu])([01])(?![0-9])/g, function(m, tag, on) { tags += on === '1' ? '<' + tag + '>' : '</' + tag + '>'; });
@@ -94,10 +94,16 @@ function assToTags(text) {
         });
 }
 
+function hasItalicBlock(text) {
+    // A MicroDVD {y:...} block whose flags include i; blocks are capped so the scan stays linear
+    var blocks = text.match(/\{[yY]:[^{}]{0,1024}\}/g) || [];
+    return blocks.some(function(block) { return block.indexOf('i') !== -1; });
+}
+
 function microDvdToTags(text) {
     // MicroDVD control codes: {y:i} italic for the cue, | a new line
-    var italic = /\{[yY]:[^}]*i[^}]*\}/.test(text);
-    var body = text.replace(/\{[a-zA-Z]:[^}]*\}/g, '').replace(/\|/g, '\n');
+    var italic = hasItalicBlock(text);
+    var body = text.replace(/\{[a-zA-Z]:[^{}]{0,1024}\}/g, '').replace(/\|/g, '\n');
     return italic ? '<i>' + body + '</i>' : body;
 }
 
@@ -105,7 +111,7 @@ function cleanText(raw) {
     // Cue text as safe WebVTT: only i, b and u tags kept, every entity decoded once and every literal character escaped
     var kept = [];
     // MicroDVD control codes also turn up inside SRT files made from them
-    var text = assToTags(raw).replace(/<br\s*\/?>/gi, '\n').replace(/\{[a-zA-Z]:[^}]*\}/g, '');
+    var text = assToTags(raw).replace(/<br\s*\/?>/gi, '\n').replace(/\{[a-zA-Z]:[^{}]{0,1024}\}/g, '');
     text = text.replace(ALLOWED_TAG, function(tag) {
         kept.push(tag.toLowerCase());
         return '\u0001' + (kept.length - 1) + '\u0002';
@@ -152,7 +158,7 @@ function parseAss(text) {
         var fields = d[1].split(',');
         var body = fields.slice(format.length - 1).join(',');
         // Vector drawings ({\p1}) are shapes, not words
-        if (/\{[^}]*\\p[1-9]/.test(body)) return;
+        if (/\{[^{}]{0,1024}\\p[1-9]/.test(body)) return;
         var start = parseClock(fields[format.indexOf('start')] || '');
         var end = parseClock(fields[format.indexOf('end')] || '');
         if (start !== null && end !== null) cues.push({ start: start, end: end, text: body });
@@ -269,8 +275,8 @@ function toVtt(buffer, maxOutput) {
         return null;
     }
     var text = decodeBytes(raw).replace(/\r\n?/g, '\n');
-    var cues = /^\s*\[Script Info\]|^Dialogue:/im.test(text) ? parseAss(text)
-        : /^\s*\{\d+\}\{\d*\}/m.test(text) ? parseMicroDvd(text)
+    var cues = /^[ \t]*\[Script Info\]|^Dialogue:/im.test(text) ? parseAss(text)
+        : /^[ \t]*\{\d+\}\{\d*\}/m.test(text) ? parseMicroDvd(text)
         : parseTimed(text);
     var out = cues
         .map(function(c) { return { start: c.start, end: c.end, text: cleanText(c.text) }; })

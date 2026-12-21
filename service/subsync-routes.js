@@ -9,6 +9,14 @@ var embedSubs = require('./embedsubs');
 var subsync = require('./subsync');
 var subtitleRoutes = require('./subtitle-routes');
 
+// A repeated query parameter (?media=a&media=b) parses to an array: only a single string value is accepted
+function singleValues(query, names) {
+    names.forEach(function(name) {
+        if (typeof query[name] !== 'string') query[name] = '';
+    });
+    return query;
+}
+
 function subsyncServer(source) {
     var transcoder = routing.lanTranscoder(source);
     if (!transcoder || net.isLocal(transcoder)) return null;
@@ -44,7 +52,7 @@ function syncOnTv(query, source, done) {
 
 function serveSubsync(req, res) {
     var source = routing.sourceFor(req.url);
-    var query = url.parse(req.url, true).query;
+    var query = singleValues(url.parse(req.url, true).query, ['media', 'sub', 'at']);
     query.at = parseFloat(query.at || '0');
     var lan = subsyncServer(source);
     var askLan = function(status, error) {
@@ -68,11 +76,11 @@ function serveSubsync(req, res) {
 }
 
 function serveEmbeddedSubs(req, res) {
-    var query = url.parse(req.url, true).query;
+    var query = singleValues(url.parse(req.url, true).query, ['media', 'track', 'from', 'to']);
     var track = parseInt(query.track, 10);
     var fromMs = parseFloat(query.from);
     var toMs = parseFloat(query.to);
-    if (!/^https?:\/\//i.test(String(query.media || '')) || !(track >= 0) || !isFinite(fromMs) || !isFinite(toMs) || toMs <= fromMs) return proxy.answerJson(res, 400, { error: 'media, track, from and to are required' });
+    if (!/^https?:\/\//i.test(query.media) || !(track >= 0) || !isFinite(fromMs) || !isFinite(toMs) || toMs <= fromMs) return proxy.answerJson(res, 400, { error: 'media, track, from and to are required' });
     control.withFetchTarget(query.media, false, function(ok) {
         if (!ok) return proxy.answerJson(res, 400, { error: 'media host is not allowed' });
         readEmbeddedSubs(req, res, query);

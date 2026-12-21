@@ -8,6 +8,8 @@ var url = require('url');
 var matroska = require('./embedsubs-matroska');
 
 var MAX_CUES_PER_TRACK = 4000;
+// Cue text kept per track: a count cap alone still allows 4000 blocks of 64 KB
+var MAX_CUE_BYTES = 1048576;
 var MAX_TAPS = 2;
 var taps = {};
 
@@ -16,6 +18,7 @@ function Scanner(layout) {
     this.byNumber = {};
     layout.subtitles.forEach(function(track, index) { this.byNumber[track.number] = { track: track, index: index }; }, this);
     this.cues = layout.subtitles.map(function() { return []; });
+    this.bytes = layout.subtitles.map(function() { return 0; });
     this.expected = null;
     this.synced = false;
     this.carry = Buffer.alloc(0);
@@ -32,6 +35,7 @@ Scanner.prototype.restart = function() {
     this.fromMs = null;
     this.toMs = null;
     this.cues = this.cues.map(function() { return []; });
+    this.bytes = this.bytes.map(function() { return 0; });
 };
 
 Scanner.prototype.block = function(payload, durationMs) {
@@ -46,7 +50,11 @@ Scanner.prototype.block = function(payload, durationMs) {
     var cue = { s: Math.round(at), e: Math.round(at + (durationMs === null ? 4000 : durationMs)), t: text };
     if (list.some(function(c) { return c.s === cue.s && c.t === cue.t; })) return;
     list.push(cue);
-    if (list.length > MAX_CUES_PER_TRACK) list.shift();
+    this.bytes[entry.index] += cue.t.length;
+    // Oldest cues go first until both the count and the byte limits hold
+    while (list.length > 1 && (list.length > MAX_CUES_PER_TRACK || this.bytes[entry.index] > MAX_CUE_BYTES)) {
+        this.bytes[entry.index] -= list.shift().t.length;
+    }
 };
 
 Scanner.prototype.group = function(payload) {

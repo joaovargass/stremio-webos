@@ -9,7 +9,8 @@
 
 function AnswerCache(config) {
     this.config = config || {};
-    this.entries = {};
+    // No prototype: a key such as "constructor" or "__proto__" is an entry name, never a built-in member
+    this.entries = Object.create(null);
     this.bytes = 0;
 }
 

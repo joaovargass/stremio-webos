@@ -22,14 +22,21 @@ function failAiJob(job, req, period, reason) {
 
 var AI_BODY_MAX = 262144;
 var AI_ANSWER_MAX = 524288;
+// Live request and timer per period: kept out of the job object, which is answered as JSON
+var transport = {};
+
+function jobView(period) {
+    var job = state.aiJobs[period];
+    return job ? { status: job.status, at: job.at, answer: job.answer || null } : null;
+}
 
 function startAiJob(period, body) {
     var target = aiServer();
     if (!target) return false;
     if (Buffer.byteLength(body) > AI_BODY_MAX) return false;
     var recs = state.tweaks.recommendations || {};
-    var prior = state.aiJobs[period];
-    if (prior && prior.req) {
+    var prior = transport[period];
+    if (prior) {
         try { prior.req.destroy(); } catch (_) {}
         clearTimeout(prior.deadlineTimer);
     }
@@ -56,8 +63,7 @@ function startAiJob(period, body) {
         });
     });
     var deadline = setTimeout(function() { failAiJob(job, req, period, 'deadline'); }, recs.aiDeadlineMs || 360000);
-    job.req = req;
-    job.deadlineTimer = deadline;
+    transport[period] = { req: req, deadlineTimer: deadline };
     req.setTimeout(recs.aiTimeoutMs || 300000, function() { req.destroy(new Error('no answer in time')); });
     req.on('error', function(err) {
         clearTimeout(deadline);
@@ -69,10 +75,10 @@ function startAiJob(period, body) {
 
 function serveAi(req, res) {
     var period = url.parse(req.url, true).query.period === 'weekly' ? 'weekly' : 'daily';
-    if (req.method === 'GET') return proxy.answerJson(res, 200, state.aiJobs[period] || { status: aiServer() ? 'none' : 'noComputer' });
+    if (req.method === 'GET') return proxy.answerJson(res, 200, jobView(period) || { status: aiServer() ? 'none' : 'noComputer' });
     control.collectBody(req, res, function(text) {
-        if ((state.aiJobs[period] || {}).status === 'working') return proxy.answerJson(res, 202, state.aiJobs[period]);
-        proxy.answerJson(res, startAiJob(period, text) ? 202 : 503, state.aiJobs[period] || { status: 'noComputer' });
+        if ((state.aiJobs[period] || {}).status === 'working') return proxy.answerJson(res, 202, jobView(period));
+        proxy.answerJson(res, startAiJob(period, text) ? 202 : 503, jobView(period) || { status: 'noComputer' });
     });
 }
 
