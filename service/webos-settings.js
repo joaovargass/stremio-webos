@@ -22,6 +22,7 @@
     var GROUPS = [
         { title: 'settings.netflix', column: 0, items: [
             ['profiles.open', null, null, 'action'],
+            ['login.exitGuest', null, null, 'action'],
             ['netflix.enabled'],
             ['netflix.trailers'],
             ['netflix.trailerSound'],
@@ -135,7 +136,10 @@
             GROUPS.filter(function (group) { return group.column === column; }).forEach(function (group) {
                 var box = holder.appendChild(element('div', 'twk-section'));
                 groupTitles.push({ node: box.appendChild(element('div', 'twk-section-title')), key: group.title });
-                group.items.forEach(function (item) { addRow(box, item, column); });
+                group.items.forEach(function (item) {
+                    if (item[0] === 'login.exitGuest' && !(window.__twkGuest && window.__twkGuest.active && window.__twkGuest.active())) return;
+                    addRow(box, item, column);
+                });
             });
         });
         view.root.addEventListener('scroll', markMore);
@@ -248,6 +252,10 @@
         // Flip the focused switch, or move a choice row to its next value, and save it on the TV
         var entry = rows[focus];
         if (entry.key === 'profiles.open') return window.__twkProfiles.show();
+        if (entry.key === 'login.exitGuest') {
+            if (window.__twkGuest && window.__twkGuest.exit) window.__twkGuest.exit();
+            return;
+        }
         if (entry.key === 'servers.pair') return pairRequest(pairState && pairState.pairing ? 'stop' : 'start');
         if (entry.action) {
             if (!window.__twkLogView) return;

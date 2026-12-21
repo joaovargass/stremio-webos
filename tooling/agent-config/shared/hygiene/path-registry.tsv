@@ -378,6 +378,7 @@ tmp/stremio-webos25/harness/audits/naming/bare-code-audit.tsv	audit	Bare-code au
 tmp/stremio-webos25/harness/audits/naming/bare-code-audit-manifest.sha256	audit	SHA-256 manifest of the 104 files scoped by the X-051 bare-code audit, first line the occurrence count	X-051 audit worker	consolidate	
 tmp/stremio-webos25/harness/audits/periodic/hook-behaviour-audit-notes.md	audit	hook behaviour audit	audit unit	transient	
 tmp/stremio-webos25/harness/audits/periodic/hook-behaviour-audit.md	audit	hook behaviour audit	audit unit	transient	
+tmp/stremio-webos25/harness/audits/hook-audit-20261221-1430/**	audit	Read-only provider hook denial audit report and working notes	hook-audit worker	transient	2026-12-21 audit requested by orchestrator
 tmp/stremio-webos25/harness/audits/**	audit	Audit reports	orchestrator	consolidate	findings folded into the plan, reports deleted
 tmp/stremio-webos25/evidence/archive/**	evidence	Archived evidence	orchestrator	consolidate	kept only when a task of the final plan cites it, the rest deleted
 tmp/stremio-webos25/evidence/limit-check-readings_RQ-F17-110/limit-check-readings.log	evidence	Record limit-reader acceptance check output (X-035)	X-035 worker	permanent	
@@ -1252,6 +1253,8 @@ tmp/stremio-webos25/harness/implementation/iphone-boot-diagnosis-evidence.md	evi
 tmp/stremio-webos25/harness/implementation/small-fixes-apply-evidence.md	evidence	Implementation checks and results for the small service fixes	unit	permanent	
 tmp/stremio-webos25/harness/implementation/cinder-rename-notes.md	notes	Implementation notes for the BombaFlix identifier rename	unit	transient	
 tmp/stremio-webos25/harness/implementation/cinder-rename-evidence.md	evidence	Validation evidence for the BombaFlix identifier rename	unit	transient	
+tmp/stremio-webos25/harness/implementation/guest-login-fix-notes.md	notes	Worker notes for guest-login review fixes	guest-login-fix unit	transient	
+tmp/stremio-webos25/harness/implementation/guest-login-fix-evidence.md	evidence	Per-finding verdicts and Chromium 68 proof for guest-login review fixes	guest-login-fix unit	transient	
 tmp/stremio-webos25/harness/**	harness data	Gate, TV batch, tests and run data (first match wins: earlier specific rows keep their own lifecycle)	orchestrator	transient	classified at the reorganization: used by the final plan or deleted
 tmp/stremio-webos25/shots/**	evidence	Screenshots of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted
 tmp/stremio-webos25/videos/**	evidence	Videos of past runs	task owner	transient	cited proof moves to evidence by task, the rest deleted

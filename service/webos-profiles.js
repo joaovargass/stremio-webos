@@ -21,6 +21,8 @@
     var managing = false;
     var editing = null;
     var stacked = false;
+    var dismissible = false;
+    var restoreLoginFocus = false;
 
     function load() {
         // Page storage can be full or unavailable; profiles then start fresh
@@ -215,7 +217,7 @@
         var last = cells.length - 1;
         var onRow = focus < last;
         if (code === KEYS.back || code === KEYS.escape) {
-            if (stacked || overLogin()) closeGate();
+            if (dismissible) closeGate();
             return;
         }
         if (code === KEYS.left && onRow) focus = Math.max(0, focus - 1);
@@ -227,10 +229,16 @@
     }
 
     function closeGate() {
+        var restore = restoreLoginFocus;
         if (gate && gate.parentNode) gate.parentNode.removeChild(gate);
         gate = null;
         stacked = false;
+        dismissible = false;
+        restoreLoginFocus = false;
         window.__twkPanels.closed('profiles');
+        if (restore && window.__twkGuest && typeof window.__twkGuest.focusLogin === 'function') {
+            window.__twkGuest.focusLogin();
+        }
     }
 
     function overLogin() {
@@ -243,7 +251,9 @@
         if (gate) return;
         managing = false;
         editing = null;
-        stacked = window.__twkPanels.current() === 'settings' || overLogin();
+        stacked = window.__twkPanels.current() === 'settings';
+        dismissible = stacked || overLogin();
+        restoreLoginFocus = overLogin();
         gate = document.body.appendChild(element('div', 'twk-profiles'));
         // Whatever plays behind the picker stops (the billboard trailer)
         window.dispatchEvent(new CustomEvent('twk-profiles-open'));
@@ -251,7 +261,7 @@
         gate.setAttribute('aria-label', t('profiles.who'));
         focus = Math.max(0, state.list.map(function (p) { return p.id; }).indexOf(state.active));
         paint();
-        if (stacked) window.__twkPanels.opened('profiles', true);
+        if (dismissible) window.__twkPanels.opened('profiles', stacked);
     }
 
     function start() {

@@ -294,6 +294,7 @@ html[data-twk-top="logview"] .twk-panel.twk-visible:not(.twk-logview) {
 
 .twk-button:hover,
 .twk-button:focus,
+.twk-button.twk-focus,
 .twk-item:hover,
 .twk-item.twk-focus {
     background: var(--twk-accent-focus);
